@@ -418,8 +418,12 @@ The schema groups follow this table (where the fork reads each parameter, at `79
 ## 6. Data hand-off between processes
 
 - **h5ad only.** Processes pass AnnData as `.h5ad`. No `.pkl`, `.npy` or pickled pandas objects
-  between processes. The only pickle is a tool's own model format: CellTypist models (`.pkl`),
-  produced by `celltypes/celltypist_train` and accepted by `--celltypist_model`.
+  between processes.
+- **The CellTypist model is the only `.pkl`** anywhere in the pipeline, as input, output,
+  intermediate or published file: produced by `celltypes/celltypist_train` and accepted by
+  `--celltypist_model`, because `.pkl` is CellTypist's own model format. No other tool's model or
+  result is stored as a pickle (scVI/scANVI models stay `model.pt` directories); a new exception
+  needs a `DESIGN.md` change.
 - **Fragments.** A module that adds results to an object writes either the full object (when the
   next step needs it) or a slim **fragment** h5ad holding its new obs columns and obsm entries,
   with empty `X`. A fragment may cover a subset of the base's cells and genes (e.g. scVI runs on

@@ -127,14 +127,17 @@ later as a `DESIGN.md` change.
   `prefix = task.ext.prefix ?: "${meta.id}_leiden"` and `export` statements. Exceptions:
   precompiled binaries (e.g. `quarto`) may be called directly from `script:`, and
   `modules/local/multiqc` keeps the nf-core module's `multiqc` command line and writes
-  `versions.yml` with a heredoc (instead of nf-core's `eval` versions tuple). A template is always preferred where a library API exists.
+  `versions.yml` with a heredoc (instead of nf-core's `eval` versions tuple). A template is
+  always preferred where a library API exists.
 
 - **No `.pkl` outputs.** Results leave a process as `.h5ad`: the full object, or a slim h5ad
   fragment that holds only the new obs columns and obsm entries (empty `X`; it may cover a
   subset of the base's cells/genes, see `DESIGN.md` §6) for the merge step. var/obsp/uns
-  fragments only after the merge module supports them. Never `to_pickle`, `pickle.dump` or `np.save` an
-  intermediate result. The only exception is a tool's own model format (CellTypist models are
-  `.pkl`).
+  fragments only after the merge module supports them. Never `to_pickle`, `pickle.dump` or
+  `np.save` an intermediate result. **The CellTypist model is the only `.pkl`** in the pipeline
+  (CellTypist's own model format, written by `CELLTYPES_CELLTYPIST_TRAIN`, read via
+  `--celltypist_model`). No other `.pkl` as input, output or published file; any other exception
+  needs a `DESIGN.md` change.
 
 - **No `params.*` in a module.** Every value comes from an `input:`, or for per-call settings
   from `task.ext.*` (`DESIGN.md` §8).
