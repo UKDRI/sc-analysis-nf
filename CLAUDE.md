@@ -1,9 +1,11 @@
 # sc-analysis-nf
 
 UK DRI Nextflow pipeline for single-cell RNA-seq analysis: a cleaned-up port of the UK DRI
-scdownstream fork (`/Users/nikolaihecker/ukdri/git/scdownstream`, branch `dev_ukdri`, commit
-`bb5dd9f`). **[DESIGN.md](DESIGN.md) is the authority** on what is ported, how, and the target
-design. Changes to `DESIGN.md` need the user's approval.
+scdownstream fork (https://github.com/UKDRI/scdownstream, branch `dev_ukdri`, commit `794a37e`,
+which is the code of `bb5dd9f` plus the fork's `PLAN.md` / `PLAN_DONE.md`; always read at that
+commit). The fork's plan is background; `DESIGN.md` is the revised plan. **[DESIGN.md](DESIGN.md)
+is the authority** on what is ported, how, and the target design. Changes to `DESIGN.md` need
+the user's approval.
 
 ## Git
 
@@ -18,14 +20,15 @@ design. Changes to `DESIGN.md` need the user's approval.
 Implement pipeline changes through the two agents in `.claude/agents/`, not directly. This holds
 for small changes too, and for follow-up fixes to code an agent wrote.
 
-- **`pipeline-developer`**: `modules/local/**` (process bodies, Python/R templates,
+- **`module-developer`**: `modules/local/**` (process bodies, Python/R templates,
   `environment.yml`, `meta.yml`, module tests), the Quarto report templates, `containers/**`, the
   container check script, and the `withName:` entries in `conf/modules.config`.
 - **`nextflow-dsl2`**: everything else in the pipeline: `main.nf`, `workflows/*.nf`,
-  `subworkflows/local/**`, `nextflow.config`, the parameter schemas, generated parameter files and
-  `scripts/sync_params.py`, `assets/schema_*.json`, `conf/*.config` (except `withName:` entries),
-  pipeline and subworkflow tests, CI workflows, `nf-test.config`, `.nf-core.yml`, `modules.json` and
-  the nf-core components.
+  `subworkflows/local/**`, `nextflow.config`, the parameter schemas and generated parameter files,
+  `assets/schema_*.json`, `conf/*.config` (except the `withName:` entries of `conf/modules.config`),
+  pipeline and subworkflow tests, CI workflows, `nf-test.config`, `.nf-core.yml`, `scripts/` and
+  the local copies of the nf-core utils subworkflows. No nf-core components are installed
+  (`DESIGN.md` §4); `modules/local/multiqc` belongs to `module-developer`.
 
 Documentation (`README.md`, `docs/`, `CHANGELOG.md`, `DESIGN.md`) is written in the main session.
 
@@ -38,19 +41,25 @@ definition file changed in the meantime, include the new rule in the message.
 ## Review loop (after every feature or fix)
 
 1. When an implementation is complete, run **both agents in review mode** on the branch, in
-   parallel: `pipeline-developer` reviews its scope, `nextflow-dsl2` reviews its scope, and each
+   parallel: `module-developer` reviews its scope, `nextflow-dsl2` reviews its scope, and each
    also checks the interface to the other's scope (process names, input order, emit names,
    `task.ext.*` keys, `withName:` selectors).
 2. Send the findings to the owning agent in implementation mode to fix.
 3. Repeat until there are no `blocking` or `should-fix` findings left (or the user accepts them).
-4. Run the checks (`scripts/sync_params.py --check`, `nextflow lint`, stub run, nf-test as far as
-   the machine allows) and update `README.md`, `docs/usage.md`, `docs/output.md` and
-   `CHANGELOG.md`.
+4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`, stub run,
+   nf-test as far as the machine allows) and update `README.md`, `docs/usage.md`,
+   `docs/output.md` and `CHANGELOG.md`.
 5. Commit on the branch, push the branch, and tell the user it is ready for a PR, with the review
    outcome and anything not tested.
 
 ## Development gotchas
 
+- **Nextflow ≥ 26.10, strict syntax, nothing deprecated or discouraged** (except the legacy
+  operators, allowed for now): no `publishDir` (workflow outputs in `main.nf`), no `when:`, no
+  `PROC.out.x` in pipeline code, no `params.*` outside the entry workflow, the `output {}` block and
+  the config files. `nextflow lint` exits 0 on warnings and misses the discouraged constructs, so
+  the gate is `scripts/check_nextflow.sh`. `DESIGN.md` §8 has the full list; fork code is older and
+  is brought up to it when ported.
 - **One anndata/pandas generation for every container.** Processes hand h5ad files to each other,
   so every image that reads or writes an h5ad uses the pipeline's versions: the base image
   `docker.io/gcfntnu/scanpy:1.11.4` (python 3.11, scanpy 1.11.4, anndata 0.12.2, pandas 2.3.x,
