@@ -563,7 +563,8 @@ The agent files hold the details; these are the rules a review checks.
   unset, and as `[]` in the `path` input's slot (`[[], []]` for a separate
   `tuple val(meta2), path(x)` input such as scVI's reference model, `[meta, h5ad, []]` inside
   the sample tuple such as decontX's `unfiltered`); an optional `path` input declares no
-  `arity`; `task.ext.*` carries only per-call settings (prefixes, fixed per-alias options such as `ADATA_ADD_OBS_OBSM`'s `ext.overwrite`).
+  `arity`; `task.ext.*` carries only per-call settings (prefixes, fixed per-alias options such
+  as `ADATA_ADD_OBS_OBSM`'s `ext.overwrite`).
 - **Subworkflows** (`subworkflows/local/<name>/main.nf`, the utils subworkflows included): values
   as `take:` arguments, no `params.*`; `versions` from every module mixed and emitted; a test in
   `tests/main.nf.test`; an option that cannot run fails clearly instead of producing nothing.
