@@ -26,9 +26,9 @@ for small changes too, and for follow-up fixes to code an agent wrote.
 - **`nextflow-dsl2`**: everything else in the pipeline: `main.nf`, `workflows/*.nf`,
   `subworkflows/local/**`, `nextflow.config`, the parameter schemas and generated parameter files,
   `assets/schema_*.json`, `conf/*.config` (except the `withName:` entries of `conf/modules.config`),
-  pipeline and subworkflow tests, CI workflows, `nf-test.config`, `.nf-core.yml`, `scripts/` and
-  the local copies of the nf-core utils subworkflows. No nf-core components are installed
-  (`DESIGN.md` §4); `modules/local/multiqc` belongs to `module-developer`.
+  pipeline and subworkflow tests, CI workflows, `nf-test.config`, `.nf-core.yml`, `modules.json` (if
+  kept), `scripts/` and the local copies of the nf-core utils subworkflows. No nf-core components
+  are installed (`DESIGN.md` §4); `modules/local/multiqc` belongs to `module-developer`.
 
 Documentation (`README.md`, `docs/`, `CHANGELOG.md`, `DESIGN.md`) is written in the main session.
 
@@ -70,8 +70,9 @@ definition file changed in the meantime, include the new rule in the message.
   `uns["log1p"]["base"]`). Upgrading means updating all images together, then testing every stage
   end to end.
 - **Don't store `None` in an h5ad** in our templates; leave the key out.
-- **Command-line values are strings at config time.** The typed `params {}` block converts them
-  for workflow code, but `nextflow.config` and `conf/*.config` see raw values; coerce explicitly
-  there.
+- **Command-line values can be strings at config time.** The typed `params {}` block converts
+  them for workflow code, and config closures (`ext.*`) see the typed values too, but config code
+  outside closures in `nextflow.config` and `conf/*.config` sees the raw strings; coerce
+  explicitly there (`DESIGN.md` §5.1).
 - The images are `linux/amd64` only. On Apple Silicon, Quarto and numba need a full x86_64 VM (see
   the fork's PLAN.md, Appendix A).

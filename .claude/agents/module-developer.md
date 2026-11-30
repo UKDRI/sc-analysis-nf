@@ -195,10 +195,20 @@ later as a `DESIGN.md` change.
 - **Booleans and numbers arrive as text.** A `val` input or `task.ext.*` value is rendered into the
   template as text. Parse it explicitly (`"${flag}".lower() == "true"`, `int("${n}")`), never rely
   on Python truthiness of a string.
-- **An unset optional value arrives as `''`.** A null parameter cannot be a process input (it
-  fails at launch, and `channel.value(null)` hangs), so the workflow passes `x != null ? x : ''`
-  and the template treats `''` as unset. A rendered `null` would be the text `"null"`; never test
-  for it.
+- **An unset optional value arrives as `''` (`val`) or `[]` (`path`).** A null parameter cannot
+  be a process input (it fails at launch, and `channel.value(null)` hangs), so the workflow passes
+  `x != null ? x : ''` to a `val` input, which the template treats as unset, and `[]` in an
+  optional `path` input's slot (`[[], []]` for a separate `tuple val(meta2), path(x)`,
+  `[meta, h5ad, []]` inside the sample tuple), which stages nothing. An optional `path` input
+  declares no `arity` (`arity: 1` fails on `[]`, `'0..1'` is not allowed); `${x}` then renders as
+  `''`, so the template checks `"${x}"` or the fixed `stageAs` path (scVI:
+  `reference_model/model.pt`). A rendered `null` would be the text `"null"`; never test for it.
+- **A list of files is sorted in the template** by staged name where order matters (as the
+  fork's merge and `ADATA_ADD_OBS_OBSM` templates do), so the result does not depend on the
+  channel order; the workflow groups unsorted to keep paired lists aligned. Where the list comes
+  with a paired list (e.g. sample ids), zip the two first and sort the pairs by the key (e.g. the
+  sample id); never sort one list alone. With numbered `stageAs` names (`file_?`), sort
+  numerically, not as text (`file_10` sorts before `file_2`).
 
 - **The template writes `versions.yml`** (see below). A `cat <<-END_VERSIONS` heredoc in `script:`
   is correct only for a module that calls a command-line tool instead of a template.
@@ -215,9 +225,9 @@ later as a `DESIGN.md` change.
   out. anndata ≥ 0.12 writes `None` as a `null` element that older anndata cannot read.
 
 - **Scope.** Work inside `modules/local/`, the report templates, `containers/`, the container
-  check script and the `withName:`
-  entries of `conf/modules.config` (a new module is inert without one). Produce minimal diffs and
-  give a short rationale for any change that alters runtime behaviour.
+  check script and the `withName:` entries of `conf/modules.config` (a new module needs one for
+  its `ext.prefix`). Produce minimal diffs and give a short rationale for any change that alters
+  runtime behaviour.
 
 - **Defaults when unspecified:** Python, not R. No `task.ext.args` boilerplate.
 
@@ -234,18 +244,23 @@ later as a `DESIGN.md` change.
 
 ## Layout
 
-Modules are two levels deep: `modules/local/<tool>/<subtool>/` (e.g. `modules/local/scanpy/leiden/`).
-A single-level `modules/local/<tool>/` only when the tool has no subcommands. Each module contains:
+Modules are two levels deep: `modules/local/<tool>/<subtool>/` (e.g.
+`modules/local/scanpy/leiden/`). A single-level `modules/local/<tool>/` only when the tool has no
+subcommands. Each module contains:
 
 - `main.nf`: process definition with a single `template` call in `script:`, plus a `stub:`
 - `templates/`: one or more `*.py` or `*.R` files. The directory **must** be named `templates`
   (plural); Nextflow resolves `template('x.py')` only from there. Report modules
   (`modules/local/report/<stage>/`) keep `templates/<stage>.qmd`, but never render it in place:
   Quarto writes its output and intermediates next to the source, and the module directory is not
-  staged into containers or cloud executors. The `.qmd` is a `path(qmd)` input (the stage workflow
-  passes `file("${projectDir}/modules/local/report/<stage>/templates/<stage>.qmd",
-  checkIfExists: true)`), rendered from the work directory by calling `quarto render` directly;
-  they write `versions.yml` with a heredoc.
+  staged into containers or cloud executors. The `.qmd` is a `path(qmd)` input, rendered from the
+  work directory by calling `quarto render` directly; the stage workflow passes
+
+  ```groovy
+  file("${projectDir}/modules/local/report/<stage>/templates/<stage>.qmd", checkIfExists: true)
+  ```
+
+  Report modules write `versions.yml` with a heredoc.
 - `environment.yml` with pinned versions matching the container
 - `meta.yml` (nf-core module meta schema: name, description, keywords, tools, input, output,
   authors)
@@ -326,8 +341,8 @@ writeLines(
 Target shape of a module (the ported `SCANPY_LEIDEN`, pkl-free, on the base image). It differs
 from the fork's module on purpose (`resolutions` instead of `resolution`; the dead `plot_umap`
 input and its plot outputs are dropped, since the fork always passes `false`); a real port lists
-such changes as deviations. Once the real
-module exists in this repo, it is the reference; read it rather than this sketch.
+such changes as deviations. Once the real module exists in this repo, it is the reference; read
+it rather than this sketch.
 
 ```groovy
 process SCANPY_LEIDEN {
@@ -394,14 +409,18 @@ summary, with the emit name, the target directory and whether it is an intermedi
 only with `--save_intermediates`) or a final output.
 
 Values that come from parameters arrive as process inputs, never through `ext.*` (`DESIGN.md`
-§8). `ext.*` carries per-call settings: prefixes and fixed per-alias options (e.g. `ext.overwrite`
-of `ADATA_ADD_OBS_OBSM`). `nextflow-dsl2`
-tells you when a parameter reaches a module through `ext.*`, or when it adds an alias
-(`include { X as ALIAS }`) that needs its own entry. You own the `withName:` entries of
-`conf/modules.config` only; `ext.*` keys set in `conf/base.config` or `conf/test*.config` belong
-to `nextflow-dsl2`, so list every `ext.*` key a module reads in its signature. Closures in config
-see the typed parameter values (tested on 26.10.3); code outside closures may still see strings
-and coerces explicitly (see `DESIGN.md`, Parameters):
+§8). `ext.*` carries per-call settings: prefixes and fixed per-alias options (e.g.
+`ext.overwrite` of `ADATA_ADD_OBS_OBSM`). `nextflow-dsl2` tells you when a parameter reaches a
+module through `ext.*`, or when it adds an alias (`include { X as ALIAS }`) that needs its own
+entry. You own the `withName:` entries of `conf/modules.config` only; `ext.*` keys set in
+`conf/base.config` or `conf/test*.config` belong to `nextflow-dsl2`, so list every `ext.*` key a
+module reads in its signature. Closures in config see the typed parameter values (tested on
+26.10.3); code outside closures may see command-line strings and coerces explicitly (see
+`DESIGN.md` §5.1). A bare name or alias (`SCANPY_LEIDEN`, `QC_RAW`) matches wherever the process
+is called. A qualified selector must match the full name as Nextflow builds it: the template's
+named pipeline workflow is gone, so it is `STAGE:PROC`, or `STAGE:SUB:PROC` inside a subworkflow.
+Use those or `'(.*:)?STAGE:PROC'`, not the nf-core style `'.*:STAGE:PROC'`, which matches
+nothing:
 
 ```groovy
 withName: SCANPY_LEIDEN {

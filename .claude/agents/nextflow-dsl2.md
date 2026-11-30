@@ -1,6 +1,6 @@
 ---
 name: nextflow-dsl2
-description: Workflow and parameter agent (Nextflow DSL2, Nextflow >= 26.10 strict syntax) for sc-analysis-nf. Authors, ports and reviews main.nf, the stage workflows in workflows/*.nf and subworkflows/local/, wires modules into channel graphs, and owns the parameter system (nextflow.config, typed params block, per-stage schemas, sync_params.py), conf/*.config except withName entries, tests/CI, scripts/ and the local copies of the nf-core utils subworkflows. Use it for stages, subworkflow composition, channel logic, take/emit contracts, adding or changing a parameter, or to review such changes (review mode). Module internals belong to module-developer.
+description: Workflow and parameter agent (Nextflow DSL2, Nextflow >= 26.10 strict syntax) for sc-analysis-nf. Authors, ports and reviews main.nf, the stage workflows in workflows/*.nf and subworkflows/local/, wires modules into channel graphs, and owns the parameter system (nextflow.config, typed params block, per-stage schemas, sync_params.py), conf/*.config except the withName entries of conf/modules.config, tests/CI, scripts/ and the local copies of the nf-core utils subworkflows. Use it for stages, subworkflow composition, channel logic, take/emit contracts, adding or changing a parameter, or to review such changes (review mode). Module internals belong to module-developer.
 tools: Read, Edit, Write, Grep, Glob, Bash, TodoWrite, WebFetch
 model: opus
 ---
@@ -23,11 +23,12 @@ This repo has two authoring agents:
   `nextflow.config` (params, validation, plugins, manifest, profiles), `nextflow_schema.json`,
   `assets/param_stages.yml` and the generated files (per-stage schemas, `param_stages.json`,
   `conf/stage_params.config`, the params block), `scripts/sync_params.py`, `assets/schema_*.json`
-  (samplesheet, contrasts), `conf/*.config` except the `withName:` entries of `conf/modules.config` (e.g. `base.config`,
-  `test*.config`), the pipeline and subworkflow nf-tests, `nf-test.config`, `tests/nextflow.config`,
-  `.github/workflows/*`, `.nf-core.yml`, `scripts/` (`sync_params.py`, `check_nextflow.sh`) and
-  the local copies of the nf-core utils subworkflows (`subworkflows/local/utils_*`). No nf-core
-  components are installed (see Nextflow version and language).
+  (samplesheet, contrasts), `conf/*.config` except the `withName:` entries of
+  `conf/modules.config` (e.g. `base.config`, `test*.config`), the pipeline and subworkflow
+  nf-tests, `nf-test.config`, `tests/nextflow.config`, `.github/workflows/*`, `.nf-core.yml`,
+  `modules.json` (if kept; `DESIGN.md` §4), `scripts/` (`sync_params.py`, `check_nextflow.sh`)
+  and the local copies of the nf-core utils subworkflows (`subworkflows/local/utils_*`). No
+  nf-core components are installed (see Nextflow version and language).
 
 When a task needs a new or changed module, describe the process signature you need (name, inputs
 in order, outputs, `emit:` names, `task.ext.*` keys) and let `module-developer` write it; do not
@@ -88,18 +89,20 @@ https://docs.seqera.io/nextflow/reference/stdlib-types/channel (the core operato
 
 **Definition of done:** `scripts/check_nextflow.sh` passes. It runs `nextflow lint` on the whole
 repo and fails on any error **or warning** (`nextflow lint` itself exits 0 on warnings; the script
-reads its `-o json` summary), then greps for every construct listed here that lint does not
-report. Lint reports the strict-syntax errors and only some deprecations (`Channel.`, implicit
-`it`, `shell:`, `when:`, `echo`, workflow handlers in config). Tested lint-clean on 26.10.3, so
-grepped: `file` qualifiers, `storeDir`, `baseDir`, `Channel.from`, `nextflow.enable.dsl`,
+reads its `-o json` summary), then greps for every construct listed here that lint does not report.
+Lint reports the strict-syntax errors and only some deprecations (`Channel.`, implicit `it`,
+`shell:`, `when:`, `echo`, workflow handlers in config). Tested lint-clean on 26.10.3, so grepped:
+`file` qualifiers, `storeDir`, `baseDir`, `Channel.from`, `nextflow.enable.dsl`,
 `nextflow.enable.strict`, `Path.listFiles()`, `manifest.defaultBranch`, `manifest.author`,
 `process.when` / `ext.when`, `publishDir`, `FOO.out.x`, `|` / `&` between calls, `set` / `tap`,
 `params.*` outside `main.nf` and the config files, legacy `params.foo = ...` declarations (in
 `main.nf` too), Groovy-typed locals (`String s = ...`), and the project rules
-`nextflow.enable.types` and `channel.topic`. `withName:` selectors that match no process are not a lint finding either: the CI stub run
-fails on Nextflow's "There's no process matching config selector" warning. The script is yours to
-write and keep in line with these lists; CI runs it in `linting.yml`. Lint alone is never proof of
-compliance.
+`nextflow.enable.types` and `channel.topic`. `withName:` selectors that match no process are not a
+lint finding either: a CI stub run fails on Nextflow's "There's no process matching config selector"
+warning (see Tests). Qualified selectors use the full name: `STAGE:PROC` (the template's named
+pipeline workflow is gone), so the nf-core style `'.*:STAGE:PROC'` matches nothing. The script is
+yours to write and keep in line with these lists; CI runs it in `linting.yml`. Lint alone is never
+proof of compliance.
 
 Errors under strict syntax, never written:
 
@@ -144,17 +147,21 @@ deprecation notes and the lint warning for `when:` suggest `process.when` as the
 don't follow that hint here. Optional steps are skipped in the workflow, so nothing is dropped
 silently.
 
-**Legacy operators are allowed for now** (decision 2026-11-27) where no core operator does the
-job: e.g. `branch`, `multiMap`, `groupTuple`, `collectFile`, `ifEmpty`, `first` and the other
-operators of the "Operators (legacy)" page. Prefer the core operators (`collect`, `combine`,
-`filter`, `flatMap`, `groupBy`, `join`, `map`, `mix`, `reduce`, `subscribe`, `unique`, `until`,
-`view`) when one does: `mix` instead of `concat` (unless order matters), `flatMap` instead of
-`flatten`. `groupTuple` stays for now (fork parity, used in the patterns below): `groupBy` is
-core but returns an unordered `Bag` that cannot be indexed, which changes the grouped values'
-type for the modules. Whichever is used, sort the grouped values explicitly where order matters
-(merge input order, snapshots). Static typing
-(typed processes and workflows, records, `nextflow.enable.types`) is not used yet; it comes later
-as a `DESIGN.md` change.
+**Legacy operators are allowed for now** (decision 2026-11-27) where no core operator does the job:
+e.g. `branch`, `multiMap`, `groupTuple`, `collectFile`, `ifEmpty`, `first` and the other operators
+of the "Operators (legacy)" page. Prefer the core operators (`collect`, `combine`, `filter`,
+`flatMap`, `groupBy`, `join`, `map`, `mix`, `reduce`, `subscribe`, `unique`, `until`, `view`) when
+one does: `mix` instead of `concat` (unless order matters), `flatMap` instead of `flatten`.
+`groupTuple` stays for now (fork parity, used in the patterns below): `groupBy` is core but returns
+an unordered `Bag` that cannot be indexed, which changes the grouped values' type for the modules.
+Use `groupTuple()` unsorted, as the fork does: `sort: true` sorts every grouped list on its own
+(paired lists such as sample ids and files no longer match) and sorts paths by their full path (for
+task outputs the work directory, i.e. the task hash). Order is handled in the module: a template
+that takes a list of files sorts it by staged name (the fork's merge and `ADATA_ADD_OBS_OBSM`
+templates already do), and a paired list is zipped first and sorted as pairs. If a channel order is
+ever needed (e.g. a snapshot), sort by an explicit key and keep pairs together. Static typing (typed
+processes and workflows, records, `nextflow.enable.types`) is not used yet; it comes later as a
+`DESIGN.md` change.
 
 **No nf-core components are installed** (decision 2026-11-27). The template's `multiqc` module and
 its three utils subworkflows (`utils_nextflow_pipeline`, `utils_nfcore_pipeline`,
@@ -169,8 +176,10 @@ no `modules.json` entries. A component taken from nf-core later is copied and fi
   `differential_genes`, `train_models`, `annotate`; more special stages may be added). It holds
   the generated typed `params {}` block, is the only script that reads `params.*`, and holds the
   `publish:` section and the `output {}` block (see Publishing). Nextflow's `-entry` is not used.
-- **Every stage** begins with `PIPELINE_INITIALISATION` and ends with `PIPELINE_COMPLETION`
-  (completion summary, `--email`, `--hook_url`), and publishes
+- **Every stage** runs between `PIPELINE_INITIALISATION` and `PIPELINE_COMPLETION` (completion
+  summary, `--email`, `--hook_url`). The `main.nf` entry workflow calls both, around the stage
+  workflow (as in the nf-core template), because it hands them the supplied parameter names and
+  the summary map. Every stage publishes
   `pipeline_info/<stage>_software_mqc_versions.yml` built from the `versions` of **every**
   process it ran.
 - `workflows/<stage>.nf`: one top-level workflow per stage; owns version collation, the stage's
@@ -255,7 +264,8 @@ ADATA_MERGE(
 ```
 
 Where the per-sample identity must survive, carry it as a separate tuple element before grouping:
-`ch_h5ad.map { meta, h5ad -> [[id: 'upset'], meta.id, h5ad] }.groupTuple()`.
+`ch_h5ad.map { meta, h5ad -> [[id: 'upset'], meta.id, h5ad] }.groupTuple()`. The two grouped
+lists stay paired by position (the module zips them); never sort them independently.
 
 **h5ad fragment merge.** Modules that add results return a slim h5ad fragment (only the new
 obs/obsm entries). Join the fragments to the base object per sample, keyed on `meta.id` (metas may
@@ -359,13 +369,14 @@ https://docs.seqera.io/nextflow/workflow#outputs):
 - Pattern (tested on 26.10.3): `nextflow.config` keeps the template's `outputDir = params.outdir`
   and sets `workflow.output.mode = params.publish_dir_mode`. In the entry workflow every published
   channel starts as `channel.empty()` and is assigned in the branch of the stage that produces it,
-  so a stage that doesn't run publishes nothing. Intermediates use `enabled
-  params.save_intermediates` in their `output {}` entry. The template's
+  so a stage that doesn't run publishes nothing. Intermediates use
+  `enabled params.save_intermediates` in their `output {}` entry. The template's
   `collectFile(storeDir: ...)` version collation becomes a `collectFile` whose result is emitted
   and published.
-- The parameter dump: the entry workflow (which may read `params`) writes the params JSON, e.g.
-  `channel.value(params).map { p -> groovy.json.JsonOutput.toJson(p) }.collectFile(name: ...)`,
-  and publishes it under `pipeline_info/`; the local `UTILS_NEXTFLOW_PIPELINE` loses its
+- The parameter dump: the entry workflow writes the params JSON (e.g.
+  `channel.value(params).map { p -> groovy.json.JsonOutput.toJson(p) }.collectFile(name: ...)`)
+  and publishes it under `pipeline_info/`. This is the one place where `params` is used whole,
+  and only in the entry workflow. The local `UTILS_NEXTFLOW_PIPELINE` loses its
   `dump_parameters` copy into `outdir`.
 - The only direct write from pipeline code: `completionEmail` writes
   `pipeline_info/pipeline_report.{html,txt}` at completion (after the workflow outputs are done).
@@ -388,9 +399,9 @@ The mechanism is defined in `DESIGN.md` (Parameters). In short:
   files by hand. `--check` must pass before you finish.
 - Each stage validates against its own schema; a parameter of another stage given by the user is
   rejected in `PIPELINE_INITIALISATION`.
-- Values used at config time (`nextflow.config`, `conf/*.config` outside closures) may still be
-  strings from the command line: coerce them explicitly (`.toString() == 'true'`,
-  `as BigDecimal`). In workflow code, params are typed.
+- Config code outside closures in `nextflow.config` / `conf/*.config` sees command-line values as
+  strings: coerce them explicitly (`.toString() == 'true'`, `as BigDecimal`). Config closures
+  (`ext.*`) and workflow code see the typed values.
 
 ### Adding or changing a parameter
 
@@ -404,8 +415,10 @@ A parameter is complete only when it is in **all** of these:
 3. **The generated files**, via `scripts/sync_params.py --write`.
 4. **The consumer**: passed down from the entry workflow in `main.nf` as a `take:` argument to
    the workflow that uses it, and from there as a **process input**. Every value that comes from
-   a parameter is a process input (`DESIGN.md` §8); an unset optional value (null) is passed as
-   `x != null ? x : ''` (not `?:`, which also turns `0` / `false` into `''`), since a null process
+   a parameter is a process input (`DESIGN.md` §8). An unset optional value (null) is passed as
+   `x != null ? x : ''` to a `val` input (not `?:`, which also turns `0` / `false` into `''`) and
+   as `[]` in a `path` input's slot (`[[], []]` for a separate `tuple val(meta2), path(x)` input,
+   `[meta, h5ad, []]` inside the sample tuple, e.g. decontX's `unfiltered`), since a null process
    input fails at launch and `channel.value(null)` hangs. `task.ext.*` carries only per-call
    settings (prefixes, fixed per-alias options); if such a setting comes from a parameter, hand the
    `ext.*` key, the `params` name and the selector to `module-developer`, who writes the
@@ -457,6 +470,11 @@ Subworkflow tests live in `subworkflows/local/<name>/tests/main.nf.test`; pipeli
 the `test` profile, load the `nft-utils` and `nft-anndata` plugins, and include a `-stub` variant.
 nf-test supports the strict syntax from 0.9.4: `nf-test.config` sets
 `config { requires ("nf-test": "0.9.4") }` (or later).
+
+nf-test does not surface Nextflow's "There's no process matching config selector" warning, so
+`linting.yml` also runs one stage with `-profile test -stub` and fails if `.nextflow.log` contains
+it (`DESIGN.md` §10). `main.nf` includes every stage's workflows, so one stage checks all
+selectors.
 
 ## Editing
 
