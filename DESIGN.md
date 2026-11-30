@@ -1,0 +1,692 @@
+# sc-analysis-nf: design and porting rules
+
+This document sets the rules for building `ukdri/sc-analysis-nf` from the UK DRI scdownstream
+fork, and the target design. It is binding for every port and change; the agents in
+`.claude/agents/` check their work against it. Changes to it need the maintainer's approval.
+
+Status: draft for review (2026-11-30). Sections marked **(spike)** depend on the outcome of the
+parameter spike (§11).
+
+## Contents
+
+1. [Purpose and relation to the fork](#1-purpose-and-relation-to-the-fork)
+2. [Stages](#2-stages)
+3. [Tool set](#3-tool-set)
+4. [Porting rules](#4-porting-rules)
+5. [Parameters](#5-parameters)
+6. [Data hand-off between processes](#6-data-hand-off-between-processes)
+7. [Containers](#7-containers)
+8. [Nextflow, module and subworkflow standards](#8-nextflow-module-and-subworkflow-standards)
+9. [Fixes applied during the port](#9-fixes-applied-during-the-port)
+10. [Tests and CI](#10-tests-and-ci)
+11. [Workflow and port order](#11-workflow-and-port-order)
+12. [Out of scope for now](#12-out-of-scope-for-now)
+
+---
+
+## 1. Purpose and relation to the fork
+
+- **Source.** The fork at https://github.com/UKDRI/scdownstream, branch `dev_ukdri`, commit
+  `794a37e` (`794a37e239ab9904ab8a3b30647d45441f87cfac`). Its code is that of `bb5dd9f`, the commit
+  synced to the UK DRI cluster on 2026-11-23; `794a37e` only adds the fork's `PLAN.md` and
+  `PLAN_DONE.md`. The fork is always read at that commit, never at a branch head. Its `PLAN.md` and
+  `PLAN_DONE.md` hold the history, the findings (`#n` below) and the reasons behind past choices.
+  They are background: the port does not follow the fork's plan directly. This document is the
+  revised plan, written after reading it, and wins where they differ.
+- **A port, not a rewrite.** Kept code is copied and then changed only where this document says
+  so. On the kept path, a run of this pipeline must give the same results as the fork at
+  `bb5dd9f`, except for the intentional changes in §5.3, §8 and §9. Any other difference is a
+  porting bug.
+- **Not an nf-core pipeline.** No pull requests to nf-core pipelines or modules from this repo.
+  The nf-core template is followed where it fits: scaffold with `nf-core pipelines create`
+  (`is_nfcore: false`, org `ukdri`, name `sc-analysis-nf`, skip `fastqc` and `igenomes`),
+  `manifest.name = 'ukdri/sc-analysis-nf'`, version `1.0.0dev`, `nf-core pipelines lint` under the
+  non-nf-core ruleset. No `manifest.defaultBranch` (deprecated in Nextflow 26.04; Nextflow uses
+  the repository's default branch, `main`). Where the template and §8's language rules disagree
+  (e.g. `publishDir`, `when:`), §8 wins.
+- **Nextflow ≥ 26.10** (`manifest.nextflowVersion = '!>=26.10.0'`), strict syntax, nothing
+  deprecated, nothing discouraged except the legacy operators (§8).
+- **Containers are ours** (§7): `docker.io/nhecker/*` images and the public scanpy base image.
+- **Nothing dead is ported.** No unreachable module, no dead parameter, no commented-out call, no
+  stale test, no unused include, channel or config selector.
+- **No "scdownstream"** in names, titles, defaults, logos or report text.
+- Upstream attribution: keep `CITATIONS.md` and `ACKNOWLEDGEMENTS.md` (nf-core/scdownstream and its
+  authors, the tools).
+
+## 2. Stages
+
+One `main.nf`; `--stage` selects the stage. Three sequential stages plus special stages; more
+special stages may be added.
+
+| Stage | `--stage` | `--input` | Main output |
+|---|---|---|---|
+| 1 | `qc_clustering` | samplesheet (`.csv`) | `[<name>_]qc_clustering.h5ad`, QC report, MultiQC |
+| 2 | `downstream` | stage 1 h5ad | `[<name>_]downstream.h5ad`, markers JSON, report |
+| 3 | `differential_genes` | stage 2 h5ad + `--diffgenes_contrasts` | per-contrast DE tables, markers JSON, report |
+| — | `train_models` | annotated reference h5ad | CellTypist / scANVI models named `--name` (default `reference`), evaluation, report |
+| — | `annotate` | processed h5ad + `--celltypist_model` and/or `--scanvi_model` | `[<name>_]annotate.h5ad`, report |
+
+- `--name` is optional (pattern `^[A-Za-z0-9_\-]+$`, as the fork's `train_name`, because it becomes
+  file and column names). When set, outputs are `<name>_<stage>…`; when unset, `<stage>…`. The
+  marker JSONs' `project_name` is `--name`, or the stage name when unset. In `train_models`,
+  `--name` is the model name (default `reference`, as in the fork), which annotate's prediction
+  columns carry (`celltypist:<name>`, `scanvi:<name>`).
+- Every stage runs between `PIPELINE_INITIALISATION` (parameter checks, §5) and
+  `PIPELINE_COMPLETION` (summary, `--email`, `--hook_url`). Both are called by the `main.nf` entry
+  workflow around the stage workflow (it hands them the supplied parameter names and the summary
+  map, §5.1), as in the nf-core template. Every stage publishes
+  `pipeline_info/<stage>_software_mqc_versions.yml` (the `_mqc_versions` suffix lets MultiQC pick
+  it up) from the versions of every process it ran.
+- `PIPELINE_INITIALISATION` parses `--input` as a samplesheet only in `qc_clustering`; the other
+  stages pass it on as a path.
+- **AnnData contract between the sequential stages.** A stage output h5ad has the raw counts in
+  `layers["counts"]`, log-normalised values in `X` (sparse CSR, gzip-compressed), and these keys
+  (from the fork's writers; the qc_clustering port confirms the list on a fork output and
+  records it here):
+  - always: obs `sample`, `batch`, `label`, `leiden` (copy of the first resolution); obsm
+    `X_pca`, `X_umap_pca` and its alias `X_umap` (read by the reports); neighbour graph
+    `neighbors_pca` (uns, plus obsp `<key>_connectivities` / `<key>_distances`);
+  - with more than one resolution: obs `leiden_<resolution>`;
+  - when scVI ran: obsm `X_scvi`, `X_emb` (fork duplicate of `X_scvi`), `X_umap_scvi`; graph
+    `neighbors_scvi`;
+  - when scANVI ran: obsm `X_scanvi`; obs `scanvi:<model>`, `scanvi:<model>:conf`;
+  - when CellTypist ran: obs `celltypist:<model>`, `celltypist:<model>:conf`;
+  - when scrublet ran: obs `doublet_score`, `predicted_doublet` (kept by `ADATA_MERGE` only as
+    columns common to all samples).
+  Each later stage checks at the start that the keys it needs are present, with a clear error if
+  not.
+- **Adding a special stage**: a `workflows/<stage>.nf`, a branch in `main.nf`, its parameter
+  group(s) mapped in `assets/param_stages.yml` (§5), its pipeline test, docs. It reads and writes
+  the same AnnData contract where it consumes or produces stage objects.
+
+## 3. Tool set
+
+Only tools that were tested extensively on UK DRI data are ported. Others come later, each with a
+test, through a normal feature branch.
+
+| Step | Tool | Modules (fork path) | Notes |
+|---|---|---|---|
+| Input | h5ad, 10x `.h5`, **Matrix Market** (new), `.rds`, `.csv` | `scanpy/readh5`, new `scanpy/readmtx`, `adata/readrds`, `adata/readcsv` | chosen by file type; see below |
+| Per-sample prep | sample id, sample metadata | `adata/addsample`, `adata/addmetadata` (`--metadata`) | |
+| QC metrics and plots | scanpy | `scanpy/plotqc` (`QC_RAW`), `anndata/getsize` → local, `custom/collectsizes` | |
+| Doublet detection | **scrublet** | nf-core `scanpy/scrublet` → local; `doublet_detection/doublet_removal` → `adata/removedoublets` | `--doublet_detection none\|scrublet`; `--doublet_removal` |
+| Ambient RNA | **none** (default) or **decontX** | `celda/decontx` | `unfiltered` used as background when given |
+| Filtering | scanpy thresholds, optional automatic thresholds | `scanpy/filter` | global params with per-sample overrides |
+| Gene harmonisation | symbols, duplicates, isoforms | `adata/unify`, `adata/upsetgenes` | no MyGene, no HUGO |
+| Merge | | `adata/merge` | |
+| Normalisation, HVGs, PCA, neighbours, UMAP | scanpy | `scanpy/{normalization,hvgs,pca,neighbors,umap}` | |
+| Integration | **scVI**, **scANVI** (incl. reference mapping with `--scvi_model` / `--scanvi_model`) | `scvitools/{scvi,scanvi}` | |
+| Clustering | **Leiden** | `scanpy/leiden` | |
+| Cell type annotation | **CellTypist**, **scANVI** | `celltypes/celltypist`, `scvitools/scanvi` | |
+| Marker genes | **presto**, **COSG** | `markers/{presto,cosg}`, `scanpy/export_markers` | |
+| Enrichment | g:Profiler via scanpy | `scanpy/enrich` | needs internet |
+| Cell–cell communication | **LIANA+** rank aggregate | `liana/rankaggregate` | HCOP orthologs for non-human |
+| Pseudobulk DE | decoupler + **PyDESeq2** | `decoupler/{pseudobulk,filter_pseudobulk}`, `adata/splitcol`, `pydeseq2/{differential_genes,report,export_markers}` | |
+| Model training | CellTypist, scANVI | `adata/trainsplit`, `celltypes/{celltypist_train,celltypist,evaluate}`, `scanpy/hvgs`, `scvitools/{scvi,scanvi}` | |
+| Annotation stage | CellTypist, scANVI | `adata/prepannotate`, `celltypes/celltypist`, `scvitools/scanvi` | |
+| Results merge | h5ad fragments | `adata/add_obs_obsm` | the one merge module (§6) |
+| Publishing | sparse + gzip | `adata/publish` | |
+| Reports | Quarto, MultiQC (stage 1) | `scanpy/report`, nf-core `multiqc` → local | |
+
+**Input files.** Each samplesheet row needs a `filtered` matrix (cells already called); the
+`unfiltered` matrix is optional and only used as the decontX background. A `filtered` / `unfiltered`
+entry is an `.h5ad`, a 10x `.h5`, an `.rds`, a `.csv`, or a **Matrix Market directory** holding
+`matrix.mtx[.gz]`, `barcodes.tsv[.gz]` and `features.tsv[.gz]` (or, older 10x, `genes.tsv[.gz]`),
+with `.csv` accepted in place of `.tsv`. The Matrix Market reader (`SCANPY_READMTX`):
+- uses `sc.read_10x_mtx(dir, var_names='gene_symbols', make_unique=False)` only for exactly
+  {`matrix.mtx.gz`, `features.tsv.gz` (≥ 3 columns), `barcodes.tsv.gz`} or {`matrix.mtx`,
+  `genes.tsv`, `barcodes.tsv`}, the two layouts scanpy 1.11.4 accepts;
+- reads anything else (uncompressed v3, gzipped legacy, mixed compression, `.csv`, 1- or
+  2-column features) with `anndata.io.read_mtx(...).T` (float32, as scanpy does) plus pandas,
+  separator from the extension, header only if detected;
+- checks the matrix shape against the feature and barcode counts, keeps only Gene Expression
+  features when `feature_types` exists (as scanpy does), and gives the same `var` layout as
+  `SCANPY_READH5` (index = symbols, `gene_ids`, `feature_types`), `X` as CSR;
+- never makes names unique: duplicates are resolved by `ADATA_UNIFY` per
+  `--duplicate_var_resolution`, as for the other readers.
+
+The samplesheet schema and the reader branch in `LOAD_H5AD` accept a directory for
+`filtered` / `unfiltered`.
+
+**Not ported** (each comes back only with an implementation, a test and a `DESIGN.md` update):
+
+| Item | Reason |
+|---|---|
+| solo, scds, doubletdetection | not in the tested set; solo's placement is wrong (fork PLAN #40/#41) |
+| SoupX, scAR, CellBender (ambient) | not in the tested set |
+| CellBender empty-droplet removal (unfiltered-only rows) | a `filtered` matrix is required instead; `DropletUtils::emptyDrops` in the R image is the candidate if ever needed |
+| Harmony, BBKNN, ComBat, Seurat integration | not in the tested set; their outputs never reached clustering in the fork |
+| HUGO unifier (`--unify_gene_symbols`), `adata/setindex`, `UPSET_GENES_RAW` | retired in the fork |
+| MyGene (`symbol_col = none`) | online, human only, runs too late (fork #49/#50); a GTF route is planned (fork PLAN "gene symbols from a GTF") |
+| `--base_adata` extension in qc_clustering, `adata/mergeembeddings` | broken in the fork (#31), output never used |
+| `QC_FILTERED` (post-filtering QC plots) | commented out in the fork; not wanted (fork #22) |
+| nf-core `cellbender/{removebackground,merge}`, `anndata/barcodes`, subworkflow `h5ad_removebackground_barcodes_cellbender_anndata` | CellBender not ported |
+| `adata/entropy`, `scanpy/paga`, `adata/splitembeddings`, `DIFFERENTIAL_GENES_PER_CLUSTER` | dead in the fork |
+| `ADATA_EXTEND` and every `.pkl` hand-off | replaced by h5ad fragments (§6) |
+
+## 4. Porting rules
+
+- **Copied as is**: the computation in the templates of kept modules, report templates, schemas
+  of kept samplesheet/contrast columns, docs text that still applies.
+- **Changed on the way** (only these, plus the renames and `ADATA_REMOVEDOUBLETS` below, the
+  merge-module change in §6, and §9):
+  - `.pkl` outputs → h5ad fragments (§6);
+  - stubs write a real `versions.yml`; every module gets a `stub:`, a `meta.yml` and an nf-test;
+  - `params.*` inside modules → process inputs (e.g. `ADATA_MERGE` reads
+    `params.force_obs_cols`); `task.ext.*` only for per-call settings (§8);
+  - `params.*` inside subworkflows and stage workflows (`workflows/*.nf`) → `take:` arguments
+    from `main.nf`;
+  - branches, includes, channels and config selectors for not-ported tools removed;
+  - parameter names per §5;
+  - container references per §7;
+  - Nextflow code brought up to §8's language rules (the fork is older Nextflow code), and
+    `publishDir` replaced by workflow outputs (§8).
+- **nf-core components are not installed** (decision 2026-11-27): none of the template's components
+  meets §8 unchanged (the `multiqc` module has `when:`; `utils_nfcore_pipeline` and
+  `utils_nextflow_pipeline` read `params` in helper functions; `utils_nfschema_plugin` has an unused
+  `take:`, a lint warning). All four become local copies, fixed and maintained here:
+  `modules/local/multiqc` (`module-developer`; writes a `versions.yml` like the other modules
+  instead of nf-core's `eval` versions tuple) and `subworkflows/local/utils_nextflow_pipeline`,
+  `utils_nfcore_pipeline`, `utils_nfschema_plugin` (`nextflow-dsl2`). `modules.json` tracks nothing:
+  the scaffold removes it, or keeps it empty if `nf-core pipelines lint` needs the file (the spike
+  checks which), and `.nf-core.yml` ignores the lint checks that expect installed components. Fork
+  components that needed changes anyway: `scanpy/scrublet` (edited in place in the fork, wrote
+  `.pkl`, Wave image) → `modules/local/scanpy/scrublet`; `anndata/getsize` (anndata 0.10.9 image) →
+  `modules/local/adata/getsize`. A component taken from nf-core later is copied and fixed the same
+  way.
+- **Naming**: one process per module; process name = module path uppercased and
+  underscore-joined; the local utils subworkflow is
+  `subworkflows/local/utils_sc_analysis_pipeline`; the unused `.ipynb` report templates are not
+  ported. Fork modules whose names or layout don't follow the rule:
+
+  | Fork | Port |
+  |---|---|
+  | `scanpy/report` (4 processes: `SCANPY_GENERATE_REPORT`, `_QC`, `_TRAINING`, `_ANNOTATION`; `.qmd` passed in from the workflow) | one module per report: `report/qc_clustering`, `report/downstream`, `report/train_models`, `report/annotate` (`REPORT_<STAGE>`), each with its `<stage>.qmd` in the module's `templates/`, staged as a `path(qmd)` input (the stage workflow passes `file("${projectDir}/modules/local/report/<stage>/templates/<stage>.qmd", checkIfExists: true)`) and rendered in the work directory, never in place |
+  | `pydeseq2/report` (`PYDESEQ2_GENERATE_REPORT`) | `report/differential_genes` (`REPORT_DIFFERENTIAL_GENES`) |
+  | `doublet_detection/doublet_removal` (`DOUBLET_REMOVAL`) | `adata/removedoublets` (`ADATA_REMOVEDOUBLETS`) |
+  | `celltypes/celltypist_train` (`CELLTYPIST_TRAIN`) | `CELLTYPES_CELLTYPIST_TRAIN` |
+  | `celltypes/evaluate` (`MODEL_EVALUATE`) | `CELLTYPES_EVALUATE` |
+  | `decoupler/filter_pseudobulk` (`FILTER_PSEUDOBULK`) | `DECOUPLER_FILTER_PSEUDOBULK` |
+  | `pydeseq2/differential_genes` (`DIFFERENTIAL_GENES_PER_CONTRAST`) | `PYDESEQ2_DIFFERENTIAL_GENES` |
+  | `scanpy/normalization` (`SCANPY_LOG_NORMALIZE`) | `scanpy/lognormalize` (`SCANPY_LOGNORMALIZE`) |
+  | nf-core `anndata/getsize` (`ANNDATA_GETSIZE`) | `adata/getsize` (`ADATA_GETSIZE`) |
+
+  Workflow-level aliases (`QC_RAW`, `GET_FILTERED_SIZE`, …) stay where they describe the call.
+- **`ADATA_REMOVEDOUBLETS`** takes `tuple val(meta), path(h5ad)` and removes the cells with
+  `obs["predicted_doublet"]` (scrublet's output, NaN already counted as not a doublet). The fork's
+  predictions input, threshold (always 1 with one method), multi-method concat and UpSet branch
+  are dropped; the MultiQC summary JSON stays. The removal mask is identical to the fork's. Without
+  upsetplot it runs on the base image.
+- **Every deviation** from the fork is listed in the summary of the agent that made it, and in the
+  commit message.
+
+## 5. Parameters
+
+Goals (fork #16, #53, A3): each stage accepts and validates only its own parameters, a parameter
+of another stage is an error, command-line values get real types, and there is one place to edit
+each fact.
+
+### 5.1 Mechanism (spike)
+
+Researched against the Nextflow 26.10 and nf-schema 2.7.3 docs and source; the spike branch
+(§11) confirms it before any parameters are ported, and this section is updated with the result.
+
+- **Hand-edited sources**
+  - `nextflow_schema.json`: the union of all parameters, in `$defs` groups (valid for
+    `nf-core pipelines lint`). Each group belongs to exactly one set of stages; the groups follow
+    the parameter → stages table in §5.4, so the fork's mixed groups are split.
+  - `assets/param_stages.yml`: maps each schema group to `common` or a list of stages, and lists
+    the config-only parameters (`help`, `help_full`, `show_hidden`) under `config_only`.
+  - `nextflow.config` `params { }`: the defaults (config-time users such as `memory_scale`,
+    `outdir` and `workflow.output.*` need them there, and lint keeps checking config against
+    schema).
+- **Generated** by `scripts/sync_params.py --write` (never edited by hand; `--check` fails CI on
+  drift):
+  - `assets/schema_params_<stage>.json`: self-contained per-stage schema (common + the stage's
+    groups);
+  - `assets/param_stages.json`: parameter → stages, for the foreign-parameter check;
+  - `conf/stage_params.config`: per-stage `validation.defaultIgnoreParams`, so that the defaults
+    of other stages don't warn. Without `params.stage` it sets only the template's ignore list,
+    so `nf-core pipelines lint` (which runs without a stage and skips ignored params) keeps
+    checking every parameter;
+  - the typed `params {}` block in `main.nf` between `// BEGIN GENERATED PARAMS` and
+    `// END GENERATED PARAMS`: names and types only (`Type?` where the default is null, `String`
+    for paths, because a `Path` must exist at launch), including the `config_only` parameters.
+  - `--check` also verifies that every `nextflow config -flat` value equals the schema default
+    (an omitted schema default counts as `false` / `null`; `trace_report_suffix` is skipped, as in
+    nf-core/tools) and that every `params.<name>` used in `*.nf` / `conf/*.config` is in the
+    schema or `config_only`.
+- **Validation per stage**: `validation.parametersSchema` is chosen from `params.stage`, so
+  `--stage downstream --help` lists only the downstream parameters and validation uses that
+  stage's schema; without a stage the union schema is used.
+- **Foreign parameters**: `PIPELINE_INITIALISATION` compares the parameters the user supplied
+  (command line and `-params-file`: the entry workflow reads `workflow.session.cliParams` once, a
+  bare `session` is not defined under strict syntax, and passes the names in as a `take:`) with
+  `assets/param_stages.json`, and fails once, listing every parameter that belongs to another stage
+  and the stage(s) it belongs to. Typos need no check of ours: Nextflow already fails at launch on a
+  parameter that is declared nowhere. Parameters set in a `-c` config file are not caught
+  (documented limitation). Kebab-case needs no handling either: `--min-genes` becomes `minGenes`,
+  which is declared nowhere, so Nextflow fails at launch; the docs say that parameters are given in
+  snake_case.
+- **Where `params` are read**: as Nextflow recommends ("Typed parameters should only be
+  referenced in the entry workflow or the `output` block"; elsewhere a discouraged construct),
+  only the entry workflow and the `output {}` block in `main.nf` and the config files read
+  `params.*`. The stage workflows, all subworkflows (the utils subworkflows included) and the
+  modules get the values as inputs from `main.nf`; config closures set only per-call `ext.*`
+  settings (§8). `params` is never passed whole: `main.nf` passes individual values, and for the
+  cross-parameter checks of `PIPELINE_INITIALISATION` a map of exactly the values that stage's
+  checks read. nf-schema functions that read the parameter map themselves (`validateParameters`,
+  `paramsSummaryMap`, `paramsSummaryLog`, `paramsHelp`) are called only in the entry workflow,
+  `PIPELINE_INITIALISATION` / `PIPELINE_COMPLETION` and the utils subworkflows they call. The entry
+  workflow computes the summary map with the stage's schema and passes it as a plain `take:`
+  argument to the stage workflow and `PIPELINE_COMPLETION`: a value emitted by a workflow arrives
+  as a value channel, not a Map (tested), so plain values never travel through an `emit:`.
+- **Parameter dump**: the entry workflow writes the params JSON and publishes it under
+  `pipeline_info/` through the `output {}` block. This is the one place where `params` is used
+  whole, and only inside the entry workflow (the template's `dumpParametersToJSON` copied
+  `params` whole into `outdir`; the local `UTILS_NEXTFLOW_PIPELINE` drops it). The completion
+  reports `pipeline_info/pipeline_report.{html,txt}` written by `completionEmail` are the only
+  direct write from pipeline code; Nextflow's own trace, timeline, report and DAG files (set in
+  `nextflow.config`) also go to `pipeline_info/`.
+- **Types at config time**: types are applied after the config is resolved. Config closures
+  (`ext.*`, `withName:` settings) see the typed values (confirmed below); config code outside
+  closures sees the command-line strings (tested on 26.10.3: `--flag false` arrives as the String
+  `"false"`) and coerces explicitly (`params.memory_scale as BigDecimal`, `.toString() == 'true'`
+  for booleans). Workflow code uses the typed values.
+- **Confirmed from the Nextflow source** (review 2026-11-27): `cliParams` exists (Nextflow's
+  own `ParamsDsl.apply()` reads it); a null value on a non-nullable declaration fails with "is
+  required", so `Type?` is right for null defaults; a Boolean without a default is `false`
+  (26.04+).
+- **Confirmed on Nextflow 26.10.3** (review 2026-11-27, scratch pipelines):
+  `workflow.session.cliParams` lints clean and holds both command-line and `-params-file` values;
+  one `output {}` block serves several stages (every published channel starts as
+  `channel.empty()` and is assigned in its stage's branch); `enabled params.save_intermediates`
+  and `mode params.publish_dir_mode` work in the output block, and `outputDir = params.outdir`
+  follows `--outdir`; `nextflow lint` exits 0 on warnings and does not report discouraged
+  constructs nor all deprecations (§8); closures in config (`ext.*`) see the typed values (an
+  Integer param arrives as `java.lang.Integer`); plain `nextflow lint -format` collapses the
+  alignment of `include` braces and take/emit comments, while `-format -harshil-alignment` keeps
+  them aligned (take/emit re-aligned to the narrowest common column; the spike checks whether its
+  output matches our layout closely enough to become a CI format check).
+- **Spike questions**: `--stage` given only in a `-params-file` still selects
+  `validation.parametersSchema` at config time; a CLI value beats the config default when declared
+  in both places; a number-typed param whose config default is an integer literal
+  (`max_mito_percentage = 25`); per-stage `--help`; `--memory_scale 1.5`; `nf-core pipelines lint`
+  with a params block, an `output {}` block and no installed nf-core components (with or without an
+  empty `modules.json`); nf-schema's `--help <param>`, which a generated `help: Boolean` rejects
+  (tested: "Parameter `help` with type Boolean cannot be assigned"), so `help` probably needs
+  `String?`; workflow outputs with nf-test pipeline snapshots of the output directory, MultiQC and
+  the collated versions file under `pipeline_info/`. If a point fails, the spike proposes the
+  alternative and this section is updated before porting continues.
+
+### 5.2 Naming rules
+
+- One concept has one name across stages and the samplesheet.
+- **`--input` is every stage's main input**: the samplesheet for `qc_clustering`, the starting h5ad
+  for `downstream`, `differential_genes` and `annotate`, the annotated reference for
+  `train_models`. Each per-stage schema sets the format; the union schema allows `.csv` and
+  `.h5ad`.
+- Stage-specific parameters of the special stages keep their prefix (`train_*`, `annotate_*`);
+  `diffgenes_*` stays the prefix of `differential_genes`. This is an explicit exception to "one
+  concept, one name": `train_batch_col` / `annotate_batch_col` vs the samplesheet `batch_col`,
+  `train_symbol_col` / `annotate_symbol_col`, `train_counts_layer`, `train_hvg_*` vs `hvg_*`
+  configure a different stage's input and keep their names.
+- A samplesheet column that overrides a global parameter has the same name and meaning as the
+  parameter; an empty cell falls back to the global value.
+- No name means a method in one place and a switch in another.
+- Enums list only the values of kept tools; numbers have `minimum`/`maximum` where they have
+  bounds.
+
+### 5.3 Changes from the fork
+
+Removed (dead or for not-ported tools):
+
+| Parameter / column | Reason |
+|---|---|
+| `base_embeddings`, `base_label_col`, `cluster_per_label`, `cluster_global`, `skip_liana`, `skip_rankgenesgroups`, `use_gpu` | read nowhere (GPU is the `gpu` profile) |
+| `unify_gene_symbols` | HUGO unifier not ported |
+| `cellbender_epochs`; samplesheet `expected_cells` | CellBender not ported |
+| `doublet_detection_threshold` | one doublet method; `--doublet_removal` removes scrublet's calls |
+| `base_adata` in `qc_clustering` | extension not ported |
+| samplesheet `n_hvgs`, `unified` | read nowhere |
+| samplesheet `geneid_col` | only used by MyGene (not ported) |
+| samplesheet `symbol_col` value `none` | triggers MyGene (not ported); rejected by the pattern `^(?!none$)[a-zA-Z][a-zA-Z0-9_-]*$` |
+| duplicate `outdir`, `email` | defined twice (#14) |
+
+Renamed or changed:
+
+| Fork | Port | Why |
+|---|---|---|
+| `--base_adata` (downstream, differential_genes, annotate) | `--input` | one name for a stage's main input |
+| `--train_adata` | `--input` | same |
+| `--train_name` | `--name` | one name for the output/model name (§2) |
+| samplesheet `ambient_correction` (true/false, schema default `true`) | samplesheet `ambient_correction` = method (`none\|decontx`), no schema default, empty → `--ambient_correction` | same name, same meaning as the parameter. Resolved per sample (`sampleOrGlobal`) and branched on per sample: a `decontx` row runs decontX even when the global is `none`, which the fork could not do |
+| `--ambient_corrected_integration` and its samplesheet column | kept (names unchanged), column without schema default | live: when true, the corrected counts replace `X` (and the counts used later); otherwise they go to layer `ambient_corrected_decontx`, which now survives `ADATA_UNIFY` (§9) |
+| samplesheet `filtered` / `unfiltered`: `format: file-path`, pattern `\.(h5ad\|h5\|rds\|RDS\|csv)$`, `anyOf` | `format: path` (file or Matrix Market directory), pattern extended, `filtered` required | Matrix Market input; `filtered` required (§3) |
+| samplesheet `min_counts_cell` | `min_counts` | override column has the parameter's name |
+| samplesheet `max_mito_percentage` integer | number | same type as the parameter |
+| `memory_scale` integer | number (≥ 1) | allow e.g. 1.5 |
+| `--doublet_detection` loose pattern | enum `none`, `scrublet` | kept tools only |
+| `--ambient_correction` enum with 5 methods | enum `none`, `decontx` | kept tools only |
+| `--integration_methods` pattern with 6 methods | values `scvi`, `scanvi` only; empty = PCA only | kept tools only; allowed combinations checked as in the fork |
+| `--cluster_neighbors` default `neighbors_scvi` | follows the graph that was built; error if it doesn't exist | #3 |
+| `--umap_for_plots` default `X_umap_scvi`, `--umap_color_by_embeddings` default `X_umap_pca,X_umap_scvi` | follow the embeddings that were built (or are checked against them) | same scVI dependency as #3 |
+| `--name` fallbacks (`stage`, `scdownstream`, `markers`, `reference`) | as in §2: no prefix when unset; `project_name` = stage name; model name `reference` | no "scdownstream"; no doubled names |
+| `markers_sep` in the downstream group | common to `downstream` and `differential_genes` | used by both |
+| `species` documented for qc_clustering | `downstream` only | only read there |
+| `pca_n_comps` / `neighbors_n_pcs` checked in every stage | `qc_clustering` only | only used there |
+| `scvi_*` architecture params in `annotate` (`n_hidden`, `n_layers`, `n_latent`, `dispersion`, `gene_likelihood`, `max_epochs`, covariates) | not in the `annotate` schema; **`scvi_query_max_epochs` stays** | query mode takes the architecture from the model, but uses the query epochs |
+| missing schema bounds | `hvg_span` / `train_hvg_span` minimum, `train_test_fraction` exclusive 0–1, `integration_hvgs`, `scvi_n_*` minimums | checked by the schema instead of Groovy |
+
+**Checks ported from the fork** (with typed params, the `paramAsBoolean` / `as Integer` helpers
+go):
+- `validateInputParameters` (qc_clustering): `--scvi_model` needs `scvi`, `--scanvi_model` needs
+  `scanvi`, `scanvi` needs `scvi` (the `base_adata` checks go);
+- `validatePcaParameters` (`neighbors_n_pcs ≤ pca_n_comps`): qc_clustering only;
+- `validateTrainParameters`: `train_test_fraction` in (0, 1), min/max cells per label ≥ 1,
+  `train_celltypist_mini_batch` needs `train_celltypist_use_sgd`, the evaluate/final-on-all
+  warning, `--train_label_col` required;
+- `validateAnnotateParameters`: `--celltypist_model` or `--scanvi_model` required; the scANVI model
+  is a `model.pt` file; `annotate_subset_col` and `annotate_subset_values` go together;
+- `validateMarkersParameters` (downstream);
+- `validateInputSamplesheet`: replaced by `filtered` being required in the samplesheet schema.
+
+**New checks** (deviation from the fork, which had none): `--input` and `--outdir` in every
+stage; `--diffgenes_contrasts`, `--diffgenes_group_col` and `--diffgenes_sample_col` in
+`differential_genes`. The contrasts file is read by column name, not by position.
+
+The docs get a **migration note** from the fork: `--base_adata` / `--train_adata` → `--input`,
+`--train_name` → `--name`, the samplesheet `ambient_correction` and `min_counts_cell` changes, the
+removed parameters, and that one `params.yml` per stage is now required (other stages'
+parameters fail).
+
+### 5.4 Parameter → stages
+
+The schema groups follow this table (where the fork reads each parameter, at `794a37e`).
+Stages: QC = `qc_clustering`, DS = `downstream`, DG = `differential_genes`, TR = `train_models`,
+AN = `annotate`.
+
+| Parameters | Stages |
+|---|---|
+| `stage`, `input`, `outdir`, `name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
+| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_title`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
+| `celltypist_model`, `scanvi_model` | QC, AN |
+| `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs` | QC, TR |
+| `scvi_query_max_epochs` | QC, TR, AN |
+| `report_max_celltype_labels`, `umap_for_plots` | QC, DS, AN |
+| `umap_color_by`, `umap_color_by_embeddings` | QC, DS |
+| `report_table_row_limit`, `markers_sep` | DS, DG |
+| `selected_clustering`, `species`, `enrich_*`, `ortholog_hcop_directory`, `markers_*` (except `markers_sep`) | DS |
+| `diffgenes_*` | DG |
+| `train_*` | TR |
+| `annotate_*` | AN |
+
+## 6. Data hand-off between processes
+
+- **h5ad only.** Processes pass AnnData as `.h5ad`. No `.pkl`, `.npy` or pickled pandas objects
+  between processes.
+- **The CellTypist model is the only `.pkl`** anywhere in the pipeline, as input, output,
+  intermediate or published file: produced by `celltypes/celltypist_train` and accepted by
+  `--celltypist_model`, because `.pkl` is CellTypist's own model format. No other tool's model or
+  result is stored as a pickle (scVI/scANVI models stay `model.pt` files, scvi-tools' format); a
+  new exception needs a `DESIGN.md` change.
+- **Fragments.** A module that adds results to an object writes either the full object (when the
+  next step needs it) or a slim **fragment** h5ad holding its new obs columns and obsm entries,
+  with empty `X`. A fragment may cover a subset of the base's cells and genes (e.g. scVI runs on
+  the HVGs after zero-count cells are removed). var/obsp/uns fragments are added only when a
+  consumer needs one, with a change to the merge module.
+- **Parity rule for fragments**: a fragment carries every obs/obsm entry the fork's merge copied
+  into the output (the fork merges the tool's full output without key filters). Dropping one
+  (e.g. the unused `X_emb`, scvi-tools' `_scvi_batch` / `_scvi_labels`) is a listed change in §9.
+- **`.pkl` side outputs nothing reads** (pca, umap, leiden, hvgs, merge, scvi/scanvi in the fork)
+  are dropped, not converted.
+- **One merge module**: `ADATA_ADD_OBS_OBSM` (already h5ad-based in the fork) adds fragments to the
+  base object by cell name. As in the fork, the base is reduced to the cells that every fragment
+  has, with a warning giving the count (INTEGRATE and annotate's subset depend on this); with
+  `ext.overwrite` false, entries the base already has are kept. With no fragments (a sample for
+  which no tool produced one) it passes the base through unchanged; the module test covers this.
+  Change on the way: it reads fragments with `anndata.io.read_elem` (obs, obsm) instead of
+  `read_h5ad`. It replaces `ADATA_EXTEND`; CellTypist results are merged once.
+- Read only what is needed from large inputs (`backed="r"`, `anndata.io.read_elem`).
+- **One anndata generation** for every h5ad step (§7). No `None` values in an h5ad written by our
+  templates.
+
+## 7. Containers
+
+- **Base image**: `docker.io/gcfntnu/scanpy:1.11.4`
+  (`@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44`, amd64, pushed
+  2025-08-26; confirm with `docker buildx imagetools inspect`): python 3.11, scanpy 1.11.4,
+  anndata 0.12.2, pandas 2.3.2, numpy 2.2.6. Every h5ad step runs on it or on an image built
+  `FROM` it, except the listed exceptions.
+- **Own images** (`docker.io/nhecker/*`, Dockerfiles in `containers/`, rules in
+  `containers/README.md`, ported from the fork):
+  - `scanpy-ukdri-suite:1.11.4-1` (FROM the base): CellTypist, COSG, LIANA+, g:Profiler,
+    PyDESeq2, Quarto with papermill and nbconvert (needed by `quarto render -P`), upsetplot.
+  - The existing tags are used unchanged where possible (parity with the fork). The first new tag
+    is likely `scanpy-ukdri-suite:1.11.4-2` with `scikit-image==0.25.2` for scrublet (see below).
+    Removing the packages of not-ported tools (harmonypy, mygene, hugo-unifier; scds, SoupX,
+    Seurat, glmGamPoi) is a later rebuild with a new tag, and a renamed R image if Seurat leaves it.
+- **Exceptions** to "built FROM the base":
+  - `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1` for decontX: a micromamba image with R 4.5,
+    because anndataR needs R ≥ 4.5 and the base has R 4.4.1; anndataR pinned to 1.2.1 so it
+    writes no nullable strings. R modules pin their `environment.yml` from
+    `containers/seurat-ukdri-suite/environment.yml`.
+  - scVI/scANVI: CPU `community.wave.seqera.io/library/scvi-tools:1.3.3--df115aabdccb7d6b`
+    (python 3.13, anndata 0.12.1) and its Singularity URL; GPU under `-profile gpu`
+    `ghcr.io/scverse/scvi-tools:py3.12-cu12-1.3.3-` (tag looks truncated; check when porting).
+  - MultiQC on its BioContainer (`multiqc:1.30`, no h5ad).
+- **Moving off Wave images**: `scanpy/scrublet` and `anndata/getsize` (h5ad steps) and
+  `custom/collectsizes` (TSV, Wave pandas 2.2.3) move to the base or the suite image.
+  `sc.pp.scrublet` without a threshold imports `skimage.filters.threshold_minimum` (scanpy 1.11.4
+  `_scrublet/core.py`), and the base has no scikit-image as far as its build history shows:
+  check inside the image; if missing, add `scikit-image==0.25.2` (the fork's Wave pin) to
+  `scanpy-ukdri-suite` as `1.11.4-2` and run scrublet there.
+- **Rules**: pin every tool version; pin images by digest; a changed image gets a new tag; each
+  module's `environment.yml` matches its image; images are `linux/amd64`.
+- **Container check** (fork A7.5): `tests/containers/check_containers.sh` resolves every
+  `container` reference against its registry and fails on any miss, on
+  `CONTAINER_REGISTRY_MISSING`, and on Docker Hub references pinned by a mutable tag only. Run per
+  PR and nightly.
+
+## 8. Nextflow, module and subworkflow standards
+
+The agent files hold the details; these are the rules a review checks.
+
+- **Nextflow ≥ 26.10, strict syntax** (default parser since 26.04; `NXF_SYNTAX_PARSER=v1` is
+  never used). Nothing listed as deprecated or removed on
+  https://docs.seqera.io/nextflow/deprecations is used, and of the discouraged constructs only
+  the legacy operators are allowed (below). The gate is `scripts/check_nextflow.sh`, run by CI:
+  `nextflow lint` on the whole repo with no errors **and no warnings** (lint itself exits 0 on
+  warnings, so the script reads its JSON summary), plus a grep for every construct below that
+  lint does not report. Lint reports the strict-syntax errors and only some deprecations
+  (`Channel.`, implicit `it`, `shell:`, `when:`, `echo`, workflow handlers in config); tested
+  lint-clean on 26.10.3: `file` qualifiers, `storeDir`, `baseDir`, `Channel.from`,
+  `nextflow.enable.dsl` / `.strict`, `listFiles()`, `manifest.defaultBranch` / `.author`,
+  `process.when` / `ext.when`, `publishDir`, `.out`, `|` / `&`, `set` / `tap`, `params.*` outside
+  `main.nf` and config, legacy `params.x = ...` declarations, Groovy-typed locals; the grep also
+  covers the project rules (`nextflow.enable.types`, `channel.topic`). A `withName:` selector
+  that matches no process only gives a warning at run time, so a CI stub run fails on that
+  warning (§10). In detail:
+  - **strict-syntax errors**: `import` and `class` in scripts, `for` / `while` / `switch`,
+    `x++` / `x--` (also as statements), spread `*list`, assignments inside expressions,
+    interpolated, multi-line and dollar-slashy strings (plain regex literals are fine), implicit
+    environment variables in Groovy (`${PWD}` → `env('PWD')`, but not in a process, where
+    `env()` gives the launch directory: there `\$PWD` in the shell text),
+    soft casts `(Map) x` (→ `x as Map`), `final` and multiple declarations, top-level statements
+    mixed with declarations, `workflow.onComplete {}` at the top level of a script (inside a
+    workflow, as in `PIPELINE_COMPLETION`, it is fine), `include ... addParams(...)`, unquoted
+    `env FOO`, config files with functions or statements outside closures;
+  - **deprecated or removed**: `Channel.` (→ `channel.`), `Channel.from`, implicit `it`, the
+    `file` qualifier (→ `path`), `baseDir` (→ `projectDir`), process `shell:` and `when:`,
+    `storeDir`, `echo` (→ `debug`), `-entry`,
+    `nextflow.enable.dsl` / `.strict`, `manifest.defaultBranch`, `manifest.author` (→
+    `manifest.contributors`), workflow handlers in config files, `Path.listFiles()` (→
+    `listDirectory()`);
+  - **discouraged, also not used**: `PROC.out.x` in pipeline code (→ assign the call:
+    `hvgs = SCANPY_HVGS(...)`, `hvgs.versions`; nf-test's `process.out` is not affected), the
+    `|` and `&` workflow operators, `set` / `tap`, `params.*` outside the entry workflow, the
+    `output {}` block and the config files (§5.1), legacy `params.x = ...` declarations in
+    scripts, `publishDir` (→ workflow outputs, below), global variables in a process;
+  - **project rule**: no `process.when` config setting and no `ext.when`, although the
+    deprecation notes suggest `process.when` as the replacement for `when:`; optional steps are
+    skipped in the workflow;
+  - **allowed for now** (decision 2026-11-27): the legacy operators (`branch`, `multiMap`,
+    `groupTuple`, `collectFile`, `ifEmpty`, `first`, …) where no core operator (`collect`,
+    `combine`, `filter`, `flatMap`, `groupBy`, `join`, `map`, `mix`, `reduce`, `subscribe`,
+    `unique`, `until`, `view`) does the job; `mix` rather than `concat`, `flatMap` rather than
+    `flatten`; `groupTuple` stays for now (fork parity; `groupBy` returns an unordered `Bag`)
+    and is used unsorted, as in the fork, so that parallel grouped lists stay paired; a module
+    that takes a list of files sorts them by staged name in its template where order matters
+    (as the fork's merge and `ADATA_ADD_OBS_OBSM` templates do); a list that comes with a paired
+    list (e.g. sample ids) is zipped first and the pairs are sorted by the key, never one list
+    alone;
+  - **not used yet**: static typing (typed processes and workflows, records,
+    `nextflow.enable.types`, out of preview in 26.10). Adopting it is a later `DESIGN.md` change.
+  - **versions**: every process writes `versions.yml`; callers mix the `versions` emits (no
+    topic channels for now).
+- **Publishing (spike)**: workflow outputs (stable since 25.10), no `publishDir` anywhere. Stage
+  workflows emit every channel that is published; the entry workflow's `publish:` section and
+  the `output {}` block in `main.nf` give each a `path` (the layout in `docs/output.md`);
+  intermediates are published only with `--save_intermediates` (`enabled` in their output
+  entry); only the collated `<stage>_software_mqc_versions.yml` is published, under
+  `pipeline_info/`, replacing the template's `collectFile(storeDir: ...)`. `nextflow.config` keeps
+  `outputDir = params.outdir` and sets `workflow.output.mode = params.publish_dir_mode`. The
+  pattern is confirmed on 26.10.3 (§5.1); the spike checks nf-test and MultiQC with it.
+- **Modules** (`modules/local/<tool>/<subtool>/`): one template call in `script:` (exceptions: the
+  report modules call `quarto render`, `modules/local/multiqc` the `multiqc` command line); `stub:`
+  that touches every output and writes a real `versions.yml`; `environment.yml` pinned; `meta.yml`;
+  `tests/main.nf.test` with a real and a stub test; no `params.*`; no `when:`; no `.pkl`; values
+  that affect results come from process inputs or a named, commented constant at the top of the
+  template (a port keeps the fork's value, e.g. Leiden's `n_iterations`); values that come from
+  parameters arrive as process inputs; an unset optional one arrives as `''` for a `val` input
+  (`x != null ? x : ''`; a null process input fails at launch), which the template treats as
+  unset, and as `[]` in the `path` input's slot (`[[], []]` for a separate
+  `tuple val(meta2), path(x)` input such as scVI's reference model, `[meta, h5ad, []]` inside
+  the sample tuple such as decontX's `unfiltered`); an optional `path` input declares no
+  `arity`; `task.ext.*` carries only per-call settings (prefixes, fixed per-alias options such
+  as `ADATA_ADD_OBS_OBSM`'s `ext.overwrite`).
+- **Subworkflows** (`subworkflows/local/<name>/main.nf`, the utils subworkflows included): values
+  as `take:` arguments, no `params.*`; `versions` from every module mixed and emitted; a test in
+  `tests/main.nf.test`; an option that cannot run fails clearly instead of producing nothing.
+- **Workflows**: one per stage, values as `take:` arguments from `main.nf` (no `params.*`); the
+  `main.nf` entry workflow calls `PIPELINE_INITIALISATION` before and `PIPELINE_COMPLETION` after
+  every stage workflow; versions from every process are collated; no unused imports, channels or
+  `take:` inputs; the parameter summary (`paramsSummaryMap`, computed in the entry workflow and
+  passed to the stage workflow and `PIPELINE_COMPLETION`) uses the stage's schema, never a
+  hard-coded `nextflow_schema.json`.
+- **Config**: every `withName:` selector matches a process; `withName:` entries hold `ext.*` and
+  resource settings only (no `publishDir`); params used outside config closures coerced
+  explicitly (§5.1).
+- **Reports**: one Quarto report per stage; MultiQC in `qc_clustering` (QC metrics, scrublet,
+  cell counts per step). The docs say that the Quarto reports are the view for the other stages.
+
+## 9. Fixes applied during the port
+
+Fork findings on kept code that are fixed as the code is ported; each fix gets a test.
+
+| Fork finding | Fix |
+|---|---|
+| #3 clustering silently depends on the scVI graph | `--cluster_neighbors` follows the graph that was built; clear error otherwise |
+| #3a bare `except:` in `enrich.py` | catch only g:Profiler's network/HTTP errors; anything else fails the task |
+| #4c unpinned `pip:` envs (`decoupler/*`; `pydeseq2/differential_genes` is already pinned at `bb5dd9f`) | pinned conda dependencies matching the images (decoupler 2.1.1, as in the base image) |
+| #14, #16, #17a, #18 | duplicate, dead and inconsistent params and dead code not ported (§3, §5) |
+| #19 no completion in downstream / differential_genes | every stage runs `PIPELINE_COMPLETION` (called by `main.nf`) |
+| #20 incomplete versions | versions from every process, `<stage>_software_mqc_versions.yml` per stage |
+| #22 no post-filter QC / MultiQC in later stages | `QC_FILTERED` not ported; reports documented as the view |
+| #23 `.pkl` hand-offs | h5ad fragments (§6) |
+| #25 `GET_.*_SIZE` publishDir without path | no `publishDir`; every workflow output has a `path` in the `output {}` block (§8) |
+| #26 empty `versions.yml` in stubs, `ADATA_EXTEND` without stub | real versions in every stub; `-profile test -stub` runs end to end |
+| #53 command-line params are Strings | typed params block; explicit coercion in config code outside closures |
+| #12 scrublet edited in place | local module (§4); `${prefix}_distributions.png` declared as an output and the stub touches the same name |
+| scrublet, getsize, collectsizes leave their Wave images | run on the base/suite image (§7); scrublet scores may differ slightly from the fork (scanpy 1.11.2/python 3.12 → 1.11.4/python 3.11), so doublet calls and cell counts with `--doublet_removal` are compared with a tolerance in the parity check |
+| decontX layer dropped by `ADATA_UNIFY` unless `counts_layer` points at it | the `ambient_corrected_decontx` layer survives unify. This changes the output object only: corrected counts reach `X` only with `ambient_corrected_integration`, as in the fork |
+| `AMBIENT_RNA_REMOVAL` selectors match nothing | config selectors match the real names |
+| `SCANPY_EXPORT_MARKERS` emits no versions; finalize subworkflows emit none | all emit versions |
+| contrasts unpacked by position | read by column name |
+| scVI/scANVI findings #28–#39 | re-checked against `bb5dd9f` when `INTEGRATE` is ported; still-open ones are fixed then or listed here |
+
+## 10. Tests and CI
+
+- **Module tests**: every local module, real + stub, small inputs committed under `tests/` or from
+  the pipeline test data.
+- **Subworkflow tests**: every local subworkflow.
+- **Pipeline tests**, one per stage, each with its own `--stage` and only that stage's parameters,
+  each also with `-stub`:
+  - `qc_clustering` from a small samplesheet: h5ad, `.h5` and Matrix Market rows, a decontX row
+    with `unfiltered`, one per-sample override row, `--doublet_removal`, scVI + scANVI, CellTypist
+    (built-in models need internet);
+  - `qc_clustering` reference mapping with a small committed scVI/scANVI model (the fork has
+    `tests/main_pipeline_reference_mapping.nf.test`);
+  - `downstream`, `differential_genes` and `annotate` from small committed fixture h5ads; the
+    differential_genes fixture has at least 2 pseudobulk samples per side (+ `contrasts.tsv`);
+    the annotate fixtures include a CellTypist `.pkl` and a scANVI `model.pt` (committed, or from
+    the train_models test);
+  - `train_models` from a small annotated h5ad.
+- **Parameter tests**: `--stage downstream --min_genes 200` fails naming `qc_clustering`; the same
+  with the foreign param in a `-params-file`; `--flag false` on the command line is `false`;
+  `--input x.h5ad` in downstream is not parsed as a samplesheet; `scripts/sync_params.py --check`
+  passes.
+- **Parity** (before `1.0.0`): the port and the fork at `bb5dd9f` on the same real dataset give
+  the same cell counts per QC step, cluster assignments, marker tables and DE tables, apart from
+  the changes in §5.3, §8 and §9 (scrublet compared with a tolerance; run once with
+  `--doublet_detection none` for an exact comparison of everything downstream).
+- **CI** (GitHub Actions, kept from the template): `nf-test.yml` (nf-test ≥ 0.9.4, the first
+  release with strict-syntax support; `nf-test.config` sets `requires`) and `linting.yml` (incl.
+  `sync_params.py --check` and `scripts/check_nextflow.sh`) on pushes to `feature/**` and
+  `fix/**` and on PRs into `main`, with `-profile test,docker` (a push plus a PR runs CI twice;
+  accepted); the container check per PR and nightly. The nf-core-only workflows are removed
+  (`awstest.yml`, `awsfulltest.yml`, `branch.yml`, `release-announcements.yml`,
+  `template-version-comment.yml`, `fix_linting.yml`, `linting_comment.yml`, `clean-up.yml`,
+  `download_pipeline.yml`), with the matching lint ignores in `.nf-core.yml`.
+- **Selector check** (in `linting.yml`): a `-profile test -stub` run of one stage fails if
+  `.nextflow.log` contains "There's no process matching config selector". `main.nf` includes
+  every stage's workflows, and selectors of included processes that a stage doesn't call do not
+  warn, so one stage's run checks all selectors. nf-test does not surface this warning.
+
+## 11. Workflow and port order
+
+- **Agents**: all code through `module-developer` (modules, templates, report templates,
+  `containers/`, the container check script, the `withName:` entries of `conf/modules.config`)
+  and `nextflow-dsl2` (everything else: `main.nf`, workflows, subworkflows, params, schemas and
+  generated files, `nextflow.config`, `conf/*.config` except the `withName:` entries of
+  `conf/modules.config`, test configs and pipeline tests, CI workflows, `nf-test.config`,
+  `.nf-core.yml`, `modules.json` if kept, `scripts/` and the local copies of the nf-core utils
+  subworkflows).
+- **Review loop**: after each implementation both agents review the branch in their own scope plus
+  the interface; findings go back to the owning agent until no `blocking` or `should-fix` findings
+  are left (or the maintainer accepts them); then docs, CHANGELOG, commit, push. See `CLAUDE.md`.
+- **Git**: one `feature/<topic>` or `fix/<topic>` branch per step, off `main`; never commit to
+  `main`; the maintainer opens the PRs.
+- **Port order** (one branch each; each ends with the review loop, a stub run and the test
+  profile where the machine allows):
+  1. `feature/params-spike`: the parameter mechanism and the workflow-output questions (§5.1) on
+     a minimal throwaway pipeline, independent of the scaffold. The branch is not merged; its
+     findings update §5 and §8 (on the next branch).
+  2. `feature/scaffold`: nf-core template (§1), CI trimmed, identity, licence/credits; template
+     code brought up to §8 with the spike's answers: `manifest.nextflowVersion`, no
+     `manifest.defaultBranch`, workflow outputs instead of `publishDir` (`output {}` block for
+     MultiQC and the versions file, `collectFile(storeDir: ...)` replaced), the template's named
+     pipeline workflow folded into the `main.nf` entry workflow, the four nf-core components
+     turned into local copies (§4), `scripts/check_nextflow.sh` passing.
+  3. `feature/params-and-init`: `sync_params.py`, the common parameter group, typed params, utils
+     subworkflow, stage dispatch (stages not yet ported stop with "not yet ported"), completion.
+     Each later step adds the parameters it consumes (to the group of their stage set), so no
+     parameter exists before its consumer.
+  4. `feature/load-and-qc`: readers (incl. Matrix Market), sample prep, QC metrics, scrublet,
+     decontX, filtering, sizes.
+  5. `feature/integrate-and-cluster`: celltypist (QC), unify, merge, normalisation, HVGs, PCA,
+     scVI/scANVI, neighbours, UMAP, Leiden, publish; fills in the AnnData contract (§2).
+  6. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
+  7. `feature/downstream`.
+  8. `feature/differential-genes`.
+  9. `feature/train-models`.
+  10. `feature/annotate`.
+  11. `feature/docs`: README, usage, output, migration note; parity run.
+
+## 12. Out of scope for now
+
+Planned in the fork's `PLAN.md` and not part of the port: normalisation methods (Pearson
+residuals, SCTransform), gene symbols from a GTF, the doublet-detection stage split and further
+doublet methods, the pandas 3 / anndata 0.13 migration, marker genes at large scale, custom
+mitochondrial gene lists, a skip option for enrichment. Each comes as its own feature branch with a
+`DESIGN.md` update.
