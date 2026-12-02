@@ -116,6 +116,9 @@ In a process (`main.nf`):
   error) and never `env('PWD')` in a process: `env()` is evaluated by the launcher when the task
   is created and returns the launch directory, not the task's work directory.
 
+Channel code in module tests (`input` blocks of `tests/main.nf.test`) uses core operators only
+(`DESIGN.md` §8): e.g. `collect(flat: false)`, never `toList`, `groupTuple` or `collectFile`.
+
 Static typing (typed process syntax, records, `nextflow.enable.types`) is not used yet; it comes
 later as a `DESIGN.md` change.
 
@@ -129,6 +132,55 @@ later as a `DESIGN.md` change.
   `modules/local/multiqc` keeps the nf-core module's `multiqc` command line and writes
   `versions.yml` with a heredoc (instead of nf-core's `eval` versions tuple). A template is
   always preferred where a library API exists.
+
+- **Two utility modules replace the legacy `collectFile`** (`DESIGN.md` §8; the pipeline uses
+  core operators only). They are the only modules without a `versions.yml`; the general rules
+  below on templates, stubs, `environment.yml`, `${prefix}` naming and `withName:` entries apply
+  to them only as stated here.
+  - `modules/local/custom/collateversions` (`CUSTOM_COLLATEVERSIONS`), a normal template module
+    (base image), with no `ext.*` and so no `withName:` entry:
+    - inputs `path(versions, stageAs: 'versions/versions_*.yml')` (the `collect()`ed
+      `versions.yml` files, which all have the same name; without `stageAs` they collide) and
+      `val(stage)`; output `path("${stage}_software_mqc_versions.yml"), emit: yml` (not
+      `versions`, so it is never mixed into `ch_versions`);
+    - content as the fork's `softwareVersionsToYAML` and `getWorkflowVersion`
+      (`subworkflows/nf-core/utils_nfcore_pipeline/main.nf:62-102` at `794a37e`): every file's
+      entries keyed on the short process name (the last `:` token), identical entries merged; a
+      `Workflow:` group with `<manifest.name>: v<version>[-g<sha7>]` and `Nextflow: <version>`, read
+      in the template from the `workflow` built-in (`${workflow.manifest.name}`,
+      `${workflow.manifest.version}`, `${workflow.commitId ?: ''}`, `${workflow.nextflow.version}`;
+      they are part of the task hash); and its own `CUSTOM_COLLATEVERSIONS: {python, pyyaml}` entry.
+      Keep the key names `Workflow` and `Nextflow` (MultiQC reads `{group: {tool: version}}`;
+      nft-utils' `removeNextflowVersion` removes `Workflow.Nextflow`). Load the files as strings
+      (`yaml.BaseLoader`), so `1.10` stays `1.10` (a listed deviation, `DESIGN.md` §9);
+    - its stub writes the collated file with placeholder versions; its tests use committed
+      `tests/*.yml` inputs and snapshot the YAML without `Workflow.Nextflow` (the
+      `<manifest.name>` entry changes with every version bump, as in nf-core snapshots).
+  - `modules/local/custom/writefile` (`CUSTOM_WRITEFILE`), the one **`exec:` module**: input
+    `tuple val(name), val(text)`, output `path(name), emit: file`, body
+    `task.workDir.resolve(name).text = text`, directive `executor 'local'` (grid executors
+    otherwise log a fallback warning for every process). It has no template, container,
+    `environment.yml`, `versions.yml` or `withName:` entry, and **no `stub:` block**: `-stub`
+    runs the `exec:` code, and a `stub:` block in an `exec:` process fails because
+    `task.workDir` is null there (tested on 26.10.3). It keeps a `meta.yml` (`tools: nextflow`)
+    and an nf-test (0.9.5 runs it in both modes) whose real and stub tests snapshot
+    `process.out` and assert the same file text. No other module uses `exec:`.
+
+- **Per-sample values are extra elements of the sample input tuple**:
+  `tuple val(meta), path(h5ad), val(min_genes), val(max_mito_percentage)`, not separate `val`
+  inputs. The workflow builds the tuple in one `map`, at every call site (e.g. both of
+  `SCANPY_FILTER`'s), so a value can never be paired with the wrong sample (the fork fanned them
+  out with the legacy `multiMap`: `SCANPY_FILTER`, `ADATA_UNIFY`, `CELDA_DECONTX`,
+  `SCANPY_SCRUBLET`). Values shared by all samples stay separate `val` inputs. An unset value
+  arrives as `''`: a `null` inside a tuple would render as the text `null`, so the workflow
+  converts it. The fork's `"false"` sentinel for an unset upper threshold (`max_genes`,
+  `max_counts` in `filter.py`) becomes `''` (a listed deviation).
+- **A module whose glob output can hold one or many files** declares `arity: '1..*'`
+  (e.g. `path('*.h5ad', arity: '1..*')` in `ADATA_SPLITCOL`), so the workflow always gets a list:
+  a single file would arrive as a `Path`, and a closure that iterates it (`files.collect { … }`
+  in the `transpose` replacement) would get its name components. Write the output inside a
+  `tuple`, or as `path '*.h5ad', arity: '1..*', emit: h5ad`: a stand-alone
+  `path('*.h5ad', arity: '1..*'), emit: h5ad` is a strict-syntax error.
 
 - **No `.pkl` outputs.** Results leave a process as `.h5ad`: the full object, or a slim h5ad
   fragment that holds only the new obs columns and obsm entries (empty `X`; it may cover a
@@ -205,18 +257,19 @@ later as a `DESIGN.md` change.
   `reference_model/model.pt`). A rendered `null` would be the text `"null"`; never test for it.
 - **A list of files is sorted in the template** by staged name where order matters (as the
   fork's merge and `ADATA_ADD_OBS_OBSM` templates do), so the result does not depend on the
-  channel order; the workflow groups unsorted to keep paired lists aligned. Where the list comes
-  with a paired list (e.g. sample ids), zip the two first and sort the pairs by the key (e.g. the
-  sample id); never sort one list alone. With numbered `stageAs` names (`file_?`), sort
-  numerically, not as text (`file_10` sorts before `file_2`).
+  channel order. Paired lists (e.g. sample ids and files) arrive already sorted as pairs from the
+  workflow (`groupBy` on `[key, [id, file]]`, unzipped after `toSorted`); the template still zips
+  them and sorts the pairs by the key, never one list alone. With numbered `stageAs` names
+  (`file_?`), sort numerically, not as text (`file_10` sorts before `file_2`).
 
 - **The template writes `versions.yml`** (see below). A `cat <<-END_VERSIONS` heredoc in `script:`
   is correct only for a module that calls a command-line tool instead of a template.
 
-- **Every module has a `stub:` that writes a real `versions.yml`**: non-empty YAML keyed on
+- **Every module has a `stub:` that writes a real `versions.yml`** (the two utility modules
+  write no `versions.yml`; see above for their stubs): non-empty YAML keyed on
   `${task.process}` (placeholder values such as `stub` are fine; an empty file breaks
-  `processVersionsFromYAML`). The stub touches every declared output, guarding `optional:`
-  outputs with the same condition the template uses.
+  `CUSTOM_COLLATEVERSIONS`). The stub touches every declared output, guarding `optional:` outputs
+  with the same condition the template uses.
 
 - **Every module has a `meta.yml` and `tests/main.nf.test`**: one real test and one `-stub` test
   (see Tests).

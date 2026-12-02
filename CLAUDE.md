@@ -54,12 +54,13 @@ definition file changed in the meantime, include the new rule in the message.
 
 ## Development gotchas
 
-- **Nextflow ≥ 26.10, strict syntax, nothing deprecated or discouraged** (except the legacy
-  operators, allowed for now): no `publishDir` (workflow outputs in `main.nf`), no `when:`, no
-  `PROC.out.x` in pipeline code, no `params.*` outside the entry workflow, the `output {}` block and
-  the config files. `nextflow lint` exits 0 on warnings and misses the discouraged constructs, so
-  the gate is `scripts/check_nextflow.sh`. `DESIGN.md` §8 has the full list; fork code is older and
-  is brought up to it when ported.
+- **Nextflow ≥ 26.10, strict syntax, nothing deprecated or discouraged**: core operators only
+  (no `branch`, `groupTuple`, `collectFile`, `multiMap`, `toList`, … ; `DESIGN.md` §8 has the
+  replacement table), no `publishDir` (workflow outputs in `main.nf`), no `when:`, no
+  `PROC.out.x` in pipeline code, no `params.*` outside the entry workflow, the `output {}` block
+  and the config files. `nextflow lint` exits 0 on warnings and misses the discouraged constructs
+  (it doesn't flag any legacy operator), so the gate is `scripts/check_nextflow.sh`. Fork code is
+  older and is brought up to these rules when ported.
 - **One anndata/pandas generation for every container.** Processes hand h5ad files to each other,
   so every image that reads or writes an h5ad uses the pipeline's versions: the base image
   `docker.io/gcfntnu/scanpy:1.11.4` (python 3.11, scanpy 1.11.4, anndata 0.12.2, pandas 2.3.x,
