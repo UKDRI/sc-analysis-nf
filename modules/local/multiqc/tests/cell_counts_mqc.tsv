@@ -1,0 +1,7 @@
+# id: 'cell_counts'
+# section_name: 'Cell counts'
+# description: 'Cells per sample (test fixture)'
+# plot_type: 'table'
+sample	cells
+s1	100
+s2	200

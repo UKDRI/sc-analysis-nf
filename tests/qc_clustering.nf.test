@@ -1,0 +1,76 @@
+nextflow_pipeline {
+
+    name "Test pipeline: qc_clustering"
+    script "../main.nf"
+    tag "pipeline"
+    tag "qc_clustering"
+
+    test("qc_clustering") {
+
+        when {
+            // absolute paths: nf-schema resolves relative paths against the launch directory
+            def data = "${baseDir}/tests/data"
+            def samplesheet = "${outputDir}/../samplesheet.csv"
+            new File(samplesheet).text = "sample,h5ad,min_genes,max_mito_percentage\ns1,${data}/s1.h5ad,300,\ns2,${data}/s2.h5ad,,12.5\ns3,${data}/s3.h5ad,,\n"
+            params {
+                stage              = 'qc_clustering'
+                input              = samplesheet
+                outdir             = "$outputDir"
+                min_genes          = 200
+                save_intermediates = true
+            }
+        }
+
+        then {
+            // stable_name: All files + folders in ${params.outdir}/ with a stable name
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            // stable_path: All files in ${params.outdir}/ with stable content
+            def stable_path = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
+            assertAll(
+                { assert workflow.success },
+                // per-sample values: samplesheet override, else the global; unset as ''
+                { assert path("$outputDir/echo/s1/s1_echo.txt").text.contains("min_genes\t'300'\t300\tint") },
+                { assert path("$outputDir/echo/s2/s2_echo.txt").text.contains("min_genes\t'200'\t200\tint") },
+                { assert path("$outputDir/echo/s2/s2_echo.txt").text.contains("max_mito_percentage\t'12.5'\t12.5\tfloat") },
+                { assert path("$outputDir/echo/s3/s3_echo.txt").text.contains("max_mito_percentage\t'25.0'\t25.0\tfloat") },
+                { assert path("$outputDir/pipeline_info/params.json").json.stage == 'qc_clustering' },
+                { assert snapshot(
+                    // versions without the Nextflow version (tests run on several Nextflow versions)
+                    removeNextflowVersion("$outputDir/pipeline_info/qc_clustering_software_mqc_versions.yml"),
+                    stable_name,
+                    stable_path
+                ).match() }
+            )
+        }
+    }
+
+    test("qc_clustering -stub") {
+
+        options "-stub"
+
+        when {
+            // absolute paths: nf-schema resolves relative paths against the launch directory
+            def data = "${baseDir}/tests/data"
+            def samplesheet = "${outputDir}/../samplesheet.csv"
+            new File(samplesheet).text = "sample,h5ad,min_genes,max_mito_percentage\ns1,${data}/s1.h5ad,300,\ns2,${data}/s2.h5ad,,12.5\ns3,${data}/s3.h5ad,,\n"
+            params {
+                stage              = 'qc_clustering'
+                input              = samplesheet
+                outdir             = "$outputDir"
+                save_intermediates = true
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    removeNextflowVersion("$outputDir/pipeline_info/qc_clustering_software_mqc_versions.yml"),
+                    stable_name
+                ).match() }
+            )
+        }
+    }
+}
+

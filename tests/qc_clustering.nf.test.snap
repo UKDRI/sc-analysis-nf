@@ -1,0 +1,95 @@
+{
+    "qc_clustering -stub": {
+        "content": [
+            {
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "MULTIQC": {
+                    "multiqc": "stub"
+                },
+                "SPIKE_ECHO": {
+                    "python": "stub",
+                    "pyyaml": "stub"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "echo",
+                "echo/s1",
+                "echo/s1/s1_echo.txt",
+                "echo/s2",
+                "echo/s2/s2_echo.txt",
+                "echo/s3",
+                "echo/s3/s3_echo.txt",
+                "multiqc",
+                "multiqc/multiqc_data",
+                "multiqc/multiqc_data/.stub",
+                "multiqc/multiqc_plots",
+                "multiqc/multiqc_plots/.stub",
+                "multiqc/multiqc_report.html",
+                "pipeline_info",
+                "pipeline_info/qc_clustering_software_mqc_versions.yml"
+            ]
+        ],
+        "timestamp": "2026-12-02T12:10:15.069312",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "qc_clustering": {
+        "content": [
+            {
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "MULTIQC": {
+                    "multiqc": "1.30"
+                },
+                "SPIKE_ECHO": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "echo",
+                "echo/s1",
+                "echo/s1/s1_echo.txt",
+                "echo/s2",
+                "echo/s2/s2_echo.txt",
+                "echo/s3",
+                "echo/s3/s3_echo.txt",
+                "multiqc",
+                "multiqc/multiqc_data",
+                "multiqc/multiqc_data/BETA-multiqc.parquet",
+                "multiqc/multiqc_data/llms-full.txt",
+                "multiqc/multiqc_data/multiqc.log",
+                "multiqc/multiqc_data/multiqc_citations.txt",
+                "multiqc/multiqc_data/multiqc_data.json",
+                "multiqc/multiqc_data/multiqc_software_versions.txt",
+                "multiqc/multiqc_data/multiqc_sources.txt",
+                "multiqc/multiqc_report.html",
+                "pipeline_info",
+                "pipeline_info/qc_clustering_software_mqc_versions.yml"
+            ],
+            [
+                "s1_echo.txt:md5,795d99d75f529501b1598b73c4d85e97",
+                "s2_echo.txt:md5,94a845833e38d4c7840907813318e4c9",
+                "s3_echo.txt:md5,46d7ebb0b361c169484c6c22e9cefcc0"
+            ]
+        ],
+        "timestamp": "2026-12-02T11:39:00.452802",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

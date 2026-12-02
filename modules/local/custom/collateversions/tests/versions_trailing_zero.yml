@@ -1,0 +1,3 @@
+# A version with a trailing zero must stay 1.10 (a YAML float would read it as 1.1)
+"QC_CLUSTERING:TOOL_TRAILING_ZERO":
+    tool: 1.10

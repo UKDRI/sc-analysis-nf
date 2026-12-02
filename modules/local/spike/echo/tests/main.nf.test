@@ -1,0 +1,83 @@
+nextflow_process {
+
+    name "Test Process SPIKE_ECHO"
+    script "../main.nf"
+    process "SPIKE_ECHO"
+
+    tag "modules"
+    tag "modules_local"
+    tag "spike"
+    tag "spike/echo"
+
+    test("integer, float, unset and string values") {
+
+        when {
+            process {
+                """
+                def h5ad = file("${projectDir}/tests/data/s1.h5ad", checkIfExists: true)
+                input[0] = channel.of(
+                    [ [ id: 'int' ],    h5ad, 200,   25    ],
+                    [ [ id: 'float' ],  h5ad, 200.0, 25.0  ],
+                    [ [ id: 'unset' ],  h5ad, '',    ''    ],
+                    [ [ id: 'string' ], h5ad, '200', '5.5' ]
+                )
+                """
+            }
+        }
+
+        then {
+            def txt = process.out.txt.collect { row -> [ row[0].id, path(row[1]).readLines() ] }.sort { row -> row[0] }
+            assertAll(
+                { assert process.success },
+                { assert txt.find { row -> row[0] == 'float' }[1].contains("min_genes\t'200.0'\t200\tint") },
+                { assert txt.find { row -> row[0] == 'unset' }[1].contains("max_mito_percentage\t''\tNone\tNoneType") },
+                { assert snapshot(
+                    txt,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("unparsable value fails") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of(
+                    [ [ id: 'null' ], file("${projectDir}/tests/data/s1.h5ad", checkIfExists: true), null, 25 ]
+                )
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stdout.any { line -> line.contains("min_genes: expected an integer or '', got 'null'") } }
+            )
+        }
+    }
+
+    test("integer, float, unset and string values - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of(
+                    [ [ id: 'int' ], file("${projectDir}/tests/data/s1.h5ad", checkIfExists: true), 200, 25 ]
+                )
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

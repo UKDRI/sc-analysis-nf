@@ -1,0 +1,65 @@
+name: "spike_echo"
+description: |
+  Spike module: writes how the per-sample values of the input tuple arrive in a Python
+  template (rendered text, parsed value and type). An empty text means unset.
+keywords:
+  - spike
+  - parameters
+  - template
+tools:
+  - python:
+      description: Python programming language
+      homepage: https://www.python.org/
+      documentation: https://docs.python.org/3/
+      licence:
+        - "PSF-2.0"
+      identifier: ""
+  - pyyaml:
+      description: YAML parser and emitter for Python (writes versions.yml)
+      homepage: https://pyyaml.org/
+      documentation: https://pyyaml.org/wiki/PyYAMLDocumentation
+      licence:
+        - "MIT"
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. [ id:'sample1' ]
+    - h5ad:
+        type: file
+        description: AnnData object of the sample (staged only, never read)
+        pattern: "*.h5ad"
+        ontologies: []
+    - min_genes:
+        type: integer
+        description: Per-sample minimum number of genes; '' means unset
+    - max_mito_percentage:
+        type: float
+        description: Per-sample maximum mitochondrial percentage; '' means unset
+output:
+  txt:
+    - - meta:
+          type: map
+          description: |
+            Groovy Map containing sample information
+            e.g. [ id:'sample1' ]
+      - "${prefix}.txt":
+          type: file
+          description: |
+            Tab-separated report: sample id, staged h5ad name, and for each value the
+            rendered text, the parsed value and its Python type
+          pattern: "*.txt"
+          ontologies: []
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+        ontologies:
+          - edam: http://edamontology.org/format_3750
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

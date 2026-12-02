@@ -1,0 +1,227 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/ukdri/sc-analysis-nf/main/nextflow_schema.json",
+    "title": "ukdri/sc-analysis-nf pipeline parameters",
+    "description": "Single-cell RNA-seq analysis",
+    "type": "object",
+    "$defs": {
+        "input_output_options": {
+            "title": "Input/output options",
+            "type": "object",
+            "fa_icon": "fas fa-terminal",
+            "description": "Select the stage and define where the pipeline finds input data and saves output data.",
+            "required": [
+                "stage",
+                "input",
+                "outdir"
+            ],
+            "properties": {
+                "stage": {
+                    "type": "string",
+                    "description": "Pipeline stage to run",
+                    "help_text": "Each stage accepts only its own parameters.",
+                    "enum": [
+                        "qc_clustering",
+                        "downstream",
+                        "annotate"
+                    ],
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "input": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.(csv|h5ad)$",
+                    "description": "Main input of the stage",
+                    "help_text": "The samplesheet (`.csv`) for `qc_clustering`, the h5ad of the previous stage otherwise.",
+                    "fa_icon": "fas fa-file"
+                },
+                "outdir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Output directory",
+                    "help_text": "Use absolute paths to storage on cloud infrastructure.",
+                    "fa_icon": "fas fa-folder-open"
+                },
+                "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_\\-]+$",
+                    "description": "Prefix of the output file names",
+                    "fa_icon": "fas fa-tag"
+                },
+                "save_intermediates": {
+                    "type": "boolean",
+                    "description": "Publish intermediate files",
+                    "fa_icon": "fas fa-save"
+                },
+                "email": {
+                    "type": "string",
+                    "description": "Email address for the completion summary",
+                    "fa_icon": "fas fa-envelope",
+                    "pattern": "^([a-zA-Z0-9_\\-\\.]+)@([a-zA-Z0-9_\\-\\.]+)\\.([a-zA-Z]{2,5})$"
+                }
+            }
+        },
+        "generic_options": {
+            "title": "Generic options",
+            "type": "object",
+            "fa_icon": "fas fa-file-import",
+            "description": "Less common options for the pipeline, typically set in a config file.",
+            "properties": {
+                "publish_dir_mode": {
+                    "type": "string",
+                    "default": "copy",
+                    "description": "How published files are saved to the output directory",
+                    "fa_icon": "fas fa-copy",
+                    "enum": [
+                        "symlink",
+                        "rellink",
+                        "link",
+                        "copy",
+                        "copyNoFollow",
+                        "move"
+                    ],
+                    "hidden": true
+                },
+                "memory_scale": {
+                    "type": "number",
+                    "default": 1.0,
+                    "minimum": 1,
+                    "description": "Factor applied to the memory of every process",
+                    "fa_icon": "fas fa-memory",
+                    "hidden": true
+                },
+                "email_on_fail": {
+                    "type": "string",
+                    "description": "Email address for the completion summary, only on failure",
+                    "fa_icon": "fas fa-exclamation-triangle",
+                    "pattern": "^([a-zA-Z0-9_\\-\\.]+)@([a-zA-Z0-9_\\-\\.]+)\\.([a-zA-Z]{2,5})$",
+                    "hidden": true
+                },
+                "hook_url": {
+                    "type": "string",
+                    "description": "Incoming hook URL for a messaging service",
+                    "help_text": "Microsoft Teams and Slack are supported.",
+                    "fa_icon": "fas fa-people-group",
+                    "hidden": true
+                },
+                "plaintext_email": {
+                    "type": "boolean",
+                    "description": "Send a plain-text email instead of HTML",
+                    "fa_icon": "fas fa-remove-format",
+                    "hidden": true
+                },
+                "max_multiqc_email_size": {
+                    "type": "string",
+                    "default": "25.MB",
+                    "pattern": "^\\d+(\\.\\d+)?\\.?\\s*(K|M|G|T)?B$",
+                    "description": "Largest MultiQC report attached to the email",
+                    "fa_icon": "fas fa-file-upload",
+                    "hidden": true
+                },
+                "monochrome_logs": {
+                    "type": "boolean",
+                    "description": "Do not use coloured log outputs",
+                    "fa_icon": "fas fa-palette",
+                    "hidden": true
+                },
+                "validate_params": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Validate the parameters against the schema at runtime",
+                    "fa_icon": "fas fa-check-square",
+                    "hidden": true
+                },
+                "version": {
+                    "type": "boolean",
+                    "description": "Display the version and exit",
+                    "fa_icon": "fas fa-question-circle",
+                    "hidden": true
+                },
+                "trace_report_suffix": {
+                    "type": "string",
+                    "description": "Suffix of the trace report file names",
+                    "help_text": "Defaults to the date and time in the format yyyy-MM-dd_HH-mm-ss.",
+                    "fa_icon": "far fa-calendar",
+                    "hidden": true
+                }
+            }
+        },
+        "qc_clustering_options": {
+            "title": "QC and clustering options",
+            "type": "object",
+            "fa_icon": "fas fa-filter",
+            "description": "Options of the qc_clustering stage.",
+            "properties": {
+                "min_genes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Minimum number of genes per cell",
+                    "help_text": "Overridden per sample by the samplesheet column `min_genes`.",
+                    "fa_icon": "fas fa-dna"
+                },
+                "max_mito_percentage": {
+                    "type": "number",
+                    "default": 25.0,
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Maximum percentage of mitochondrial counts per cell",
+                    "fa_icon": "fas fa-percent"
+                },
+                "multiqc_config": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Custom MultiQC config file",
+                    "fa_icon": "fas fa-cog",
+                    "hidden": true
+                },
+                "multiqc_logo": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Custom logo file for MultiQC",
+                    "fa_icon": "fas fa-image",
+                    "hidden": true
+                },
+                "multiqc_methods_description": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Custom MultiQC yaml file with an HTML methods description",
+                    "fa_icon": "fas fa-cog",
+                    "hidden": true
+                }
+            }
+        },
+        "downstream_options": {
+            "title": "Downstream options",
+            "type": "object",
+            "fa_icon": "fas fa-chart-bar",
+            "description": "Options of the downstream stage.",
+            "properties": {
+                "markers_n_genes": {
+                    "type": "integer",
+                    "default": 50,
+                    "minimum": 1,
+                    "description": "Number of marker genes per cluster",
+                    "fa_icon": "fas fa-list-ol"
+                }
+            }
+        }
+    },
+    "allOf": [
+        {
+            "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/generic_options"
+        },
+        {
+            "$ref": "#/$defs/qc_clustering_options"
+        },
+        {
+            "$ref": "#/$defs/downstream_options"
+        }
+    ]
+}

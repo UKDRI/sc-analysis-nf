@@ -1,0 +1,60 @@
+nextflow_pipeline {
+
+    name "Test pipeline: downstream"
+    script "../main.nf"
+    tag "pipeline"
+    tag "downstream"
+
+    test("downstream") {
+
+        when {
+            params {
+                stage              = 'downstream'
+                input              = "${baseDir}/tests/data/downstream.h5ad"
+                outdir             = "$outputDir"
+                markers_n_genes    = 7
+                save_intermediates = true
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            def stable_path = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
+            assertAll(
+                { assert workflow.success },
+                // --input is passed on as a path, not parsed as a samplesheet
+                { assert path("$outputDir/echo/downstream/downstream_echo.txt").text.contains("h5ad\tdownstream.h5ad") },
+                { assert path("$outputDir/echo/downstream/downstream_echo.txt").text.contains("min_genes\t'7'\t7\tint") },
+                { assert snapshot(
+                    removeNextflowVersion("$outputDir/pipeline_info/downstream_software_mqc_versions.yml"),
+                    stable_name,
+                    stable_path
+                ).match() }
+            )
+        }
+    }
+
+    test("downstream -stub") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = "${baseDir}/tests/data/downstream.h5ad"
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    removeNextflowVersion("$outputDir/pipeline_info/downstream_software_mqc_versions.yml"),
+                    stable_name
+                ).match() }
+            )
+        }
+    }
+}

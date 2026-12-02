@@ -1,0 +1,60 @@
+{
+    "downstream -stub": {
+        "content": [
+            {
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "SPIKE_ECHO": {
+                    "python": "stub",
+                    "pyyaml": "stub"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "pipeline_info",
+                "pipeline_info/downstream_software_mqc_versions.yml"
+            ]
+        ],
+        "timestamp": "2026-12-02T12:09:56.530041",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "downstream": {
+        "content": [
+            {
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "SPIKE_ECHO": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "echo",
+                "echo/downstream",
+                "echo/downstream/downstream_echo.txt",
+                "pipeline_info",
+                "pipeline_info/downstream_software_mqc_versions.yml"
+            ],
+            [
+                "downstream_echo.txt:md5,6d60c5a0702e091dde54ca21525559e4"
+            ]
+        ],
+        "timestamp": "2026-12-02T11:38:44.338408",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

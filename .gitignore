@@ -1,0 +1,10 @@
+.nextflow*
+work/
+results/
+null/
+.nf-test/
+.nf-test.log
+.lineage/
+.DS_Store
+*.pyc
+.nf-test-*.nf

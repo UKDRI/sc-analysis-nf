@@ -1,0 +1,4 @@
+sample,h5ad,min_genes,max_mito_percentage
+s1,tests/data/s1.h5ad,300,
+s2,tests/data/s2.h5ad,,12.5
+s3,tests/data/s3.h5ad,,

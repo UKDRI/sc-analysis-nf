@@ -1,0 +1,189 @@
+nextflow_process {
+
+    name "Test Process MULTIQC"
+    script "../main.nf"
+    process "MULTIQC"
+
+    tag "modules"
+    tag "modules_local"
+    tag "multiqc"
+
+    test("custom content and software versions") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    [
+                        file("${moduleDir}/tests/cell_counts_mqc.tsv", checkIfExists: true),
+                        file("${moduleDir}/tests/test_software_mqc_versions.yml", checkIfExists: true)
+                    ],
+                    [],
+                    [],
+                    [],
+                    []
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(
+                    process.out.report.collect { row -> [ row[0], file(row[1]).name ] },
+                    process.out.data.collect { row -> [ row[0], file(row[1]).name, path(row[1]).list().collect { f -> file(f.toString()).name }.sort() ] },
+                    process.out.plots.size(),
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("config file and custom prefix") {
+
+        config "./custom_prefix.config"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    [ file("${moduleDir}/tests/cell_counts_mqc.tsv", checkIfExists: true) ],
+                    [ file("${moduleDir}/tests/multiqc_config.yml", checkIfExists: true) ],
+                    [],
+                    [],
+                    []
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.report[0][1]).name == 'custom_prefix.html' },
+                { assert file(process.out.data[0][1]).name == 'custom_prefix_data' },
+                { assert path(process.out.report[0][1]).text.contains('Test configuration for the MULTIQC module.') }
+            )
+        }
+    }
+
+    test("custom content and software versions - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    [
+                        file("${moduleDir}/tests/cell_counts_mqc.tsv", checkIfExists: true),
+                        file("${moduleDir}/tests/test_software_mqc_versions.yml", checkIfExists: true)
+                    ],
+                    [],
+                    [],
+                    [],
+                    []
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+
+    test("export plots - stub") {
+
+        options "-stub"
+        config "./export_plots.config"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    [ file("${moduleDir}/tests/cell_counts_mqc.tsv", checkIfExists: true) ],
+                    [],
+                    [],
+                    [],
+                    []
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert process.out.plots.size() == 1 },
+                { assert file(process.out.plots[0][1]).name == 'multiqc_plots' }
+            )
+        }
+    }
+
+    test("export_plots in a config file - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    [ file("${moduleDir}/tests/cell_counts_mqc.tsv", checkIfExists: true) ],
+                    [
+                        file("${moduleDir}/tests/multiqc_config.yml", checkIfExists: true),
+                        file("${moduleDir}/tests/multiqc_config_export_plots.yml", checkIfExists: true)
+                    ],
+                    [],
+                    [],
+                    []
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert process.out.plots.size() == 1 },
+                { assert file(process.out.plots[0][1]).name == 'multiqc_plots' }
+            )
+        }
+    }
+
+    test("config file without export_plots - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    [ file("${moduleDir}/tests/cell_counts_mqc.tsv", checkIfExists: true) ],
+                    [ file("${moduleDir}/tests/multiqc_config.yml", checkIfExists: true) ],
+                    [],
+                    [],
+                    []
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert process.out.plots.size() == 0 }
+            )
+        }
+    }
+}

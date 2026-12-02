@@ -1,0 +1,181 @@
+nextflow_pipeline {
+
+    name "Test pipeline: parameter mechanism"
+    script "../main.nf"
+    tag "pipeline"
+    tag "params"
+
+    // nf-test passes `params {}` as a -params-file and `options` on the command line
+
+    test("foreign parameter on the command line fails naming its stage") {
+
+        options "-stub --min_genes 200"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = "${baseDir}/tests/data/downstream.h5ad"
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
+                { assert workflow.stdout.any { line -> line.contains("--min_genes (stage: qc_clustering)") } }
+            )
+        }
+    }
+
+    test("foreign parameter in the -params-file fails naming its stage") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage               = 'downstream'
+                input               = "${baseDir}/tests/data/downstream.h5ad"
+                outdir              = "$outputDir"
+                max_mito_percentage = 10
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("--max_mito_percentage (stage: qc_clustering)") } }
+            )
+        }
+    }
+
+    test("--flag false on the command line is false") {
+
+        // validate_params defaults to true: with `--validate_params false` an invalid value passes
+        options "-stub --validate_params false --markers_n_genes 0 --save_intermediates false"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = "${baseDir}/tests/data/downstream.h5ad"
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            def dump = path("$outputDir/pipeline_info/params.json").json
+            assertAll(
+                { assert workflow.success },
+                { assert dump.validate_params == false },
+                { assert dump.save_intermediates == false },
+                { assert !path("$outputDir/echo").exists() }
+            )
+        }
+    }
+
+    test("a stage that is not ported yet stops") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'annotate'
+                input  = "${baseDir}/tests/data/downstream.h5ad"
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Stage 'annotate' is not yet ported") } }
+            )
+        }
+    }
+
+    test("the stage's own schema is used: downstream rejects a samplesheet") {
+
+        // the union schema accepts .csv and .h5ad; the downstream schema only .h5ad
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = "${baseDir}/tests/data/samplesheet.csv"
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                // nf-schema prints the details to stderr
+                { assert workflow.stderr.any { line -> line.contains('does not match regular expression ^\\S+\\.h5ad$') } }
+            )
+        }
+    }
+
+    test("--stage downstream --help lists only the downstream parameters") {
+
+        options "--stage downstream --help"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            // nf-test runs nextflow with -quiet, so the help (log.info) is only in the log file
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                { assert help.contains("Downstream options") },
+                { assert help.contains("--markers_n_genes") },
+                { assert !help.contains("QC and clustering options") },
+                { assert !help.contains("--min_genes") }
+            )
+        }
+    }
+
+    test("a missing stage fails") {
+
+        // the test profile sets stage = 'qc_clustering'; null in the -params-file unsets it
+        options "-stub"
+
+        when {
+            params {
+                stage  = null
+                input  = "${baseDir}/tests/data/downstream.h5ad"
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Missing --stage: give one of qc_clustering, downstream, annotate") } }
+            )
+        }
+    }
+
+    test("an unknown stage fails") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'foo'
+                input  = "${baseDir}/tests/data/downstream.h5ad"
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Unknown --stage 'foo': give one of qc_clustering, downstream, annotate") } }
+            )
+        }
+    }
+}

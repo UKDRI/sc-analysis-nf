@@ -1,0 +1,61 @@
+# nf-core tools settings. Not an nf-core pipeline: lint runs under the non-nf-core ruleset,
+# with the ignores below (spike findings, DESIGN.md §4 and §11).
+repository_type: pipeline
+
+nf_core_version: 4.1.0
+
+lint:
+  files_exist:
+    - CODE_OF_CONDUCT.md
+    - assets/nf-core-sc-analysis-nf_logo_light.png
+    - docs/images/nf-core-sc-analysis-nf_logo_light.png
+    - docs/images/nf-core-sc-analysis-nf_logo_dark.png
+    - .github/ISSUE_TEMPLATE/config.yml
+    - .github/workflows/awstest.yml
+    - .github/workflows/awsfulltest.yml
+    # one pipeline test per stage (tests/<stage>.nf.test), no full-size test
+    - conf/test_full.config
+    - tests/default.nf.test
+  files_unchanged:
+    - CODE_OF_CONDUCT.md
+    - assets/nf-core-sc-analysis-nf_logo_light.png
+    - docs/images/nf-core-sc-analysis-nf_logo_light.png
+    - docs/images/nf-core-sc-analysis-nf_logo_dark.png
+    - .github/ISSUE_TEMPLATE/bug_report.yml
+    - .github/PULL_REQUEST_TEMPLATE.md
+    - assets/email_template.txt
+    - docs/README.md
+    # no logo: the template's logo part would leave the sendmail body empty
+    - assets/email_template.html
+    - assets/sendmail_template.txt
+  nextflow_config:
+    - manifest.name
+    - manifest.homePage
+    # --name is the output/model name (DESIGN.md §2); pending decision, see SPIKE.md
+    - params.name
+    # no nf-core institutional configs
+    - custom_config
+    # Nextflow's reports are enabled only with --outdir (no null/pipeline_info/ on --help);
+    # lint reads the config without --outdir
+    - timeline.enabled
+    - report.enabled
+    - trace.enabled
+    - dag.enabled
+  multiqc_config:
+    - report_comment
+  nf_test_content:
+    # parameter tests snapshot nothing (they assert messages and params.json)
+    - tests/params.nf.test
+    # no nf-core test-datasets
+    - tests/nextflow.config
+
+template:
+  org: ukdri
+  name: sc-analysis-nf
+  description: Single-cell RNA-seq analysis
+  author: UK DRI
+  version: 1.0.0dev
+  is_nfcore: false
+  skip_features:
+    - fastqc
+    - igenomes

@@ -1,0 +1,53 @@
+nextflow_process {
+
+    name "Test Process CUSTOM_WRITEFILE"
+    script "../main.nf"
+    process "CUSTOM_WRITEFILE"
+
+    tag "modules"
+    tag "modules_local"
+    tag "custom"
+    tag "custom/writefile"
+
+    test("writes the text to the named file") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ 'parameters.json', '{\\n    "stage": "qc_clustering",\\n    "min_genes": 200\\n}' ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.file[0]).name == 'parameters.json' },
+                { assert path(process.out.file[0]).text == '{\n    "stage": "qc_clustering",\n    "min_genes": 200\n}' },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+
+    test("writes the text to the named file - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ 'parameters.json', '{\\n    "stage": "qc_clustering",\\n    "min_genes": 200\\n}' ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.file[0]).name == 'parameters.json' },
+                { assert path(process.out.file[0]).text == '{\n    "stage": "qc_clustering",\n    "min_genes": 200\n}' },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

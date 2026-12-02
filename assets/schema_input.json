@@ -1,0 +1,39 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/ukdri/sc-analysis-nf/main/assets/schema_input.json",
+    "title": "ukdri/sc-analysis-nf pipeline - params.input schema (qc_clustering)",
+    "description": "Schema for the samplesheet given with --input to the qc_clustering stage",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "sample": {
+                "type": "string",
+                "pattern": "^\\S+$",
+                "errorMessage": "Sample name must be provided and cannot contain spaces",
+                "meta": ["id"]
+            },
+            "h5ad": {
+                "type": "string",
+                "format": "file-path",
+                "exists": true,
+                "pattern": "^\\S+\\.h5ad$",
+                "errorMessage": "h5ad file must be provided, cannot contain spaces and must have the extension '.h5ad'"
+            },
+            "min_genes": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "min_genes must be an integer >= 0, or empty for --min_genes",
+                "meta": ["min_genes"]
+            },
+            "max_mito_percentage": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "errorMessage": "max_mito_percentage must be a number between 0 and 100, or empty for --max_mito_percentage",
+                "meta": ["max_mito_percentage"]
+            }
+        },
+        "required": ["sample", "h5ad"]
+    }
+}

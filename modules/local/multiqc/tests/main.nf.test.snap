@@ -1,0 +1,102 @@
+{
+    "custom content and software versions": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "qc_clustering"
+                    },
+                    "multiqc_report.html"
+                ]
+            ],
+            [
+                [
+                    {
+                        "id": "qc_clustering"
+                    },
+                    "multiqc_data",
+                    [
+                        "BETA-multiqc.parquet",
+                        "llms-full.txt",
+                        "multiqc.log",
+                        "multiqc_cell_counts.txt",
+                        "multiqc_citations.txt",
+                        "multiqc_data.json",
+                        "multiqc_software_versions.txt",
+                        "multiqc_sources.txt"
+                    ]
+                ]
+            ],
+            0,
+            {
+                "MULTIQC": {
+                    "multiqc": "1.30"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T11:29:24.627218",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "custom content and software versions - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "qc_clustering"
+                        },
+                        "multiqc_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    [
+                        {
+                            "id": "qc_clustering"
+                        },
+                        [
+                            ".stub:md5,d41d8cd98f00b204e9800998ecf8427e"
+                        ]
+                    ]
+                ],
+                "2": [
+                    
+                ],
+                "3": [
+                    "versions.yml:md5,3e51b0d50f99b836430933dbde595670"
+                ],
+                "data": [
+                    [
+                        {
+                            "id": "qc_clustering"
+                        },
+                        [
+                            ".stub:md5,d41d8cd98f00b204e9800998ecf8427e"
+                        ]
+                    ]
+                ],
+                "plots": [
+                    
+                ],
+                "report": [
+                    [
+                        {
+                            "id": "qc_clustering"
+                        },
+                        "multiqc_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,3e51b0d50f99b836430933dbde595670"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T11:29:34.877822",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

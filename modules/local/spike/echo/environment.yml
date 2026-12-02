@@ -1,0 +1,9 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json
+# Versions as in docker.io/gcfntnu/scanpy:1.11.4 (conda-meta of the image: python 3.11.11, pyyaml 6.0.2)
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.11.11
+  - conda-forge::pyyaml=6.0.2

@@ -1,0 +1,3 @@
+"QC_CLUSTERING:CLUSTER:SCANPY_LEIDEN":
+    python: 3.11.11
+    scanpy: 1.11.4

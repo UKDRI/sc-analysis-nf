@@ -1,0 +1,92 @@
+{
+    "integer, float, unset and string values - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "int"
+                        },
+                        "int_echo.txt:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,4e55fc1dfc8e66e2081cd4e767a01044"
+                ],
+                "txt": [
+                    [
+                        {
+                            "id": "int"
+                        },
+                        "int_echo.txt:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,4e55fc1dfc8e66e2081cd4e767a01044"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T12:05:17.424998",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "integer, float, unset and string values": {
+        "content": [
+            [
+                [
+                    "float",
+                    [
+                        "sample_id\tfloat",
+                        "h5ad\ts1.h5ad",
+                        "name\trendered\tparsed\ttype",
+                        "min_genes\t'200.0'\t200\tint",
+                        "max_mito_percentage\t'25.0'\t25.0\tfloat"
+                    ]
+                ],
+                [
+                    "int",
+                    [
+                        "sample_id\tint",
+                        "h5ad\ts1.h5ad",
+                        "name\trendered\tparsed\ttype",
+                        "min_genes\t'200'\t200\tint",
+                        "max_mito_percentage\t'25'\t25.0\tfloat"
+                    ]
+                ],
+                [
+                    "string",
+                    [
+                        "sample_id\tstring",
+                        "h5ad\ts1.h5ad",
+                        "name\trendered\tparsed\ttype",
+                        "min_genes\t'200'\t200\tint",
+                        "max_mito_percentage\t'5.5'\t5.5\tfloat"
+                    ]
+                ],
+                [
+                    "unset",
+                    [
+                        "sample_id\tunset",
+                        "h5ad\ts1.h5ad",
+                        "name\trendered\tparsed\ttype",
+                        "min_genes\t''\tNone\tNoneType",
+                        "max_mito_percentage\t''\tNone\tNoneType"
+                    ]
+                ]
+            ],
+            {
+                "SPIKE_ECHO": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T12:05:10.157331",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}
