@@ -130,8 +130,20 @@ later as a `DESIGN.md` change.
   `prefix = task.ext.prefix ?: "${meta.id}_leiden"` and `export` statements. Exceptions:
   precompiled binaries (e.g. `quarto`) may be called directly from `script:`, and
   `modules/local/multiqc` keeps the nf-core module's `multiqc` command line and writes
-  `versions.yml` with a heredoc (instead of nf-core's `eval` versions tuple). A template is
-  always preferred where a library API exists.
+  `versions.yml` with a heredoc (instead of nf-core's `eval` versions tuple; the version quoted,
+  see below). A template is always preferred where a library API exists. MultiQC's one input is:
+
+  ```groovy
+  tuple val(meta), path(multiqc_files, stageAs: "?/*"), path(multiqc_config, stageAs: "?/*"),
+        path(multiqc_logo), path(replace_names), path(sample_names), val(title_prefix)
+  ```
+
+  It passes `--title "<title_prefix>: <meta.id>"` and a `--config` per staged
+  config file in input order (default first, the user's last; never sort them). It stays on the
+  MultiQC 1.30 BioContainer pinned by digest (`DESIGN.md` §7, §8), not the 4.2.2 template's Wave
+  1.35 image. Its `withName:` entry sets `ext.prefix = { "${meta.id}_multiqc_report" }`.
+- **Quote versions** written by a heredoc or R `writeLines` (`multiqc: "1.30"`, report modules,
+  R templates): nf-test's YAML reader turns an unquoted `1.30` into `1.3`.
 
 - **Two utility modules replace the legacy `collectFile`** (`DESIGN.md` §8; the pipeline uses
   core operators only). They are the only modules without a `versions.yml`; the general rules
@@ -145,15 +157,19 @@ later as a `DESIGN.md` change.
       `versions`, so it is never mixed into `ch_versions`);
     - content as the fork's `softwareVersionsToYAML` and `getWorkflowVersion`
       (`subworkflows/nf-core/utils_nfcore_pipeline/main.nf:62-102` at `794a37e`): every file's
-      entries keyed on the short process name (the last `:` token), identical entries merged; a
+      entries keyed on the short process name (the last `:` token), identical entries merged and
+      differing versions of one tool joined as `"a, b"` (sorted) with a printed warning (§9); a
       `Workflow:` group with `<manifest.name>: v<version>[-g<sha7>]` and `Nextflow: <version>`, read
       in the template from the `workflow` built-in (`${workflow.manifest.name}`,
-      `${workflow.manifest.version}`, `${workflow.commitId ?: ''}`, `${workflow.nextflow.version}`;
-      they are part of the task hash); and its own `CUSTOM_COLLATEVERSIONS: {python, pyyaml}` entry.
+      `${workflow.manifest.version ?: ''}`, `${workflow.commitId ?: ''}`,
+      `${workflow.nextflow.version}`; they are part of the task hash); and its own
+      `{python, pyyaml}` entry under its short process name (`CUSTOM_COLLATEVERSIONS`, or the
+      alias, e.g. `COLLATE_REPORT_VERSIONS`).
       Keep the key names `Workflow` and `Nextflow` (MultiQC reads `{group: {tool: version}}`;
       nft-utils' `removeNextflowVersion` removes `Workflow.Nextflow`). Load the files as strings
       (`yaml.BaseLoader`), so `1.10` stays `1.10` (a listed deviation, `DESIGN.md` §9);
-    - its stub writes the collated file with placeholder versions; its tests use committed
+    - its stub runs the same template (the one module whose stub calls its template), so stub
+      pipeline tests show a missing `ch_versions.mix(...)` as a missing key; its tests use committed
       `tests/*.yml` inputs and snapshot the YAML without `Workflow.Nextflow` (the
       `<manifest.name>` entry changes with every version bump, as in nf-core snapshots).
   - `modules/local/custom/writefile` (`CUSTOM_WRITEFILE`), the one **`exec:` module**: input
@@ -383,8 +399,8 @@ R:
 writeLines(
     c(
         '"${task.process}":',
-        paste('    r:', paste(version\$major, version\$minor, sep = ".")),
-        paste('    celda:', as.character(packageVersion('celda')))
+        paste0('    r: "', paste(version\$major, version\$minor, sep = "."), '"'),
+        paste0('    celda: "', as.character(packageVersion('celda')), '"')
     ),
 'versions.yml')
 ```
@@ -432,8 +448,13 @@ process SCANPY_LEIDEN {
 }
 ```
 
-The `stub:` block is plain shell and never calls the template. If the h5ad from a stub is read by a
-later stub-mode step, that step's stub must not read it either.
+The `stub:` block is plain shell and never calls the template (the one exception is
+`CUSTOM_COLLATEVERSIONS`, see above). If the h5ad from a stub is read by a later stub-mode step,
+that step's stub must not read it either.
+
+When nf-test runs in parallel (another agent, CI shards), set your own `NFT_WORKDIR`; nf-test
+still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` into the launch directory. Clean them
+up when you're done.
 
 ## Containers
 

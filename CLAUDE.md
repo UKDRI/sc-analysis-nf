@@ -26,9 +26,9 @@ for small changes too, and for follow-up fixes to code an agent wrote.
 - **`nextflow-dsl2`**: everything else in the pipeline: `main.nf`, `workflows/*.nf`,
   `subworkflows/local/**`, `nextflow.config`, the parameter schemas and generated parameter files,
   `assets/schema_*.json`, `conf/*.config` (except the `withName:` entries of `conf/modules.config`),
-  pipeline and subworkflow tests, CI workflows, `nf-test.config`, `.nf-core.yml`, `modules.json` (if
-  kept), `scripts/` and the local copies of the nf-core utils subworkflows. No nf-core components
-  are installed (`DESIGN.md` §4); `modules/local/multiqc` belongs to `module-developer`.
+  pipeline and subworkflow tests, CI workflows, `nf-test.config`, `.nf-core.yml`, `modules.json`
+  (committed empty), `scripts/` and the local copies of the nf-core utils subworkflows. No nf-core
+  components are installed (`DESIGN.md` §4); `modules/local/multiqc` belongs to `module-developer`.
 
 Documentation (`README.md`, `docs/`, `CHANGELOG.md`, `DESIGN.md`) is written in the main session.
 
@@ -46,7 +46,8 @@ definition file changed in the meantime, include the new rule in the message.
    `task.ext.*` keys, `withName:` selectors).
 2. Send the findings to the owning agent in implementation mode to fix.
 3. Repeat until there are no `blocking` or `should-fix` findings left (or the user accepts them).
-4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`, stub run,
+4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`, a stub run with
+   `-profile test,docker` or `test,conda`,
    nf-test as far as the machine allows) and update `README.md`, `docs/usage.md`,
    `docs/output.md` and `CHANGELOG.md`.
 5. Commit on the branch, push the branch, and tell the user it is ready for a PR, with the review
@@ -72,8 +73,12 @@ definition file changed in the meantime, include the new rule in the message.
   end to end.
 - **Don't store `None` in an h5ad** in our templates; leave the key out.
 - **Command-line values can be strings at config time.** The typed `params {}` block converts
-  them for workflow code, and config closures (`ext.*`) see the typed values too, but config code
-  outside closures in `nextflow.config` and `conf/*.config` sees the raw strings; coerce
-  explicitly there (`DESIGN.md` §5.1).
+  them for workflow code, and config closures (`ext.*`) see the typed values too. Config code
+  outside closures in `nextflow.config` and `conf/*.config` gets a command-line value converted to
+  the type of its config default; with a null default it stays a String. Coerce explicitly there
+  (`DESIGN.md` §5.1).
+- **Tools**: Nextflow ≥ 26.10, nf-core tools ≥ 4.2.2, nf-test ≥ 0.9.4, nf-schema 3.1.0. When
+  agents run nf-test in parallel, each uses its own `NFT_WORKDIR`, and leftovers (`.nf-test*`,
+  `work/`, `.nextflow*`) are removed from the repo root.
 - The images are `linux/amd64` only. On Apple Silicon, Quarto and numba need a full x86_64 VM (see
   the fork's PLAN.md, Appendix A).
