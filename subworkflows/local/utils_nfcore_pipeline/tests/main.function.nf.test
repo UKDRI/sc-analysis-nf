@@ -1,0 +1,186 @@
+nextflow_function {
+
+    name "Test functions of utils_nfcore_pipeline"
+    script "../main.nf"
+    config "./nextflow.config"
+    tag "subworkflows"
+    tag "utils_nfcore_pipeline"
+
+    test("logColours monochrome") {
+
+        function "logColours"
+
+        when {
+            function {
+                """
+                input[0] = true
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                // no snapshot: nf-test would read the empty strings as paths
+                { assert function.result.values().every { code -> code == '' } }
+            )
+        }
+    }
+
+    test("logColours coloured") {
+
+        function "logColours"
+
+        when {
+            function {
+                """
+                input[0] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result.reset == "\033[0m" },
+                { assert function.result.green == "\033[0;32m" },
+                { assert function.result.values().every { code -> code.startsWith("\033[") } }
+            )
+        }
+    }
+
+    test("getSingleReport without reports") {
+
+        function "getSingleReport"
+
+        when {
+            function {
+                """
+                input[0] = []
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == null }
+            )
+        }
+    }
+
+    test("getSingleReport with several reports takes the first") {
+
+        function "getSingleReport"
+
+        when {
+            function {
+                """
+                input[0] = [
+                    file('${projectDir}/subworkflows/local/utils_nfcore_pipeline/tests/nextflow.config', checkIfExists: true),
+                    file('${projectDir}/subworkflows/local/utils_nfcore_pipeline/tests/main.nf.test', checkIfExists: true),
+                ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result.contains("nextflow.config") },
+                { assert path("${outputDir}/../meta/nextflow.log").text.contains("Found multiple reports from process 'MULTIQC', will use only one") }
+            )
+        }
+    }
+
+    // runMailCommand(command, message, timeout_seconds)
+
+    test("runMailCommand passes the message on standard input") {
+
+        function "runMailCommand"
+
+        when {
+            function {
+                """
+                input[0] = ['tee', "${outputDir}/message.txt"]
+                input[1] = 'Subject: test, with a body'
+                input[2] = 30
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert path("${outputDir}/message.txt").text == 'Subject: test, with a body' }
+            )
+        }
+    }
+
+    test("runMailCommand fails on a non-zero exit, also without reading its input") {
+
+        function "runMailCommand"
+
+        when {
+            function {
+                """
+                input[0] = ['false']
+                input[1] = 'x' * 1000000
+                input[2] = 30
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stdout.any { line -> line.contains("`false` exited with status 1") } }
+            )
+        }
+    }
+
+    test("runMailCommand kills a command that does not finish in time") {
+
+        function "runMailCommand"
+
+        when {
+            function {
+                """
+                input[0] = ['sleep', '300']
+                input[1] = 'x' * 1000000
+                input[2] = 2
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stdout.any { line -> line.contains("`sleep` did not finish within 2 s") } }
+            )
+        }
+    }
+
+    test("runMailCommand kills a wrapper whose child keeps its input open") {
+
+        // a regression (blocking on the unread input) would stall for 300 s
+        function "runMailCommand"
+
+        when {
+            function {
+                """
+                input[0] = ['sh', '-c', 'sleep 300; true']
+                input[1] = 'x' * 1000000
+                input[2] = 2
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stdout.any { line -> line.contains("`sh` did not finish within 2 s") } }
+            )
+        }
+    }
+}

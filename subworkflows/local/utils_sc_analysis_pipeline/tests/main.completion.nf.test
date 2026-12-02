@@ -1,0 +1,133 @@
+nextflow_workflow {
+
+    name "Test Workflow PIPELINE_COMPLETION"
+    script "../main.nf"
+    workflow "PIPELINE_COMPLETION"
+    tag "subworkflows"
+    tag "utils_sc_analysis_pipeline"
+
+    // inputs: email, email_on_fail, plaintext_email, outdir, monochrome_logs,
+    // max_multiqc_email_size, hook_url, summary_params, multiqc_report
+
+    test("no email, no hook, no MultiQC report") {
+
+        when {
+            workflow {
+                """
+                input[0] = null
+                input[1] = null
+                input[2] = false
+                input[3] = "${outputDir}"
+                input[4] = true
+                input[5] = '25.MB'
+                input[6] = null
+                input[7] = ['Input/output options': [stage: 'qc_clustering']]
+                input[8] = channel.empty()
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                // no completion email, so no pipeline report either
+                { assert !path("${outputDir}/pipeline_info").exists() }
+            )
+        }
+    }
+
+    // completionEmail: with --email_on_fail only, a successful run sends no e-mail but still
+    // writes the summary reports into pipeline_info/
+
+    test("email_on_fail on a successful run writes the reports and sends nothing") {
+
+        when {
+            workflow {
+                """
+                input[0] = null
+                input[1] = 'someone@example.com'
+                input[2] = false
+                input[3] = "${outputDir}"
+                input[4] = true
+                input[5] = '25.MB'
+                input[6] = null
+                input[7] = ['Input/output options': [stage: 'qc_clustering']]
+                input[8] = channel.empty()
+                """
+            }
+        }
+
+        then {
+            def html = path("${outputDir}/pipeline_info/pipeline_report.html").text
+            def txt  = path("${outputDir}/pipeline_info/pipeline_report.txt").text
+            def log  = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                { assert html.contains("ukdri/sc-analysis-nf execution completed successfully!") },
+                { assert html.contains("qc_clustering") },
+                { assert html.contains("Nextflow Version") },
+                { assert txt.contains("## ukdri/sc-analysis-nf execution completed successfully! ##") },
+                { assert txt.contains("stage") && txt.contains("qc_clustering") },
+                { assert !log.contains("Sent summary e-mail") },
+                { assert !log.contains("Found multiple reports") }
+            )
+        }
+    }
+
+    test("one MultiQC report is taken without a warning") {
+
+        when {
+            workflow {
+                """
+                input[0] = null
+                input[1] = 'someone@example.com'
+                input[2] = false
+                input[3] = "${outputDir}"
+                input[4] = true
+                input[5] = '25.MB'
+                input[6] = null
+                input[7] = ['Input/output options': [stage: 'qc_clustering']]
+                input[8] = channel.of(file("${projectDir}/assets/email_template.html", checkIfExists: true))
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert path("${outputDir}/pipeline_info/pipeline_report.html").exists() },
+                { assert !path("${outputDir}/../meta/nextflow.log").text.contains("Found multiple reports") }
+            )
+        }
+    }
+
+    test("several MultiQC reports: the first is taken, with a warning") {
+
+        when {
+            workflow {
+                """
+                input[0] = null
+                input[1] = 'someone@example.com'
+                input[2] = false
+                input[3] = "${outputDir}"
+                input[4] = true
+                input[5] = '25.MB'
+                input[6] = null
+                input[7] = ['Input/output options': [stage: 'qc_clustering']]
+                input[8] = channel.of(
+                    file("${projectDir}/assets/email_template.html", checkIfExists: true),
+                    file("${projectDir}/assets/email_template.txt", checkIfExists: true),
+                )
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert path("${outputDir}/pipeline_info/pipeline_report.html").exists() },
+                { assert path("${outputDir}/../meta/nextflow.log").text.contains("Found multiple reports from process 'MULTIQC', will use only one") }
+            )
+        }
+    }
+}

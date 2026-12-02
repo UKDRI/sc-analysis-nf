@@ -1,0 +1,48 @@
+nextflow_workflow {
+
+    name "Test Workflow UTILS_NEXTFLOW_PIPELINE"
+    script "../main.nf"
+    config "./nextflow.config"
+    workflow "UTILS_NEXTFLOW_PIPELINE"
+    tag "subworkflows"
+    tag "utils_nextflow_pipeline"
+
+    test("runs without printing the version") {
+
+        when {
+            workflow {
+                """
+                input[0] = false
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert !path("${outputDir}/../meta/nextflow.log").text.contains("nextflow_workflow v9.9.9") }
+            )
+        }
+    }
+
+    test("prints the version and exits") {
+
+        when {
+            workflow {
+                """
+                input[0] = true
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                // nf-test runs nextflow with -quiet: log.info is only in the log file
+                { assert path("${outputDir}/../meta/nextflow.log").text.contains("nextflow_workflow v9.9.9") }
+            )
+        }
+    }
+}

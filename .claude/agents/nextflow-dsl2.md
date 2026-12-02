@@ -26,7 +26,7 @@ This repo has two authoring agents:
   (samplesheet, contrasts), `conf/*.config` except the `withName:` entries of
   `conf/modules.config` (e.g. `base.config`, `test*.config`), the pipeline and subworkflow
   nf-tests, `nf-test.config`, `tests/nextflow.config`, `.github/workflows/*`, `.nf-core.yml`,
-  `modules.json` (if kept; `DESIGN.md` §4), `scripts/` (`sync_params.py`, `check_nextflow.sh`)
+  `modules.json` (committed empty; `DESIGN.md` §4), `scripts/` (`sync_params.py`, `check_nextflow.sh`)
   and the local copies of the nf-core utils subworkflows (`subworkflows/local/utils_*`). No
   nf-core components are installed (see Nextflow version and language).
 
@@ -97,7 +97,8 @@ Lint reports the strict-syntax errors and only some deprecations (`Channel.`, im
 `process.when` / `ext.when`, `publishDir`, `FOO.out.x`, `|` / `&` between calls, `set` / `tap`,
 `params.*` outside `main.nf` and the config files, legacy `params.foo = ...` declarations (in
 `main.nf` too), Groovy-typed locals (`String s = ...`), every legacy operator (below), and the
-project rules `nextflow.enable.types` and `channel.topic`. `withName:` selectors that match no
+project rules: every `nextflow.enable.*` (`types`, the template's deprecated
+`configProcessNamesValidation`, …) and `channel.topic`. `withName:` selectors that match no
 process are not a lint finding either: a CI stub run fails on Nextflow's "There's no process
 matching config selector" warning (see Tests). Qualified selectors use the full name:
 `STAGE:PROC` (the template's named pipeline workflow is gone), so the nf-core style
@@ -430,6 +431,17 @@ distinct, number them: `_meta1`.
   as the report's input, as the fork does (differential_genes, annotate, train_models);
   qc_clustering gets one for MultiQC too (a change from the fork, `DESIGN.md` §8). Feeding the
   final collation to the report would be a cycle.
+- MultiQC (`qc_clustering`): one tuple in the module's input order,
+  `[meta, files, configs, logo, [], [], title_prefix]`, i.e.:
+
+  ```groovy
+  tuple val(meta), path(multiqc_files, stageAs: "?/*"), path(multiqc_config, stageAs: "?/*"),
+        path(multiqc_logo), path(replace_names), path(sample_names), val(title_prefix)
+  ```
+
+  `meta.id` is `--project_name` or the stage name; `configs` is the pipeline's default config
+  followed by the user's `--multiqc_config` (both used, as in the fork); the module builds the title
+  `<title_prefix>: <meta.id>`. Build the config list and logo once, before the call.
 - The completion email's MultiQC report: the entry workflow passes `qc_clustering`'s MultiQC
   `report` to `PIPELINE_COMPLETION`, and `channel.empty()` in every other stage (never `[]` or
   `channel.value([])`, which would add `[]` as a report). `PIPELINE_COMPLETION` collects it with
@@ -441,7 +453,8 @@ distinct, number them: `_meta1`.
   workflow.onComplete { /* ... completionEmail(..., multiqc_reports) ... */ }
   ```
 
-  Never `getVal()` in `workflow.onComplete` (the template's `toList()` + `getVal()` included):
+  Never `getVal()` in `workflow.onComplete` (the nf-core 4.1 template's `toList()` + `getVal()`
+  included; 4.2.2 uses `isBound() ? getVal() : []`, but we keep the tested `subscribe`):
   when a task upstream of MultiQC fails, MultiQC never runs, its report is never bound and
   `getVal()` blocks forever, so the `--email_on_fail` mail is never sent and the run never ends.
   Tested on 26.10.3 with `subscribe`: `[report]` on success and when an unrelated task fails
@@ -494,25 +507,40 @@ https://docs.seqera.io/nextflow/workflow#outputs):
   Nextflow's own trace, timeline, report and DAG files (`trace.file` etc. in `nextflow.config`)
   also go to `pipeline_info/`; keep them.
 
-The spike (`DESIGN.md` §11) checks the remaining details (nf-test snapshots of the output
-directory, MultiQC, `nf-core pipelines lint` with an `output {}` block).
+Confirmed by the spike (`DESIGN.md` §5.1): stable nf-test snapshots of the output directory with
+`getAllFilesFromDir` / `removeNextflowVersion`, MultiQC and the versions file published, lint
+clean with the `output {}` block. A run without `--outdir` (and without `--help`) fails
+validation but still leaves `null/pipeline_info/`; that is accepted.
 
 ## Parameters
 
 The mechanism is defined in `DESIGN.md` (Parameters). In short:
 
 - **`nextflow_schema.json`** is the union of all parameters, grouped in `$defs`; each group belongs
-  to one set of stages, recorded in **`assets/param_stages.yml`** (`common` or a list of stages).
+  to one set of stages, recorded in **`assets/param_stages.yml`** (`common` or a list of stages),
+  which also lists all `stages`, per-stage property `stage_overrides` (e.g. `input`: `.csv` with a
+  samplesheet schema in qc_clustering, `.h5ad` elsewhere; the union schema carries no
+  `"schema"`) and the typed `config_only` params (`help: String?`, `help_full`, `show_hidden`).
 - **Defaults live in `nextflow.config`** `params { }`.
 - **`scripts/sync_params.py --write`** generates the per-stage schemas
-  (`assets/schema_params_<stage>.json`), `assets/param_stages.json`, `conf/stage_params.config` and
-  the typed `params {}` block in `main.nf` (between the GENERATED markers). Never edit generated
-  files by hand. `--check` must pass before you finish.
+  (`assets/schema_params_<stage>.json`), `assets/param_stages.json`, `conf/stage_params.config`
+  (`validation.parametersSchema` / `defaultIgnoreParams` as a lookup on `params.stage`, union
+  schema as fallback) and the typed `params {}` block in `main.nf` (between the GENERATED
+  markers). Never edit generated files by hand. `--check` must pass before you finish.
+- **Types**: `Integer`, `Float` (number params; single precision, `Double` / `BigDecimal` can't be
+  declared, so use `String` where precision matters), `Boolean`, `String` (also for paths),
+  `Type?` for null defaults. `help` is `String?` with default null (`--help <param>`).
+- **nf-schema 3.1.0**: `paramsSummaryMap()` / `paramsSummaryLog()` take no workflow argument;
+  `paramsHelp(parameter: …)`. `--hook_url` is in `validation.summary.hideParams`.
+- **Help / version mode**: Nextflow's reports are switched off there, so `--help` without
+  `--outdir` writes nothing; never an `outdir` guard:
+  `timeline/report/trace/dag.enabled = !(params.help || params.help_full || params.version)`.
 - Each stage validates against its own schema; a parameter of another stage given by the user is
   rejected in `PIPELINE_INITIALISATION`.
-- Config code outside closures in `nextflow.config` / `conf/*.config` sees command-line values as
-  strings: coerce them explicitly (`.toString() == 'true'`, `as BigDecimal`). Config closures
-  (`ext.*`) and workflow code see the typed values.
+- Config code outside closures in `nextflow.config` / `conf/*.config` gets a command-line value
+  converted to the type of its config default; only a null default leaves a String, and
+  `-params-file` values keep their YAML type. Coerce explicitly there (`.toString() == 'true'`,
+  `as BigDecimal`). Config closures (`ext.*`) and workflow code see the typed values.
 
 ### Adding or changing a parameter
 
@@ -536,7 +564,8 @@ A parameter is complete only when it is in **all** of these:
    settings (prefixes, fixed per-alias options); if such a setting comes from a parameter, hand the
    `ext.*` key, the `params` name and the selector to `module-developer`, who writes the
    `withName:` closure in `conf/modules.config`. `ext.*` keys set in `conf/base.config` or
-   `conf/test*.config` (e.g. a GPU switch) are yours; the module declares the keys it reads as
+   `conf/test*.config` are yours (a GPU switch is `task.accelerator`, as in the nf-core 4.2.2
+   template's `process_gpu` label, not an `ext.*` key); the module declares the keys it reads as
    part of its signature. Test configs lower result-affecting values through `params` (e.g.
    `params.scvi_max_epochs = 1`), never through `ext.*`.
 5. **`conf/test*.config`** when it changes which branches the test profile exercises.
@@ -550,8 +579,10 @@ A new `include { X as ALIAS }` is reported to `module-developer` with the `ext.*
 alias needs, since its `withName:` entry is theirs.
 
 Naming: one concept = one name across stages; stage-specific parameters of the special stages
-keep their prefix (`train_*`, `annotate_*`); `--input` is every stage's main input; no name that
-means a method in one place and a switch in another.
+keep their prefix (`train_*`, `annotate_*`); `--input` is every stage's main input;
+`--project_name` names outputs and titles (never `--name`: forbidden by nf-core lint), and
+`train_models`' model name is `--train_model_name`; no name that means a method in one place and
+a switch in another.
 
 Property conventions:
 
@@ -568,6 +599,8 @@ Property conventions:
 - `description` is one short line; `help_text` carries the detail. Both sentence case.
 - The schema `default` equals the `nextflow.config` value; a boolean defaulting to `false` and a
   parameter defaulting to `null` omit `default` (`sync_params.py --check` treats that as equal).
+  Number defaults are written with a decimal point (`25.0`), or nf-schema's summary lists them as
+  changed; `--check` rejects integer-literal number defaults.
 - Comma-separated string params get a `pattern`; fixed vocabularies an `enum` (only the values of
   kept tools); numbers get `minimum`/`maximum` where they have bounds.
 - Path params: `format: "file-path"` / `"directory-path"`, `exists: true`.
@@ -580,14 +613,24 @@ every `params.<name>` use, and report any drift you find rather than inheriting 
 
 Subworkflow tests live in `subworkflows/local/<name>/tests/main.nf.test`; pipeline tests in
 `tests/` (one per stage, each with its own `--stage` and only that stage's params). They run with
-the `test` profile, load the `nft-utils` and `nft-anndata` plugins, and include a `-stub` variant.
+the `test` profile, load the `nft-utils` (1.3.0, as tested in the spike) and `nft-anndata`
+plugins, and include a `-stub` variant (run with `-profile test,docker` or `test,conda`, since the
+`CUSTOM_COLLATEVERSIONS` stub runs Python).
 nf-test supports the strict syntax from 0.9.4: `nf-test.config` sets
 `config { requires ("nf-test": "0.9.4") }` (or later).
 
 nf-test does not surface Nextflow's "There's no process matching config selector" warning, so
-`linting.yml` also runs one stage with `-profile test -stub` and fails if `.nextflow.log` contains
+`linting.yml` also runs one stage with `-profile test,docker -stub` (the `CUSTOM_COLLATEVERSIONS`
+stub runs its Python template) and fails if `.nextflow.log` contains
 it (`DESIGN.md` §10). `main.nf` includes every stage's workflows, so one stage checks all
 selectors.
+
+When nf-test runs in parallel (another agent, CI shards), set your own `NFT_WORKDIR`; nf-test
+still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` into the launch directory, which the
+gates skip and `.gitignore` covers. Clean them up when you're done.
+
+The repo commits an empty `modules.json` and a `.nf-core.yml` with the lint ignores of
+`DESIGN.md` §10.
 
 ## Editing
 

@@ -1,0 +1,16 @@
+.nextflow*
+work/
+data/
+results/
+.DS_Store
+testing/
+testing*
+*.pyc
+null/
+.lineage/
+.nf-test/
+.nf-test.log
+# pipeline test data (data/ above is for run data)
+!tests/data/
+# nf-test wrapper scripts, left in the launch directory by an interrupted run
+.nf-test-*.nf

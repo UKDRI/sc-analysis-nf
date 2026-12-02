@@ -4,8 +4,8 @@ This document sets the rules for building `ukdri/sc-analysis-nf` from the UK DRI
 fork, and the target design. It is binding for every port and change; the agents in
 `.claude/agents/` check their work against it. Changes to it need the maintainer's approval.
 
-Status: draft for review (2026-11-30). Sections marked **(spike)** depend on the outcome of the
-parameter spike (§11).
+Status: updated after the parameter spike (2026-12-02; findings in `SPIKE.md` on
+`feature/params-spike`).
 
 ## Contents
 
@@ -41,8 +41,10 @@ parameter spike (§11).
   The nf-core template is followed where it fits: scaffold with `nf-core pipelines create`
   (`is_nfcore: false`, org `ukdri`, name `sc-analysis-nf`, skip `fastqc` and `igenomes`),
   `manifest.name = 'ukdri/sc-analysis-nf'`, version `1.0.0dev`, `nf-core pipelines lint` under the
-  non-nf-core ruleset. No `manifest.defaultBranch` (deprecated in Nextflow 26.04; Nextflow uses
-  the repository's default branch, `main`). Where the template and §8's language rules disagree
+  non-nf-core ruleset, with nf-core tools ≥ 4.2.2 (its template fixes the completion-email hang
+  and drops `ext.use_gpu` for `task.accelerator`) and nf-schema 3.1.0 (needs Nextflow ≥ 26.04).
+  No `manifest.defaultBranch` (deprecated in Nextflow 26.04; Nextflow uses the repository's
+  default branch, `main`). Where the template and §8's language rules disagree
   (e.g. `publishDir`, `when:`), §8 wins.
 - **Nextflow ≥ 26.10** (`manifest.nextflowVersion = '!>=26.10.0'`), strict syntax, nothing
   deprecated and nothing discouraged, the legacy operators included: core operators only (§8).
@@ -60,17 +62,21 @@ special stages may be added.
 
 | Stage | `--stage` | `--input` | Main output |
 |---|---|---|---|
-| 1 | `qc_clustering` | samplesheet (`.csv`) | `[<name>_]qc_clustering.h5ad`, QC report, MultiQC |
-| 2 | `downstream` | stage 1 h5ad | `[<name>_]downstream.h5ad`, markers JSON, report |
+| 1 | `qc_clustering` | samplesheet (`.csv`) | `[<project_name>_]qc_clustering.h5ad`, QC report, MultiQC |
+| 2 | `downstream` | stage 1 h5ad | `[<project_name>_]downstream.h5ad`, markers JSON, report |
 | 3 | `differential_genes` | stage 2 h5ad + `--diffgenes_contrasts` | per-contrast DE tables, markers JSON, report |
-| — | `train_models` | annotated reference h5ad | CellTypist / scANVI models named `--name` (default `reference`), evaluation, report |
-| — | `annotate` | processed h5ad + `--celltypist_model` and/or `--scanvi_model` | `[<name>_]annotate.h5ad`, report |
+| — | `train_models` | annotated reference h5ad | CellTypist / scANVI models named `--train_model_name` (default `reference`), evaluation, report |
+| — | `annotate` | processed h5ad + `--celltypist_model` and/or `--scanvi_model` | `[<project_name>_]annotate.h5ad`, report |
 
-- `--name` is optional (pattern `^[A-Za-z0-9_\-]+$`, as the fork's `train_name`, because it becomes
-  file and column names). When set, outputs are `<name>_<stage>…`; when unset, `<stage>…`. The
-  marker JSONs' `project_name` is `--name`, or the stage name when unset. In `train_models`,
-  `--name` is the model name (default `reference`, as in the fork), which annotate's prediction
-  columns carry (`celltypist:<name>`, `scanvi:<name>`).
+- `--project_name` is optional (pattern `^[A-Za-z0-9_\-]+$`, because it becomes file names and
+  titles). When set, the main outputs (h5ad, reports) are `<project_name>_<stage>…`; when unset,
+  `<stage>…`. Exceptions: the MultiQC report (`<project_name or stage>_multiqc_report.html`, §8)
+  and the versions file (`pipeline_info/<stage>_software_mqc_versions.yml`). It also names
+  the reports and the MultiQC title, and is the marker JSONs' `project_name` (the stage name when
+  unset). (`--name` is forbidden by nf-core lint, and "run" means a sequencing run in omics.)
+- In `train_models`, the model name is `--train_model_name` (default `reference`, as the fork's
+  `--train_name`; same pattern), which annotate's prediction columns carry (`celltypist:<name>`,
+  `scanvi:<name>`).
 - Every stage runs between `PIPELINE_INITIALISATION` (parameter checks, §5) and
   `PIPELINE_COMPLETION` (summary, `--email`, `--hook_url`). Both are called by the `main.nf` entry
   workflow around the stage workflow (it hands them the supplied parameter names and the summary
@@ -196,9 +202,9 @@ The samplesheet schema and the reader branch in `LOAD_H5AD` accept a directory f
   `modules/local/multiqc` (`module-developer`; writes a `versions.yml` like the other modules
   instead of nf-core's `eval` versions tuple) and `subworkflows/local/utils_nextflow_pipeline`,
   `utils_nfcore_pipeline` (without `softwareVersionsToYAML`, replaced by
-  `custom/collateversions`), `utils_nfschema_plugin` (`nextflow-dsl2`). `modules.json` tracks nothing:
-  the scaffold removes it, or keeps it empty if `nf-core pipelines lint` needs the file (the spike
-  checks which), and `.nf-core.yml` ignores the lint checks that expect installed components. Fork
+  `custom/collateversions`), `utils_nfschema_plugin` (`nextflow-dsl2`). `modules.json` is committed
+  empty (`"repos": {}`; without it, lint recreates it), and `.nf-core.yml` ignores the lint checks
+  that expect template files or components we don't have (§10). Fork
   components that needed changes anyway: `scanpy/scrublet` (edited in place in the fork, wrote
   `.pkl`, Wave image) → `modules/local/scanpy/scrublet`; `anndata/getsize` (anndata 0.10.9 image) →
   `modules/local/adata/getsize`. A component taken from nf-core later is copied and fixed the same
@@ -235,48 +241,76 @@ Goals (fork #16, #53, A3): each stage accepts and validates only its own paramet
 of another stage is an error, command-line values get real types, and there is one place to edit
 each fact.
 
-### 5.1 Mechanism (spike)
+### 5.1 Mechanism
 
-Researched against the Nextflow 26.10 and nf-schema 2.7.3 docs and source; the spike branch
-(§11) confirms it before any parameters are ported, and this section is updated with the result.
+Confirmed by the parameter spike (`feature/params-spike`, `SPIKE.md`; Nextflow 26.10.3, nf-schema
+3.1.0, nf-core tools 4.1.0, nf-test 0.9.5; tools 4.2.2 was adopted afterwards, and the
+help-mode report rule below was confirmed with it). The spike's `scripts/sync_params.py`,
+`scripts/check_nextflow.sh`, utils copies and tests are the starting code.
 
 - **Hand-edited sources**
   - `nextflow_schema.json`: the union of all parameters, in `$defs` groups (valid for
     `nf-core pipelines lint`). Each group belongs to exactly one set of stages; the groups follow
-    the parameter → stages table in §5.4, so the fork's mixed groups are split.
-  - `assets/param_stages.yml`: maps each schema group to `common` or a list of stages, and lists
-    the config-only parameters (`help`, `help_full`, `show_hidden`) under `config_only`.
+    the parameter → stages table in §5.4, so the fork's mixed groups are split. Number defaults are
+    written with a decimal point (`25.0`, `1.0`): nf-schema's summary compares values as text, so
+    `25` against the typed `25.0` would be listed as "differs from default".
+  - `assets/param_stages.yml`:
+    - `stages`: every stage, including those not yet ported (they get a common-only schema);
+    - groups: each schema group → `common` or a list of stages;
+    - `stage_overrides`: per-stage property overrides, e.g. `input` is a `.csv` with
+      `"schema": "assets/schema_input.json"` in `qc_clustering` and an `.h5ad` elsewhere (the union
+      schema must not carry `"schema"`, or nf-schema validates an h5ad as a samplesheet);
+    - `config_only`: `help` (`String?`), `help_full`, `show_hidden`, with their types; they are not
+      in the schema (`validation.help.fullParameter` / `showHiddenParameter` name them).
   - `nextflow.config` `params { }`: the defaults (config-time users such as `memory_scale`,
     `outdir` and `workflow.output.*` need them there, and lint keeps checking config against
     schema).
 - **Generated** by `scripts/sync_params.py --write` (never edited by hand; `--check` fails CI on
   drift):
   - `assets/schema_params_<stage>.json`: self-contained per-stage schema (common + the stage's
-    groups);
-  - `assets/param_stages.json`: parameter → stages, for the foreign-parameter check;
-  - `conf/stage_params.config`: per-stage `validation.defaultIgnoreParams`, so that the defaults
-    of other stages don't warn. Without `params.stage` it sets only the template's ignore list,
-    so `nf-core pipelines lint` (which runs without a stage and skips ignored params) keeps
-    checking every parameter;
+    groups + its overrides);
+  - `assets/param_stages.json`: `{stages, params: {name: [stages]}}`, for the foreign-parameter
+    check;
+  - `conf/stage_params.config`: `validation.parametersSchema` and `validation.defaultIgnoreParams`
+    as a map lookup on `params.stage`, with the union schema and the template's ignore list as
+    fallback (no stage, an unknown stage, `nf-core pipelines lint`);
   - the typed `params {}` block in `main.nf` between `// BEGIN GENERATED PARAMS` and
     `// END GENERATED PARAMS`: names and types only (`Type?` where the default is null, `String`
-    for paths, because a `Path` must exist at launch), including the `config_only` parameters.
-  - `--check` also verifies that every `nextflow config -flat` value equals the schema default
-    (an omitted schema default counts as `false` / `null`; `trace_report_suffix` is skipped, as in
-    nf-core/tools) and that every `params.<name>` used in `*.nf` / `conf/*.config` is in the
-    schema or `config_only`.
-- **Validation per stage**: `validation.parametersSchema` is chosen from `params.stage`, so
-  `--stage downstream --help` lists only the downstream parameters and validation uses that
-  stage's schema; without a stage the union schema is used.
+    for paths, because a `Path` must exist at launch; `Integer`, `Float`, `Boolean`), including the
+    `config_only` parameters.
+  - `--check` also:
+    - compares every `nextflow config -o json` value (`-flat` is deprecated in 26.10; run from a
+      temporary directory) with the schema default (an omitted default counts as `false` / `null`;
+      `trace_report_suffix` is skipped), and validates the defaults against the schema;
+    - rejects integer-literal number defaults in the schema;
+    - checks every `params.<name>` use in `*.nf` / `conf/*.config` against the schema and
+      `config_only`, skipping `work/`, `.nf-test/`, `results/`, `null/` and nf-test's `.nf-test-*.nf`
+      wrappers;
+    - checks each `conf/test*.config` profile (with `tests/nextflow.config`) against the schema of
+      the stage it sets, and reports parameters of other stages.
+
+    `~/.nextflow/config` takes part in `nextflow config`, so a user-level `params` setting can make
+    `--check` fail locally.
+- **Validation per stage**: `--stage downstream --help` lists only the downstream groups; a
+  parameter of another stage in `--help <param>` fails ("does not exist in JSON schema"); `--stage`
+  from a `-params-file` or a profile selects the schema too.
+- **Help and version**: `help` is `String?` with config default `null` (a `Boolean` rejects
+  `--help <param>`, a `false` default rejects plain runs). Help and version print and exit before
+  any task runs, and Nextflow's own reports are switched off in that mode:
+  `timeline/report/trace/dag.enabled = !(params.help || params.help_full || params.version)`, so
+  `--help` without `--outdir` writes nothing (no `null/pipeline_info`). The defaults evaluate to
+  `true`, as `nf-core pipelines lint` requires (confirmed: no `*.enabled` lint ignores needed). A
+  normal run without `--outdir` fails validation but still leaves `null/pipeline_info/`; that is
+  accepted.
 - **Foreign parameters**: `PIPELINE_INITIALISATION` compares the parameters the user supplied
   (command line and `-params-file`: the entry workflow reads `workflow.session.cliParams` once, a
   bare `session` is not defined under strict syntax, and passes the names in as a `take:`) with
   `assets/param_stages.json`, and fails once, listing every parameter that belongs to another stage
-  and the stage(s) it belongs to. Typos need no check of ours: Nextflow already fails at launch on a
-  parameter that is declared nowhere. Parameters set in a `-c` config file are not caught
-  (documented limitation). Kebab-case needs no handling either: `--min-genes` becomes `minGenes`,
-  which is declared nowhere, so Nextflow fails at launch; the docs say that parameters are given in
-  snake_case.
+  and the stage(s) it belongs to. A missing or unknown `--stage` fails with its own message. Typos
+  need no check of ours: Nextflow already fails at launch on a parameter that is declared nowhere.
+  Parameters set in a `-c` config file are not caught (documented limitation). Kebab-case needs no
+  handling either: `--min-genes` becomes `minGenes`, which is declared nowhere, so Nextflow fails
+  at launch; the docs say that parameters are given in snake_case.
 - **Where `params` are read**: as Nextflow recommends ("Typed parameters should only be
   referenced in the entry workflow or the `output` block"; elsewhere a discouraged construct),
   only the entry workflow and the `output {}` block in `main.nf` and the config files read
@@ -285,39 +319,47 @@ Researched against the Nextflow 26.10 and nf-schema 2.7.3 docs and source; the s
   settings (§8). `params` is never passed whole: `main.nf` passes individual values, and for the
   cross-parameter checks of `PIPELINE_INITIALISATION` a map of exactly the values that stage's
   checks read. nf-schema functions that read the parameter map themselves (`validateParameters`,
-  `paramsSummaryMap`, `paramsSummaryLog`, `paramsHelp`) are called only in the entry workflow,
-  `PIPELINE_INITIALISATION` / `PIPELINE_COMPLETION` and the utils subworkflows they call. The entry
-  workflow computes the summary map with the stage's schema and passes it as a plain `take:`
-  argument to the stage workflow and `PIPELINE_COMPLETION`: a value emitted by a workflow arrives
-  as a value channel, not a Map (tested), so plain values never travel through an `emit:`.
+  `paramsSummaryMap`, `paramsSummaryLog`, `paramsHelp`; in nf-schema 3.x the summary functions take
+  no workflow argument and help is `paramsHelp(parameter: …)`) are called only in the entry
+  workflow, `PIPELINE_INITIALISATION` / `PIPELINE_COMPLETION` and the utils subworkflows they call.
+  The entry workflow computes the summary map with the stage's schema and passes it as a plain
+  `take:` argument to the stage workflow and `PIPELINE_COMPLETION`: a value emitted by a workflow
+  arrives as a value channel, not a Map (tested), so plain values never travel through an `emit:`.
+  `--hook_url` is hidden from the summary (`validation.summary.hideParams = ['hook_url']`), since
+  the summary goes into the email, MultiQC and the webhook card itself.
 - **Parameter dump**: the entry workflow turns `params` into JSON, writes it with
   `CUSTOM_WRITEFILE` and publishes it under `pipeline_info/` through the `output {}` block. This
   is the one place where `params` is used whole, and only inside the entry workflow (the
   template's `dumpParametersToJSON` copied `params` whole into `outdir`; the local
-  `UTILS_NEXTFLOW_PIPELINE` drops it). The completion
-  reports `pipeline_info/pipeline_report.{html,txt}` written by `completionEmail` are the only
-  direct write from pipeline code; Nextflow's own trace, timeline, report and DAG files (set in
+  `UTILS_NEXTFLOW_PIPELINE` drops it). `params.json` changes on every run (`trace_report_suffix`),
+  so this task reruns on `-resume`; it is cheap. The completion reports
+  `pipeline_info/pipeline_report.{html,txt}` written by `completionEmail` are the only direct
+  write from pipeline code; Nextflow's own trace, timeline, report and DAG files (set in
   `nextflow.config`) also go to `pipeline_info/`.
-- **Types at config time**: types are applied after the config is resolved. Config closures
-  (`ext.*`, `withName:` settings) see the typed values (confirmed below); config code outside
-  closures sees the command-line strings (tested on 26.10.3: `--flag false` arrives as the String
-  `"false"`) and coerces explicitly (`params.memory_scale as BigDecimal`, `.toString() == 'true'`
-  for booleans). Workflow code uses the typed values.
+- **Types**: in workflow code and config closures, params have their declared type. Number
+  params are `Float` (single precision: `1234567.891` → `1234567.9`; small values render as
+  `1.0E-5`); `Double` / `BigDecimal` cannot be declared, so a value that needs more precision is a
+  `String`. An integer-literal config default for a `Float` (`25`) arrives as `25.0`. Config code
+  outside closures sees a command-line value converted to the type of its config default; only a
+  null default leaves a String, and `-params-file` values keep their YAML type. Config code
+  outside closures therefore coerces explicitly (`params.memory_scale as BigDecimal`,
+  `.toString() == 'true'`).
+- **Samplesheet values**: nf-schema gives an empty samplesheet cell as `[]`, so `sampleOrGlobal`
+  treats `null`, `''` and `[]` as unset.
 - **Confirmed from the Nextflow source** (review 2026-11-27): `cliParams` exists (Nextflow's
   own `ParamsDsl.apply()` reads it); a null value on a non-nullable declaration fails with "is
   required", so `Type?` is right for null defaults; a Boolean without a default is `false`
   (26.04+).
-- **Confirmed on Nextflow 26.10.3** (review 2026-11-27, scratch pipelines):
-  `workflow.session.cliParams` lints clean and holds both command-line and `-params-file` values;
-  one `output {}` block serves several stages (every published channel starts as
-  `channel.empty()` and is assigned in its stage's branch); `enabled params.save_intermediates`
-  and `mode params.publish_dir_mode` work in the output block, and `outputDir = params.outdir`
-  follows `--outdir`; `nextflow lint` exits 0 on warnings and does not report discouraged
-  constructs nor all deprecations (§8); closures in config (`ext.*`) see the typed values (an
-  Integer param arrives as `java.lang.Integer`); plain `nextflow lint -format` collapses the
-  alignment of `include` braces and take/emit comments, while `-format -harshil-alignment` keeps
-  them aligned (take/emit re-aligned to the narrowest common column; the spike checks whether its
-  output matches our layout closely enough to become a CI format check).
+- **Confirmed on Nextflow 26.10.3** (reviews 2026-11-27 and the spike):
+  `workflow.session.cliParams` holds both command-line and `-params-file` values; precedence is
+  command line > `-params-file` > config default; one `output {}` block serves several stages
+  (every published channel starts as `channel.empty()` and is assigned in its stage's branch);
+  `enabled params.save_intermediates` and `mode params.publish_dir_mode` work in the output block,
+  and `outputDir = params.outdir` follows `--outdir`; nf-test snapshots of the output directory
+  are stable (`getAllFilesFromDir`, `removeNextflowVersion`); `nextflow lint` exits 0 on warnings
+  and does not report discouraged constructs nor all deprecations (§8). `nextflow lint -format`
+  (also with `-harshil-alignment`) rewrites much of our layout and is not idempotent, so it is
+  **not** a CI check.
 - **Core operators, confirmed on Nextflow 26.10.3** (2026-12-02, scratch pipeline):
   - `join` on positional tuples (untyped code) still takes `by: 0`, `failOnMismatch: true`,
     `failOnDuplicate: true` and `remainder: true`; a remainder row carries `null` for the missing
@@ -341,7 +383,8 @@ Researched against the Nextflow 26.10 and nf-schema 2.7.3 docs and source; the s
     channels, such as MultiQC); `flatMap { v -> [v] }` before `reduce` turns it into a queue
     channel. `reduce` without a seed emits `null` on empty input;
   - `getVal()` in `workflow.onComplete` blocks forever when a failure upstream stops the
-    producing process (the template's `toList()` + `getVal()` too), so the completion email
+    producing process (the nf-core 4.1 template's `toList()` + `getVal()` too; 4.2.2 uses
+    `isBound() ? getVal() : []`; we keep the tested `subscribe`), so the completion email
     gets the MultiQC report via `subscribe` into a list (tested: success, upstream failure,
     MultiQC failure, a later unrelated failure, `channel.empty()`);
   - a single file from a `path('*.h5ad')` output arrives as a `Path`, not a list, and a `Path`
@@ -356,16 +399,6 @@ Researched against the Nextflow 26.10 and nf-schema 2.7.3 docs and source; the s
   - an `exec:` process writes `task.workDir.resolve(name).text = text`, is published by the
     `output {}` block and cached on `-resume`. With no `stub:` block, `-stub` runs the same
     `exec:` code; a `stub:` block in an `exec:` process fails (`task.workDir` is null there).
-- **Spike questions**: `--stage` given only in a `-params-file` still selects
-  `validation.parametersSchema` at config time; a CLI value beats the config default when declared
-  in both places; a number-typed param whose config default is an integer literal
-  (`max_mito_percentage = 25`); per-stage `--help`; `--memory_scale 1.5`; `nf-core pipelines lint`
-  with a params block, an `output {}` block and no installed nf-core components (with or without an
-  empty `modules.json`); nf-schema's `--help <param>`, which a generated `help: Boolean` rejects
-  (tested: "Parameter `help` with type Boolean cannot be assigned"), so `help` probably needs
-  `String?`; workflow outputs with nf-test pipeline snapshots of the output directory, MultiQC and
-  the collated versions file under `pipeline_info/`. If a point fails, the spike proposes the
-  alternative and this section is updated before porting continues.
 
 ### 5.2 Naming rules
 
@@ -407,7 +440,9 @@ Renamed or changed:
 |---|---|---|
 | `--base_adata` (downstream, differential_genes, annotate) | `--input` | one name for a stage's main input |
 | `--train_adata` | `--input` | same |
-| `--train_name` | `--name` | one name for the output/model name (§2) |
+| `--name` | `--project_name` | `params.name` is forbidden by nf-core lint; "run" would be ambiguous (§2) |
+| `--train_name` | `--train_model_name` | the model name, separate from the project name (§2) |
+| `--multiqc_title` | MultiQC title `<title_prefix>: <project_name or stage>` | parameters reach modules only as inputs; the MULTIQC module builds the title from a `title_prefix` input and `meta.id` (§8) |
 | samplesheet `ambient_correction` (true/false, schema default `true`) | samplesheet `ambient_correction` = method (`none\|decontx`), no schema default, empty → `--ambient_correction` | same name, same meaning as the parameter. Resolved per sample (`sampleOrGlobal`) and branched on per sample: a `decontx` row runs decontX even when the global is `none`, which the fork could not do |
 | `--ambient_corrected_integration` and its samplesheet column | kept (names unchanged), column without schema default | live: when true, the corrected counts replace `X` (and the counts used later); otherwise they go to layer `ambient_corrected_decontx`, which now survives `ADATA_UNIFY` (§9) |
 | samplesheet `filtered` / `unfiltered`: `format: file-path`, pattern `\.(h5ad\|h5\|rds\|RDS\|csv)$`, `anyOf` | `format: path` (file or Matrix Market directory), pattern extended, `filtered` required | Matrix Market input; `filtered` required (§3) |
@@ -420,6 +455,8 @@ Renamed or changed:
 | `--cluster_neighbors` default `neighbors_scvi` | follows the graph that was built; error if it doesn't exist | #3 |
 | `--umap_for_plots` default `X_umap_scvi`, `--umap_color_by_embeddings` default `X_umap_pca,X_umap_scvi` | follow the embeddings that were built (or are checked against them) | same scVI dependency as #3 |
 | `--name` fallbacks (`stage`, `scdownstream`, `markers`, `reference`) | as in §2: no prefix when unset; `project_name` = stage name; model name `reference` | no "scdownstream"; no doubled names |
+| `help` boolean | `help` `String?`, default null, config-only | `--help <param>` must work (§5.1) |
+| number params (integer or number in the schema, BigDecimal in Groovy) | `Float`, schema defaults with a decimal point | the typed params block; `Double` / `BigDecimal` can't be declared (§5.1) |
 | `markers_sep` in the downstream group | common to `downstream` and `differential_genes` | used by both |
 | `species` documented for qc_clustering | `downstream` only | only read there |
 | `pca_n_comps` / `neighbors_n_pcs` checked in every stage | `qc_clustering` only | only used there |
@@ -444,7 +481,8 @@ stage; `--diffgenes_contrasts`, `--diffgenes_group_col` and `--diffgenes_sample_
 `differential_genes`. The contrasts file is read by column name, not by position.
 
 The docs get a **migration note** from the fork: `--base_adata` / `--train_adata` → `--input`,
-`--train_name` → `--name`, the samplesheet `ambient_correction` and `min_counts_cell` changes, the
+`--name` → `--project_name`, `--train_name` → `--train_model_name`, `--multiqc_title` → the title
+from `--project_name`, the samplesheet `ambient_correction` and `min_counts_cell` changes, the
 removed parameters, and that one `params.yml` per stage is now required (other stages'
 parameters fail).
 
@@ -456,8 +494,8 @@ AN = `annotate`.
 
 | Parameters | Stages |
 |---|---|
-| `stage`, `input`, `outdir`, `name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
-| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_title`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
+| `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
+| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
 | `celltypist_model`, `scanvi_model` | QC, AN |
 | `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs` | QC, TR |
 | `scvi_query_max_epochs` | QC, TR, AN |
@@ -553,7 +591,8 @@ The agent files hold the details; these are the rules a review checks.
   `process.when` / `ext.when`, `publishDir`, `.out`, `|` / `&`, `set` / `tap`, `params.*` outside
   `main.nf` and config, legacy `params.x = ...` declarations, Groovy-typed locals, every legacy
   operator (none of them is reported by lint); the grep also
-  covers the project rules (`nextflow.enable.types`, `channel.topic`). A `withName:` selector
+  covers the project rules (`nextflow.enable.types` and any other `nextflow.enable.*`, e.g. the
+  template's deprecated `configProcessNamesValidation`; `channel.topic`). A `withName:` selector
   that matches no process only gives a warning at run time, so a CI stub run fails on that
   warning (§10). In detail:
   - **strict-syntax errors**: `import` and `class` in scripts, `for` / `while` / `switch`,
@@ -620,19 +659,20 @@ The agent files hold the details; these are the rules a review checks.
       they are all called `versions.yml`), `val(stage)`; `emit: yml`
       (`<stage>_software_mqc_versions.yml`); not called `versions`, so it is never mixed into
       `ch_versions`;
-    - content, as the fork's `softwareVersionsToYAML`: a map keyed on the short process name
-      (the last `:` token), identical entries merged, plus
-      `Workflow: {<manifest.name>: v<version>[-g<sha7>], Nextflow: <version>}` read from the
-      `workflow` built-in in the template (part of the task hash), plus its own
-      `CUSTOM_COLLATEVERSIONS` entry. MultiQC reads `{group: {tool: version}}`, and nft-utils'
-      `removeNextflowVersion` removes `Workflow.Nextflow`, so the key names stay;
+    - content, as the fork's `softwareVersionsToYAML`: a map keyed on the short process name (the
+      last `:` token), identical entries merged, differing versions of one tool joined as `"a, b"`
+      (sorted, so channel order can't change it) with a warning (§9), plus
+      `Workflow: {<manifest.name>: v<version>[-g<sha7>], Nextflow: <version>}` read from the `workflow`
+      built-in in the template (part of the task hash), plus its own entry under its short process
+      name (e.g. `COLLATE_REPORT_VERSIONS` for the alias). MultiQC reads `{group: {tool: version}}`,
+      and nft-utils' `removeNextflowVersion` removes `Workflow.Nextflow`, so the key names stay;
     - **one published collation per stage**, at the end. A stage whose report or MultiQC lists
       the versions adds an earlier call through an alias (e.g. `COLLATE_REPORT_VERSIONS`) as
       the report's input, as the fork does in differential_genes, annotate and train_models;
       the report's own versions are only in the published file. qc_clustering gets the same
       earlier collation for MultiQC (a change: the fork collated once and never collected
       MultiQC's own versions, so the published file now also lists MultiQC).
-- **Publishing (spike)**: workflow outputs (stable since 25.10), no `publishDir` anywhere. Stage
+- **Publishing**: workflow outputs (stable since 25.10), no `publishDir` anywhere. Stage
   workflows emit every channel that is published; the entry workflow's `publish:` section and
   the `output {}` block in `main.nf` give each a `path` (the layout in `docs/output.md`);
   intermediates are published only with `--save_intermediates` (`enabled` in their output
@@ -640,8 +680,30 @@ The agent files hold the details; these are the rules a review checks.
   published, under
   `pipeline_info/`, written by `CUSTOM_COLLATEVERSIONS` (replacing the template's
   `collectFile(storeDir: ...)`). `nextflow.config` keeps
-  `outputDir = params.outdir` and sets `workflow.output.mode = params.publish_dir_mode`. The
-  pattern is confirmed on 26.10.3 (§5.1); the spike checks nf-test and MultiQC with it.
+  `outputDir = params.outdir` and sets `workflow.output.mode = params.publish_dir_mode`. Confirmed
+  on 26.10.3 with nf-test snapshots, MultiQC and the versions file (§5.1).
+- **MultiQC** (`modules/local/multiqc`): starts from the spike's module (MultiQC 1.30
+  BioContainer pinned by digest, `environment.yml` `bioconda::multiqc=1.30`, §7), not from the
+  Wave 1.35 image of the nf-core 4.2.2 template. Its one input is:
+
+  ```groovy
+  tuple val(meta), path(multiqc_files, stageAs: "?/*"), path(multiqc_config, stageAs: "?/*"),
+        path(multiqc_logo), path(replace_names), path(sample_names), val(title_prefix)
+  ```
+
+  That is the nf-core module's six tuple elements plus a 7th, `title_prefix` (e.g. "QC and
+  clustering"). It passes `--title "<title_prefix>: <meta.id>"`, where the workflow sets `meta.id`
+  to `--project_name` or the stage name (so an unset project gives "QC and clustering:
+  qc_clustering"), and its `withName:` entry sets `ext.prefix = { "${meta.id}_multiqc_report" }`
+  (`<project_name or stage>_multiqc_report.html`; a per-call setting from `meta`, not a parameter).
+  Its stub creates the `<prefix>_plots/` directory whenever a staged config sets
+  `export_plots: true`, where real MultiQC skips it if nothing is plotted, so stub and real
+  snapshots differ there. A user
+  `--multiqc_config` is added after the pipeline's default config, as in the fork
+  (`--config default --config custom`), not used instead of it.
+- **Versions in heredocs and `writeLines` are quoted** (`multiqc: "1.30"`) in every module that
+  writes `versions.yml` that way (MultiQC, the report modules, R templates): nf-test's YAML reader
+  turns an unquoted `1.30` into `1.3`.
 - **Modules** (`modules/local/<tool>/<subtool>/`): one template call in `script:` (exceptions: the
   report modules call `quarto render`, `modules/local/multiqc` the `multiqc` command line); `stub:`
   that touches every output and writes a real `versions.yml`; `environment.yml` pinned; `meta.yml`;
@@ -661,10 +723,15 @@ The agent files hold the details; these are the rules a review checks.
   `sampleOrGlobal`). The fork's `"false"` sentinel for an unset upper threshold (`max_genes`,
   `max_counts`) becomes `''`, a listed port change (§9). Both utility modules are exempt from the
   `versions.yml` rule; `custom/writefile` is also exempt from the template, stub, container and
-  `environment.yml` rules (below).
+  `environment.yml` rules (below). `custom/collateversions`' stub runs its template (an exception
+  to "a stub never calls the template"), so stub pipeline tests show a missing
+  `ch_versions.mix(...)` as a missing key; stub runs therefore need a container or conda
+  profile (CI uses `-profile test,docker -stub`).
 - **`exec:` exception, `custom/writefile` only**: input `tuple val(name), val(text)`, output
   `path(name), emit: file`; the `exec:` block writes `task.workDir.resolve(name).text = text`, with
-  `executor 'local'` (otherwise grid executors log a fallback warning for every process). It runs
+  `executor 'local'` (otherwise grid executors log a fallback warning for every process) and fixed
+  `cpus 1`, `memory 100.MB` (otherwise the generic resources, scaled by `--memory_scale`, are
+  checked against the launch host and can fail the run). It runs
   inside Nextflow, so it has no template, container, `environment.yml`, `versions.yml` or
   `withName:` entry, and **no `stub:` block** (`-stub` runs the `exec:` code; a stub block fails,
   §5.1). It keeps a `meta.yml` (`tools: nextflow`) and an nf-test whose real and stub tests assert
@@ -701,7 +768,7 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | #22 no post-filter QC / MultiQC in later stages | `QC_FILTERED` not ported; reports documented as the view |
 | #23 `.pkl` hand-offs | h5ad fragments (§6) |
 | #25 `GET_.*_SIZE` publishDir without path | no `publishDir`; every workflow output has a `path` in the `output {}` block (§8) |
-| #26 empty `versions.yml` in stubs, `ADATA_EXTEND` without stub | real versions in every stub; `-profile test -stub` runs end to end |
+| #26 empty `versions.yml` in stubs, `ADATA_EXTEND` without stub | real versions in every stub; `-profile test,docker -stub` runs end to end |
 | #53 command-line params are Strings | typed params block; explicit coercion in config code outside closures |
 | #12 scrublet edited in place | local module (§4); `${prefix}_distributions.png` declared as an output and the stub touches the same name |
 | scrublet, getsize, collectsizes leave their Wave images | run on the base/suite image (§7); scrublet scores may differ slightly from the fork (scanpy 1.11.2/python 3.12 → 1.11.4/python 3.11), so doublet calls and cell counts with `--doublet_removal` are compared with a tolerance in the parity check |
@@ -711,6 +778,8 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | contrasts unpacked by position | read by column name |
 | legacy operators on the kept path (`collectFile` ×13, `toList` ×5, `multiMap` ×4, `groupTuple` ×3 (plus the six in `FINALIZE_QC_ANNDATAS`, replaced by the fragment merge, §6), `branch` ×2 (the third, in quality_control, goes with CellBender), `transpose`, `ifEmpty`, `set`, `combine(by:)`) | core operators (§8); `collectFile` → `custom/collateversions` / `custom/writefile`; `multiMap` → extra tuple elements in 4 module signatures, with `''` instead of the `"false"` sentinel for unset upper thresholds; `combine(by:)` → `combine` + `filter`; `ADATA_SPLITCOL` output `arity: '1..*'`. No effect on results |
 | collated versions read with SnakeYAML turned `1.10` into `1.1` | `CUSTOM_COLLATEVERSIONS` loads the files as strings (`yaml.BaseLoader`), so versions stay as written |
+| one short process name with differing versions of a tool: duplicate YAML keys (the last wins) | `CUSTOM_COLLATEVERSIONS` writes `"a, b"` (sorted) and prints a warning |
+| nf-core template: `--plaintext_email` never took effect (the exception was created, not thrown); the sendmail logo block produced an empty mail; `-stub` puts `true` into `args` (a "positional argument" warning on every stub run); the template has no `imNotification` for `--hook_url` | fixed in the local utils copies; `imNotification` taken from the fork's copy, with its doubled "vv" version fixed |
 | scVI/scANVI findings #28–#39 | re-checked against `bb5dd9f` when `INTEGRATE` is ported; still-open ones are fixed then or listed here |
 
 ## 10. Tests and CI
@@ -738,18 +807,42 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
   the same cell counts per QC step, cluster assignments, marker tables and DE tables, apart from
   the changes in §5.3, §8 and §9 (scrublet compared with a tolerance; run once with
   `--doublet_detection none` for an exact comparison of everything downstream).
-- **CI** (GitHub Actions, kept from the template): `nf-test.yml` (nf-test ≥ 0.9.4, the first
-  release with strict-syntax support; `nf-test.config` sets `requires`) and `linting.yml` (incl.
-  `sync_params.py --check` and `scripts/check_nextflow.sh`) on pushes to `feature/**` and
-  `fix/**` and on PRs into `main`, with `-profile test,docker` (a push plus a PR runs CI twice;
-  accepted); the container check per PR and nightly. The nf-core-only workflows are removed
-  (`awstest.yml`, `awsfulltest.yml`, `branch.yml`, `release-announcements.yml`,
-  `template-version-comment.yml`, `fix_linting.yml`, `linting_comment.yml`, `clean-up.yml`,
-  `download_pipeline.yml`), with the matching lint ignores in `.nf-core.yml`.
-- **Selector check** (in `linting.yml`): a `-profile test -stub` run of one stage fails if
+- **CI** (GitHub Actions, kept from the template): `nf-test.yml` (nf-test ≥ 0.9.4, the first release
+  with strict-syntax support; `nf-test.config` sets `requires`) and `linting.yml` (incl.
+  `sync_params.py --check` and `scripts/check_nextflow.sh`) on pushes to `feature/**` and `fix/**`
+  and on PRs into `main`, with `-profile test,docker` (a push plus a PR runs CI twice; accepted);
+  the container check per PR and nightly. The nf-core-only workflows are removed (`awstest.yml`,
+  `awsfulltest.yml`, `branch.yml`, `release-announcements.yml`, `template-version-comment.yml`,
+  `fix_linting.yml` / `fix-linting.yml`, `pr-comment.yml` (the template's PR-comment poster with
+  a write token; its artifact steps in the kept `linting.yml` / `nf-test.yml` go too;
+  `linting_comment.yml` was its nf-core 3.x name), `clean-up.yml`, `download_pipeline.yml`), with
+  the matching lint ignores in `.nf-core.yml`. The other ignores (scaffold, nf-core tools 4.2.2;
+  each is commented in `.nf-core.yml`):
+  - `nextflow_config: [custom_config]` (no institutional configs; needed even with the
+    `nf_core_configs` template feature skipped);
+  - `nf_test_content` for the parameter tests and `tests/nextflow.config`;
+  - `files_exist` for `branch.yml` and `pr-comment.yml` (removed CI workflows),
+    `conf/test_full.config`, `tests/default.nf.test`, the three nf-core logos,
+    `CODE_OF_CONDUCT.md` and `.github/ISSUE_TEMPLATE/config.yml` (only nf-core links); the other
+    missing template files (`awstest.yml`, `awsfulltest.yml`, the igenomes configs) only warn;
+  - `files_unchanged` for `linting.yml`, the issue / PR templates (`bug_report.yml`,
+    `PULL_REQUEST_TEMPLATE.md`) and the adapted email / sendmail templates (`email_template.html`,
+    `sendmail_template.txt`); `.prettierignore` keeps the template's block verbatim (lint checks
+    it) with our entries after it;
+  - `multiqc_config: false` until the MultiQC step (§11 step 5).
+
+  No `params.name` ignore (`--project_name`) and no `*.enabled` ignores (help-mode rule, §5.1).
+- **nf-test in parallel** (two agents, or CI shards): each run uses its own `NFT_WORKDIR`; nf-test
+  still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` wrappers into the launch directory,
+  which `.gitignore`, `check_nextflow.sh` and `sync_params.py` skip.
+- **Selector check** (in `linting.yml`, from §11 step 3 on, when the first stage runs): a
+  `-profile test,docker -stub` run of one stage fails if
   `.nextflow.log` contains "There's no process matching config selector". `main.nf` includes
   every stage's workflows, and selectors of included processes that a stage doesn't call do not
-  warn, so one stage's run checks all selectors. nf-test does not surface this warning.
+  warn, so one stage's run checks all selectors. nf-test does not surface this warning. The check
+  depends on the template's `nextflow.enable.configProcessNamesValidation = false` (top level, and
+  `true` in its `debug` profile) being removed, which turns the warning back on; the
+  `nextflow.enable.*` grep enforces that.
 
 ## 11. Workflow and port order
 
@@ -758,7 +851,7 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
   and `nextflow-dsl2` (everything else: `main.nf`, workflows, subworkflows, params, schemas and
   generated files, `nextflow.config`, `conf/*.config` except the `withName:` entries of
   `conf/modules.config`, test configs and pipeline tests, CI workflows, `nf-test.config`,
-  `.nf-core.yml`, `modules.json` if kept, `scripts/` and the local copies of the nf-core utils
+  `.nf-core.yml`, `modules.json`, `scripts/` and the local copies of the nf-core utils
   subworkflows).
 - **Review loop**: after each implementation both agents review the branch in their own scope plus
   the interface; findings go back to the owning agent until no `blocking` or `should-fix` findings
@@ -767,29 +860,31 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
   `main`; the maintainer opens the PRs.
 - **Port order** (one branch each; each ends with the review loop, a stub run and the test
   profile where the machine allows):
-  1. `feature/params-spike`: the parameter mechanism and the workflow-output questions (§5.1) on
-     a minimal throwaway pipeline, independent of the scaffold. The branch is not merged; its
-     findings update §5 and §8 (on the next branch).
-  2. `feature/scaffold`: nf-core template (§1), CI trimmed, identity, licence/credits; template
-     code brought up to §8 with the spike's answers: `manifest.nextflowVersion`, no
-     `manifest.defaultBranch`, workflow outputs instead of `publishDir` (`output {}` block for
-     MultiQC and the versions file, `collectFile(storeDir: ...)` replaced), the template's named
-     pipeline workflow folded into the `main.nf` entry workflow, the four nf-core components
-     turned into local copies (§4), `scripts/check_nextflow.sh` passing.
-  3. `feature/params-and-init`: `sync_params.py`, the common parameter group, typed params, utils
-     subworkflow, stage dispatch (stages not yet ported stop with "not yet ported"), completion.
-     Each later step adds the parameters it consumes (to the group of their stage set), so no
-     parameter exists before its consumer.
-  4. `feature/load-and-qc`: readers (incl. Matrix Market), sample prep, QC metrics, scrublet,
+  1. `feature/params-spike` (done, 2026-12-02): the parameter mechanism and the workflow-output
+     questions on a minimal throwaway pipeline. Not merged; its findings are in §5.1, §8 and §10,
+     and its code (modules, utils copies, `sync_params.py`, `check_nextflow.sh`, tests) is the
+     starting point for step 2.
+  2. `feature/scaffold` (steps 2 and 3 of the original order, merged 2026-12-02): the nf-core
+     4.2.2 template (§1), CI trimmed, identity, licence/credits; the template code brought up to
+     §8 (`manifest.nextflowVersion`, no `manifest.defaultBranch`, workflow outputs instead of
+     `publishDir`, the template's named pipeline workflow folded into the `main.nf` entry
+     workflow, the four nf-core components turned into local copies, §4); the parameter
+     mechanism (`sync_params.py`, the common parameter group, typed params), the utils
+     subworkflows, stage dispatch (every stage stops with "not yet ported"), completion, the
+     params dump; `scripts/check_nextflow.sh` passing. Each later step adds the parameters,
+     modules and checks it consumes (to the group of their stage set), so nothing exists before
+     its consumer: `custom/collateversions`, the container check and the CI selector check come
+     with step 3, MultiQC with step 5.
+  3. `feature/load-and-qc`: readers (incl. Matrix Market), sample prep, QC metrics, scrublet,
      decontX, filtering, sizes.
-  5. `feature/integrate-and-cluster`: celltypist (QC), unify, merge, normalisation, HVGs, PCA,
+  4. `feature/integrate-and-cluster`: celltypist (QC), unify, merge, normalisation, HVGs, PCA,
      scVI/scANVI, neighbours, UMAP, Leiden, publish; fills in the AnnData contract (§2).
-  6. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
-  7. `feature/downstream`.
-  8. `feature/differential-genes`.
-  9. `feature/train-models`.
-  10. `feature/annotate`.
-  11. `feature/docs`: README, usage, output, migration note; parity run.
+  5. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
+  6. `feature/downstream`.
+  7. `feature/differential-genes`.
+  8. `feature/train-models`.
+  9. `feature/annotate`.
+  10. `feature/docs`: README, usage, output, migration note; parity run.
 
 ## 12. Out of scope for now
 

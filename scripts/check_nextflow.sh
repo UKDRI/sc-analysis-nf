@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+#
+# Gate for the Nextflow language rules of DESIGN.md §8.
+#
+#   1. `nextflow lint` on the whole repository must report no errors and no warnings
+#      (lint exits 0 on warnings, so its JSON summary is read).
+#   2. A grep for every construct that lint does not report: deprecated, discouraged, legacy
+#      operators and project rules.
+#
+# Usage: scripts/check_nextflow.sh   (from anywhere; needs nextflow, python3 and perl)
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${ROOT}"
+NEXTFLOW="${NXF_BIN:-nextflow}"
+failed=0
+
+#
+# Files checked by both steps
+#
+# Pipeline code only: nf-test files (*.nf.test, nf-test.config, and the .nf-test-*.nf wrapper
+# scripts nf-test writes into the root) use nf-test API such as process.out, and
+# generated/run directories are skipped.
+# (no mapfile: macOS ships bash 3.2)
+NF_FILES=()
+CONFIG_FILES=()
+NF_NOT_MAIN=()
+while IFS= read -r f; do
+    NF_FILES+=("${f}")
+    [[ "${f}" != "./main.nf" ]] && NF_NOT_MAIN+=("${f}")
+done < <(find . \( -path ./.git -o -path ./.nf-test -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.nf' ! -name '.nf-test-*.nf' -print | sort)
+while IFS= read -r f; do
+    CONFIG_FILES+=("${f}")
+done < <(find . \( -path ./.git -o -path ./.nf-test -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.config' ! -name 'nf-test.config' -print | sort)
+
+#
+# 1. nextflow lint: no errors, no warnings
+#
+lint_json="$(mktemp)"
+trap 'rm -f "${lint_json}"' EXIT
+# The same file list as the greps below (lint's -exclude takes no glob for .nf-test-*.nf)
+printf '%s\n' "${NF_FILES[@]}" "${CONFIG_FILES[@]}" \
+    | "${NEXTFLOW}" lint -files-from - -o json > "${lint_json}" 2>&1 || true
+if ! python3 - "${lint_json}" <<'EOF'
+import json, sys
+text = open(sys.argv[1]).read()
+try:
+    report = json.loads(text[text.index("{"):])
+except ValueError:
+    print(f"nextflow lint did not return JSON:\n{text}")
+    sys.exit(1)
+summary = report["summary"]
+for kind in ("errors", "warnings"):
+    for item in report.get(kind, []):
+        print(f"lint {kind[:-1]}: {json.dumps(item)}")
+print(f"nextflow lint: {summary['errors']} errors, {summary['warnings']} warnings")
+sys.exit(1 if summary["errors"] or summary["warnings"] else 0)
+EOF
+then
+    failed=1
+fi
+
+#
+# 2. Constructs that lint does not report
+#
+
+# check <description> <perl regex> <files...>
+# Line comments (// ...) and block-comment lines (/* ... */, lines starting with *) are
+# skipped; a match in a string is still reported (rename it rather than work around).
+# With SKIP_TRIPLE_QUOTED=1, lines inside """ / ''' strings (process script and stub
+# text, where shell syntax such as pipes is legitimate) are skipped as well.
+check() {
+    local description="$1" regex="$2"
+    shift 2
+    [[ $# -eq 0 ]] && return 0
+    local hits
+    hits="$(REGEX="${regex}" perl -ne '
+        BEGIN { $re = qr/$ENV{REGEX}/; $skip_tq = $ENV{SKIP_TRIPLE_QUOTED} }
+        my $tq = () = /"""|\x27\x27\x27/g;
+        if ($skip_tq && ($in_tq || $tq)) {
+            $in_tq = !$in_tq if $tq % 2;
+            close ARGV, $in_block = 0, $in_tq = 0 if eof;
+            next;
+        }
+        if ($in_block) { $in_block = 0 if m{\*/}; close ARGV, $in_block = 0, $in_tq = 0 if eof; next }
+        if (m{^\s*/\*} && !m{\*/}) { $in_block = 1; next }
+        if (m{^\s*(//|/?\*)}) { close ARGV, $in_block = 0, $in_tq = 0 if eof; next }
+        s{(?<![:"\x27])//.*$}{};
+        print "$ARGV:$.: $_" if $_ =~ $re;
+        close ARGV, $in_block = 0, $in_tq = 0 if eof;
+    ' "$@")" || true
+    if [[ -n "${hits}" ]]; then
+        echo "FAIL: ${description}"
+        echo "${hits}"
+        failed=1
+    fi
+}
+
+LEGACY_OPERATORS='branch|buffer|collate|collectFile|concat|count|countFasta|countFastq|countJson|countLines|cross|distinct|dump|first|flatten|groupTuple|ifEmpty|last|max|merge|min|multiMap|randomSample|set|splitCsv|splitFasta|splitFastq|splitJson|splitText|sum|take|tap|toList|toSortedList|transpose'
+
+# Deprecated or removed
+check "Channel.from (use channel.of / channel.fromList)" '\bChannel\.from\b' "${NF_FILES[@]}"
+check "Channel. (use channel.)" '\bChannel\.' "${NF_FILES[@]}"
+check "baseDir (use projectDir)" '\bbaseDir\b' "${NF_FILES[@]}" "${CONFIG_FILES[@]}"
+check "storeDir" '\bstoreDir\b' "${NF_FILES[@]}" "${CONFIG_FILES[@]}"
+check "nextflow.enable.* (dsl, strict, configProcessNamesValidation are deprecated; types not adopted yet)" '\bnextflow\.enable\.' "${NF_FILES[@]}" "${CONFIG_FILES[@]}"
+check "Path.listFiles() (use listDirectory())" '\.listFiles\s*\(' "${NF_FILES[@]}" "${CONFIG_FILES[@]}"
+check "manifest.defaultBranch" '\bdefaultBranch\b' "${CONFIG_FILES[@]}"
+check "manifest.author (use manifest.contributors)" '(\bmanifest\.author\b|^\s*author\s*=)' "${CONFIG_FILES[@]}"
+# file qualifier: only inside the input:/output: sections of a process
+hits="$(perl -ne '
+    $in_io = 1 if /^\s*(input|output):\s*$/;
+    $in_io = 0 if /^\s*(script|shell|exec|stub|when|topic):\s*$/ || /^}/;
+    print "$ARGV:$.: $_" if $in_io && (/^\s*file[\s(]/ || /\btuple\b.*[,\s]file\s*\(/);
+    close ARGV if eof;
+' "${NF_FILES[@]}")" || true
+if [[ -n "${hits}" ]]; then echo "FAIL: file qualifier (use path)"; echo "${hits}"; failed=1; fi
+
+# Discouraged
+check "publishDir (use workflow outputs)" '\bpublishDir\b' "${NF_FILES[@]}" "${CONFIG_FILES[@]}"
+check "PROC.out.x / WF.out.x (assign the call)" '\b[A-Z][A-Z0-9_]*\.out\b' "${NF_FILES[@]}"
+SKIP_TRIPLE_QUOTED=1 check "| / & workflow operators (method calls and assignments)" "(^|[^|])\\|\\s*([A-Z][A-Z0-9_]+|map|flatMap|filter|view|collect|mix|join|combine|groupBy|reduce|unique|subscribe|until|${LEGACY_OPERATORS})\\b|\\b[A-Z][A-Z0-9_]+\\s*&\\s*[A-Z][A-Z0-9_]+\\b" "${NF_FILES[@]}"
+check "set / tap (use assignment)" '\.(set|tap)\s*[({]' "${NF_FILES[@]}"
+check "params outside the entry workflow (main.nf) and the config files" '(?<![\w.\x27"\/-])params\b' "${NF_NOT_MAIN[@]}"
+check "legacy params.foo = ... declaration (use the params block)" '^\s*params\.\w+\s*=' "${NF_FILES[@]}"
+check "Groovy-typed local (use def)" '^\s*(String|Integer|Boolean|Float|Double|Long|Map|List|Set|Path|Object|int|long|float|double|boolean)(<[^>]*>)?\s+[a-z_]\w*\s*=' "${NF_FILES[@]}"
+# combine(by:): whole file at once, so that a call spread over several lines is caught
+hits="$(perl -0777 -ne '
+    s{//[^\n]*}{}g;
+    # balanced parentheses, so that nested calls (channel.of(2)) do not end the match
+    while (/\.combine\s*(\((?:[^()]++|(?1))*\))/g) {
+        my ($args, $start) = ($1, $-[0]);
+        next unless $args =~ /\bby\s*:/;
+        my $line = 1 + (substr($_, 0, $start) =~ tr/\n//);
+        print "$ARGV:$line: combine(..., by: ...)\n";
+    }
+' "${NF_FILES[@]}")" || true
+if [[ -n "${hits}" ]]; then echo "FAIL: combine(by:) (use combine + filter on the key)"; echo "${hits}"; failed=1; fi
+check "legacy operator or Groovy method of the same name (core operators only)" "\\.(${LEGACY_OPERATORS})\\s*[({]" "${NF_FILES[@]}"
+
+# Project rules
+check "process.when / ext.when (skip optional steps in the workflow)" '(\bprocess\.when\b|\bext\.when\b|^\s*when\s*=)' "${CONFIG_FILES[@]}" "${NF_FILES[@]}"
+check "channel.topic (versions are mixed and collated, DESIGN.md §8)" '\bchannel\.topic\b' "${NF_FILES[@]}"
+
+if [[ ${failed} -ne 0 ]]; then
+    echo "check_nextflow: FAILED"
+    exit 1
+fi
+echo "check_nextflow: OK (${#NF_FILES[@]} scripts, ${#CONFIG_FILES[@]} config files)"

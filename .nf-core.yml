@@ -1,0 +1,56 @@
+# nf-core tools settings. Not an nf-core pipeline: lint runs under the non-nf-core ruleset,
+# with the ignores of DESIGN.md §10.
+repository_type: pipeline
+
+nf_core_version: 4.2.2
+
+lint:
+  files_exist:
+    # not an nf-core pipeline: no nf-core code of conduct
+    - CODE_OF_CONDUCT.md
+    # no nf-core logos
+    - assets/nf-core-sc-analysis-nf_logo_light.png
+    - docs/images/nf-core-sc-analysis-nf_logo_light.png
+    - docs/images/nf-core-sc-analysis-nf_logo_dark.png
+    # removed: it only held nf-core community links
+    - .github/ISSUE_TEMPLATE/config.yml
+    # nf-core-only CI workflows, removed (DESIGN.md §10)
+    - .github/workflows/branch.yml
+    - .github/workflows/pr-comment.yml
+    # one pipeline test per stage (tests/<stage>.nf.test), no full-size test
+    - conf/test_full.config
+    - tests/default.nf.test
+  files_unchanged:
+    # adapted: no nf-core links, our checks
+    - .github/ISSUE_TEMPLATE/bug_report.yml
+    - .github/PULL_REQUEST_TEMPLATE.md
+    # trimmed (no PR-comment artifact steps, no --release lint) and extended with
+    # sync_params.py --check and check_nextflow.sh (DESIGN.md §10)
+    - .github/workflows/linting.yml
+    # adapted email templates: no logo (the template's logo part left the sendmail body empty)
+    - assets/email_template.html
+    - assets/sendmail_template.txt
+  nextflow_config:
+    # no nf-core institutional configs
+    - custom_config
+  # no MultiQC config before the MultiQC step (DESIGN.md §11); then back to [report_comment]
+  multiqc_config: false
+  nf_test_content:
+    # the parameter tests snapshot no versions.yml (they assert messages and exit codes)
+    - tests/params.nf.test
+    # no nf-core test-datasets
+    - tests/nextflow.config
+
+template:
+  org: ukdri
+  name: sc-analysis-nf
+  description: Single-cell RNA-seq analysis
+  author: UK DRI
+  version: 1.0.0dev
+  is_nfcore: false
+  skip_features:
+    - igenomes
+    - fastqc
+    - nf_core_configs
+    - seqera_platform
+    - codespaces

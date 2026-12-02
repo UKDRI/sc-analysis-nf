@@ -1,0 +1,85 @@
+nextflow_function {
+
+    name "Test functions of utils_sc_analysis_pipeline"
+    script "../main.nf"
+    tag "subworkflows"
+    tag "utils_sc_analysis_pipeline"
+
+    // checkStageParameters(stage, supplied_params, param_stages), with a parameter map like
+    // assets/param_stages.json
+
+    test("parameters of the stage pass") {
+
+        function "checkStageParameters"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = ['stage', 'input', 'outdir', 'markers_n_genes']
+                input[2] = [
+                    stages: ['qc_clustering', 'downstream'],
+                    params: [stage: ['qc_clustering', 'downstream'], input: ['qc_clustering', 'downstream'], outdir: ['qc_clustering', 'downstream'], min_genes: ['qc_clustering'], markers_n_genes: ['downstream']],
+                ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("parameters of another stage fail, naming their stages") {
+
+        function "checkStageParameters"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = ['stage', 'min_genes', 'markers_n_genes', 'max_genes']
+                input[2] = [
+                    stages: ['qc_clustering', 'downstream'],
+                    params: [stage: ['qc_clustering', 'downstream'], min_genes: ['qc_clustering'], max_genes: ['qc_clustering'], markers_n_genes: ['downstream']],
+                ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stdout.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
+                { assert function.stdout.any { line -> line.contains("--max_genes (stage: qc_clustering)") } },
+                { assert function.stdout.any { line -> line.contains("--min_genes (stage: qc_clustering)") } },
+                { assert !function.stdout.any { line -> line.contains("--markers_n_genes (stage") } }
+            )
+        }
+    }
+
+    test("a parameter unknown to the map is left to Nextflow") {
+
+        // e.g. a config-only parameter (help) or one Nextflow rejects at launch
+
+        function "checkStageParameters"
+
+        when {
+            function {
+                """
+                input[0] = 'qc_clustering'
+                input[1] = ['help_full']
+                input[2] = [stages: ['qc_clustering'], params: [stage: ['qc_clustering']]]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+}

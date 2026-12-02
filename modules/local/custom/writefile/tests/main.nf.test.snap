@@ -1,0 +1,36 @@
+{
+    "writes the text to the named file - stub": {
+        "content": [
+            {
+                "0": [
+                    "params.json:md5,223e8bf33ddb060bb0df5a3d78be99f9"
+                ],
+                "file": [
+                    "params.json:md5,223e8bf33ddb060bb0df5a3d78be99f9"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T11:30:58.16396",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "writes the text to the named file": {
+        "content": [
+            {
+                "0": [
+                    "params.json:md5,223e8bf33ddb060bb0df5a3d78be99f9"
+                ],
+                "file": [
+                    "params.json:md5,223e8bf33ddb060bb0df5a3d78be99f9"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T11:30:55.045091",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

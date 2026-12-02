@@ -1,0 +1,68 @@
+nextflow_workflow {
+
+    name "Test Workflow UTILS_NFCORE_PIPELINE"
+    script "../main.nf"
+    config "./nextflow.config"
+    workflow "UTILS_NFCORE_PIPELINE"
+    tag "subworkflows"
+    tag "utils_nfcore_pipeline"
+
+    test("no positional arguments") {
+
+        when {
+            workflow {
+                """
+                input[0] = []
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                // the test profile is set, so the config counts as provided
+                { assert !path("${outputDir}/../meta/nextflow.log").text.contains("without any custom configuration") },
+                { assert !path("${outputDir}/../meta/nextflow.log").text.contains("positional argument") }
+            )
+        }
+    }
+
+    test("a positional argument warns") {
+
+        when {
+            workflow {
+                """
+                input[0] = ['docker']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                // nf-test runs nextflow with -quiet: log.warn is only in the log file
+                { assert path("${outputDir}/../meta/nextflow.log").text.contains("The positional argument `docker` has been detected") }
+            )
+        }
+    }
+
+    test("-stub: the positional argument true that Nextflow adds does not warn") {
+
+        options "-stub"
+
+        when {
+            workflow {
+                """
+                input[0] = ['true']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert !path("${outputDir}/../meta/nextflow.log").text.contains("positional argument") }
+            )
+        }
+    }
+}

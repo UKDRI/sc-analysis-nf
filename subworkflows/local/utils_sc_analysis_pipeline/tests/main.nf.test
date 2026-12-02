@@ -1,0 +1,123 @@
+nextflow_workflow {
+
+    name "Test Workflow PIPELINE_INITIALISATION"
+    script "../main.nf"
+    workflow "PIPELINE_INITIALISATION"
+    tag "subworkflows"
+    tag "utils_sc_analysis_pipeline"
+
+    // inputs: version, validate_params, nextflow_cli_args, help, help_full, show_hidden,
+    // stage, supplied_params
+
+    test("a valid stage passes") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                input[0] = false
+                input[1] = true
+                input[2] = []
+                input[3] = null
+                input[4] = false
+                input[5] = false
+                input[6] = 'qc_clustering'
+                input[7] = ['stage', 'input', 'outdir']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success }
+            )
+        }
+    }
+
+    test("a missing stage fails") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                input[0] = false
+                input[1] = true
+                input[2] = []
+                input[3] = null
+                input[4] = false
+                input[5] = false
+                input[6] = null
+                input[7] = ['input', 'outdir']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Missing --stage: give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
+            )
+        }
+    }
+
+    test("an unknown stage fails") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                input[0] = false
+                input[1] = true
+                input[2] = []
+                input[3] = null
+                input[4] = false
+                input[5] = false
+                input[6] = 'foo'
+                input[7] = ['stage', 'input', 'outdir']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Unknown --stage 'foo': give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
+            )
+        }
+    }
+
+    test("help works without a stage") {
+
+        when {
+            params {
+                outdir = null
+            }
+            workflow {
+                """
+                input[0] = false
+                input[1] = true
+                input[2] = []
+                input[3] = 'true'
+                input[4] = false
+                input[5] = false
+                input[6] = null
+                input[7] = ['help']
+                """
+            }
+        }
+
+        then {
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                { assert help.contains("--stage <stage> --input <input> --outdir <OUTDIR>") }
+            )
+        }
+    }
+}

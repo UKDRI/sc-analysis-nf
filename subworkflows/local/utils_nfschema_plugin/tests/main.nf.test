@@ -1,0 +1,168 @@
+nextflow_workflow {
+
+    name "Test Workflow UTILS_NFSCHEMA_PLUGIN"
+    script "../main.nf"
+    workflow "UTILS_NFSCHEMA_PLUGIN"
+    tag "subworkflows"
+    tag "utils_nfschema_plugin"
+    tag "plugin/nf-schema"
+
+    // The schema is the pipeline's: conf/stage_params.config selects the schema of the
+    // test profile's stage (qc_clustering)
+
+    test("valid parameters pass") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                input[0] = true
+                input[1] = null
+                input[2] = false
+                input[3] = false
+                input[4] = "nextflow run test/test"
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success }
+            )
+        }
+    }
+
+    test("a missing required parameter fails") {
+
+        when {
+            params {
+                outdir = null
+            }
+            workflow {
+                """
+                input[0] = true
+                input[1] = null
+                input[2] = false
+                input[3] = false
+                input[4] = "nextflow run test/test"
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains('Validation of pipeline parameters failed') } }
+            )
+        }
+    }
+
+    test("an invalid value fails") {
+
+        when {
+            params {
+                outdir       = "$outputDir"
+                memory_scale = 0.5
+            }
+            workflow {
+                """
+                input[0] = true
+                input[1] = null
+                input[2] = false
+                input[3] = false
+                input[4] = "nextflow run test/test"
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains('--memory_scale') } }
+            )
+        }
+    }
+
+    test("no validation with validate_params false") {
+
+        when {
+            params {
+                outdir = null
+            }
+            workflow {
+                """
+                input[0] = false
+                input[1] = null
+                input[2] = false
+                input[3] = false
+                input[4] = "nextflow run test/test"
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success }
+            )
+        }
+    }
+
+    test("help prints the stage's parameters and exits") {
+
+        when {
+            params {
+                outdir = null
+            }
+            workflow {
+                """
+                input[0] = true
+                input[1] = 'true'
+                input[2] = false
+                input[3] = false
+                input[4] = "nextflow run test/test"
+                """
+            }
+        }
+
+        then {
+            // nf-test runs nextflow with -quiet, so the help (log.info) is only in the log file
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                { assert help.contains("nextflow run test/test") },
+                { assert help.contains("Input/output options") },
+                { assert help.contains("--stage") },
+                { assert !help.contains("--memory_scale") }
+            )
+        }
+    }
+
+    test("help for one parameter") {
+
+        when {
+            params {
+                outdir = null
+            }
+            workflow {
+                """
+                input[0] = true
+                input[1] = 'memory_scale'
+                input[2] = false
+                input[3] = false
+                input[4] = "nextflow run test/test"
+                """
+            }
+        }
+
+        then {
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                { assert help.contains("--memory_scale") },
+                { assert help.contains("Factor applied to the memory request of every process") }
+            )
+        }
+    }
+}
