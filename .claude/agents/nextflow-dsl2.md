@@ -96,13 +96,13 @@ Lint reports the strict-syntax errors and only some deprecations (`Channel.`, im
 `nextflow.enable.strict`, `Path.listFiles()`, `manifest.defaultBranch`, `manifest.author`,
 `process.when` / `ext.when`, `publishDir`, `FOO.out.x`, `|` / `&` between calls, `set` / `tap`,
 `params.*` outside `main.nf` and the config files, legacy `params.foo = ...` declarations (in
-`main.nf` too), Groovy-typed locals (`String s = ...`), and the project rules
-`nextflow.enable.types` and `channel.topic`. `withName:` selectors that match no process are not a
-lint finding either: a CI stub run fails on Nextflow's "There's no process matching config selector"
-warning (see Tests). Qualified selectors use the full name: `STAGE:PROC` (the template's named
-pipeline workflow is gone), so the nf-core style `'.*:STAGE:PROC'` matches nothing. The script is
-yours to write and keep in line with these lists; CI runs it in `linting.yml`. Lint alone is never
-proof of compliance.
+`main.nf` too), Groovy-typed locals (`String s = ...`), every legacy operator (below), and the
+project rules `nextflow.enable.types` and `channel.topic`. `withName:` selectors that match no
+process are not a lint finding either: a CI stub run fails on Nextflow's "There's no process
+matching config selector" warning (see Tests). Qualified selectors use the full name:
+`STAGE:PROC` (the template's named pipeline workflow is gone), so the nf-core style
+`'.*:STAGE:PROC'` matches nothing. The script is yours to write and keep in line with these
+lists; CI runs it in `linting.yml`. Lint alone is never proof of compliance.
 
 Errors under strict syntax, never written:
 
@@ -147,21 +147,58 @@ deprecation notes and the lint warning for `when:` suggest `process.when` as the
 don't follow that hint here. Optional steps are skipped in the workflow, so nothing is dropped
 silently.
 
-**Legacy operators are allowed for now** (decision 2026-11-27) where no core operator does the job:
-e.g. `branch`, `multiMap`, `groupTuple`, `collectFile`, `ifEmpty`, `first` and the other operators
-of the "Operators (legacy)" page. Prefer the core operators (`collect`, `combine`, `filter`,
-`flatMap`, `groupBy`, `join`, `map`, `mix`, `reduce`, `subscribe`, `unique`, `until`, `view`) when
-one does: `mix` instead of `concat` (unless order matters), `flatMap` instead of `flatten`.
-`groupTuple` stays for now (fork parity, used in the patterns below): `groupBy` is core but returns
-an unordered `Bag` that cannot be indexed, which changes the grouped values' type for the modules.
-Use `groupTuple()` unsorted, as the fork does: `sort: true` sorts every grouped list on its own
-(paired lists such as sample ids and files no longer match) and sorts paths by their full path (for
-task outputs the work directory, i.e. the task hash). Order is handled in the module: a template
-that takes a list of files sorts it by staged name (the fork's merge and `ADATA_ADD_OBS_OBSM`
-templates already do), and a paired list is zipped first and sorted as pairs. If a channel order is
-ever needed (e.g. a snapshot), sort by an explicit key and keep pairs together. Static typing (typed
-processes and workflows, records, `nextflow.enable.types`) is not used yet; it comes later as a
-`DESIGN.md` change.
+**Core operators only** (decision 2026-12-01): `collect`, `combine`, `filter`, `flatMap`,
+`groupBy`, `join`, `map`, `mix`, `reduce`, `subscribe`, `unique`, `until`, `view`. Every other
+operator is legacy (discouraged) and not used. `nextflow lint` does not warn on any of them, so
+`scripts/check_nextflow.sh` greps for their names. Replacements (`DESIGN.md` §8 has the table):
+
+- `branch` → one `filter` (+ `map`) per case, plus a catch-all
+  `filter` + `subscribe { … error(…) }` (see Channel patterns);
+- `multiMap` → per-sample values as extra elements of one input tuple, built in one `map`;
+- `groupTuple` → `groupBy` on `(key, value)`; it emits `(key, HashBag)`, unordered and not
+  indexable. Paired values are grouped as `[key, [id, file]]` and unzipped after `toSorted`.
+  Never give `groupBy` a 3-element tuple: it is read as `(key, size, value)`;
+- `collectFile` → `CUSTOM_COLLATEVERSIONS` (versions) or `CUSTOM_WRITEFILE` (any other text),
+  fed by `collect(flat: false)` + `map` + `toSorted`;
+- `toList` → `reduce([]) { acc, v -> acc + [v] }`, which emits `[]` on an empty channel
+  (`collect` emits nothing, and a later `getVal()` gets a `PoisonPill`). `reduce` fails at launch
+  on a **value** channel (tested), e.g. the report of a process whose inputs are all value
+  channels (MultiQC); put `flatMap { v -> [v] }` before it when the channel kind is not known.
+  Optional files are plain values (`x ? file(x) : []`);
+- `ifEmpty` → decide in Groovy from the typed values which channel to pass (`channel.value([])`),
+  or `reduce` with a seed (queue channels only);
+- `flatten`, `transpose` → `flatMap` over a guaranteed list: a single file from `path('*.h5ad')`
+  arrives as a `Path` (which iterates over its name components), so the module declares
+  `arity: '1..*'` (ask `module-developer`, e.g. `ADATA_SPLITCOL`) or the closure wraps a single
+  `Path`;
+- `combine(by:)`, `cross` → `combine` + `filter` on the key; `join` pairs only one item per key on
+  each side (tested: 4 DE results over 2 contrasts give 2 rows with `join`, 4 with
+  `combine` + `filter`). Use `join` only when each key occurs once on each side;
+- `merge` → carry both values in one tuple upstream; `concat` → `mix`; `first` → a value channel
+  from the start; `set`, `tap` → assignment; `count` / `min` / `max` / `sum` / `toSortedList` →
+  `reduce` with a seed (a seedless `reduce` emits `null` on empty input; queue channels only), or
+  `collect` + `size()` / `toSorted()` / `inject`.
+
+Groovy code avoids the Groovy collection methods that share a legacy operator's name, so the grep
+needs no exceptions: `[0]` / `[-1]` instead of `first()` / `last()`, `as List` instead of
+`toList()`, `inject` instead of `sum()`, `size()` instead of `count()`, `toSorted()` instead of
+`min()` / `max()`, `+` instead of `String.concat()`, `[i] = x` instead of `List.set()`, and no
+`flatten()`, `transpose()`, `take()`, `collate()` or `tap()` (e.g. in the local copy of
+`getSingleReport`).
+
+Semantics tested on 26.10.3 (`DESIGN.md` §5.1):
+- `join` on positional tuples still takes `by: 0`, `failOnMismatch: true`, `failOnDuplicate: true`
+  and `remainder: true` (keep the fork's `failOnDuplicate`, e.g. in doublet detection).
+- `collect()` **flattens** tuples (3 `[meta, file]` → 6 items); use `collect(flat: false)`.
+  `collect(flat: false)` and `join(by: 0, failOnMismatch:, failOnDuplicate:)` are untyped-code
+  options, allowed until static typing is adopted.
+- A `null` inside an input tuple renders as the text `null` (no error); turn nulls into `''`
+  when building the tuple.
+- Order: a template that takes a list of files sorts it by staged name where order matters (the
+  fork's merge and `ADATA_ADD_OBS_OBSM` templates already do); never rely on channel order.
+
+Static typing (typed processes and workflows, records, `nextflow.enable.types`) is not used yet;
+it comes later as a `DESIGN.md` change.
 
 **No nf-core components are installed** (decision 2026-11-27). The template's `multiqc` module and
 its three utils subworkflows (`utils_nextflow_pipeline`, `utils_nfcore_pipeline`,
@@ -222,8 +259,10 @@ workflow INTEGRATE {
 - Workflow name is uppercase and matches the directory (`subworkflows/local/integrate/` →
   `INTEGRATE`). Exception: `subworkflows/local/utils_sc_analysis_pipeline` holds
   `PIPELINE_INITIALISATION` and `PIPELINE_COMPLETION`.
-- Versions: every process writes a `versions.yml` and every caller mixes the `versions` emits
-  into `ch_versions` (no `channel.topic('versions')` for now).
+- Versions: every process writes a `versions.yml` (except the two utility modules
+  `CUSTOM_COLLATEVERSIONS` and `CUSTOM_WRITEFILE`) and every caller mixes the `versions` emits into
+  `ch_versions` (no `channel.topic('versions')` for now); the stage workflow collates them with
+  `CUSTOM_COLLATEVERSIONS` (see Workflow conventions).
 - `include` statements are column-aligned on the closing brace; module paths are relative.
 - Every `take:` and `emit:` entry carries a trailing comment with the channel shape or scalar type.
   Keep them accurate; they are the only type documentation.
@@ -255,17 +294,27 @@ workflow INTEGRATE {
 ## Channel patterns
 
 **Fan-in by meta rewrite.** To turn a per-sample channel into a single call over all samples,
-overwrite `meta` with a constant id and group:
+overwrite `meta` with a constant id and group. The grouped files arrive as an unordered bag; the
+module's template sorts them by staged name:
 
 ```groovy
-ADATA_MERGE(
-    ch_h5ad.map { _meta, h5ad -> [[id: "merged"], h5ad] }.groupTuple()
+merged = ADATA_MERGE(
+    ch_h5ad.map { _meta, h5ad -> [[id: "merged"], h5ad] }.groupBy()
 )
 ```
 
-Where the per-sample identity must survive, carry it as a separate tuple element before grouping:
-`ch_h5ad.map { meta, h5ad -> [[id: 'upset'], meta.id, h5ad] }.groupTuple()`. The two grouped
-lists stay paired by position (the module zips them); never sort them independently.
+Where the per-sample identity must survive, group `[id, file]` pairs and unzip them after
+sorting, so ids and files stay aligned:
+
+```groovy
+ch_upset = ch_h5ad
+    .map { meta, h5ad -> [[id: 'upset'], [meta.id, h5ad]] }
+    .groupBy()
+    .map { meta, pairs ->
+        def sorted = pairs.toSorted { p -> p[0] }
+        [meta, sorted.collect { p -> p[0] }, sorted.collect { p -> p[1] }]
+    }
+```
 
 **h5ad fragment merge.** Modules that add results return a slim h5ad fragment (only the new
 obs/obsm entries). Join the fragments to the base object per sample, keyed on `meta.id` (metas may
@@ -273,7 +322,7 @@ have diverged), and give them to the one merge module that `DESIGN.md` names:
 
 ```groovy
 ch_h5ad.map { meta, h5ad -> [meta.id, [meta, h5ad]] }
-    .join(ch_fragments.map { meta, fragment -> [meta.id, fragment] }.groupTuple(), remainder: true)
+    .join(ch_fragments.map { meta, fragment -> [meta.id, fragment] }.groupBy(), remainder: true)
     .map { id, base, fragments ->
         if (base == null) { error("Fragment for unknown sample ${id}") }
         def (meta, h5ad) = base
@@ -284,7 +333,7 @@ ch_h5ad.map { meta, h5ad -> [meta.id, [meta, h5ad]] }
 `remainder: true` is load-bearing: without it, any sample that produced no fragment is silently
 dropped. Always pair it with `?: []` in the following `map`. The base side is wrapped in one list
 so that remainder rows keep three elements (`[id, null, fragments]` for an unknown sample; tested
-on 26.10.3). There are no `.pkl` side outputs. A sample with no fragment reaches
+on 26.10.3, also with `groupBy`). There are no `.pkl` side outputs. A sample with no fragment reaches
 `ADATA_ADD_OBS_OBSM` with `fragments = []`, and the module passes the base through unchanged
 (`DESIGN.md` §6).
 
@@ -299,18 +348,50 @@ ch_a.map { meta, h5ad -> [meta.id, meta, h5ad] }
 
 Prefer `failOnMismatch: true` whenever the two sides are expected to be one-to-one.
 
-**Branch by file type or condition.** Each case gets its own `return`. `branch` drops an item
-that matches no case silently, so end with a catch-all that fails:
+**Route by file type or condition** (no `branch`). One `filter` per case, and a catch-all that
+fails, so that no item is dropped silently (tested on 26.10.3: the run stops with exit code 1):
 
 ```groovy
-.branch { meta, file ->
-    h5ad: file.name.endsWith('.h5ad')
-    return [meta, file]
-    h5: file.name.endsWith('.h5')
-    return [meta, file]
-    other: true
-    error("Unsupported input for ${meta.id}: ${file.name}")
-}
+ch_h5ad_in = ch_input.filter { _meta, file -> file.name.endsWith('.h5ad') }
+ch_h5_in   = ch_input.filter { _meta, file -> file.name.endsWith('.h5') }
+ch_input
+    .filter { _meta, file -> !file.name.endsWith('.h5ad') && !file.name.endsWith('.h5') }
+    .subscribe { meta, file -> error("Unsupported input for ${meta.id}: ${file.name}") }
+```
+
+**Per-sample values as tuple elements** (no `multiMap`). Values a module needs per sample (e.g.
+QC thresholds with a samplesheet override) travel as extra elements of the sample tuple, built
+in one `map`, so they can never get out of step with their sample:
+
+```groovy
+filtered = SCANPY_FILTER(
+    ch_h5ad.map { meta, h5ad ->
+        [
+            meta,
+            h5ad,
+            orEmpty(sampleOrGlobal(meta, 'min_genes', min_genes)),
+            orEmpty(sampleOrGlobal(meta, 'max_genes', max_genes)),
+        ]
+    }
+)
+```
+
+`orEmpty(x)` (`x != null ? x : ''`, in the utils subworkflow next to `sampleOrGlobal`) turns an
+unset value into `''`: a `null` inside a tuple would reach the template as the text `null`.
+
+**Writing a file** (no `collectFile`). Build the text in the workflow and pass it to
+`CUSTOM_WRITEFILE` (`tuple val(name), val(text)` → `path(name), emit: file`); sort explicitly.
+A workflow that writes several files includes it once per use with an alias
+(`include { CUSTOM_WRITEFILE as WRITE_SIZE_LIST }`): a process can be called only once per
+workflow (tested on 26.10.3):
+
+```groovy
+sizes = CUSTOM_WRITEFILE(
+    ch_sizes.collect(flat: false).map { rows ->
+        def lines = rows.collect { meta, n -> "${meta.id}\t${n}" }.toSorted()
+        ['size_list.tsv', lines.join('\n') + '\n']
+    }
+)
 ```
 
 **Value vs queue channels.** A model, reference or other input reused by every sample must be a
@@ -341,8 +422,33 @@ distinct, number them: `_meta1`.
 
 `workflows/*.nf` additionally:
 
-- Collate versions once, at the end, into one file with a stage-specific name, and emit it for
-  `main.nf` to publish under `pipeline_info/`.
+- Collate versions with `CUSTOM_COLLATEVERSIONS(ch_versions.collect(), stage)` (input
+  `path(versions, stageAs: 'versions/versions_*.yml')`, `val(stage)`; `emit: yml`). **One
+  published collation**, at the end, which `main.nf` publishes under `pipeline_info/` as
+  `<stage>_software_mqc_versions.yml`. A stage whose report or MultiQC lists the versions adds an
+  earlier call through an alias (`include { CUSTOM_COLLATEVERSIONS as COLLATE_REPORT_VERSIONS }`)
+  as the report's input, as the fork does (differential_genes, annotate, train_models);
+  qc_clustering gets one for MultiQC too (a change from the fork, `DESIGN.md` §8). Feeding the
+  final collation to the report would be a cycle.
+- The completion email's MultiQC report: the entry workflow passes `qc_clustering`'s MultiQC
+  `report` to `PIPELINE_COMPLETION`, and `channel.empty()` in every other stage (never `[]` or
+  `channel.value([])`, which would add `[]` as a report). `PIPELINE_COMPLETION` collects it with
+  the core operator `subscribe` and reads the list in the handler:
+
+  ```groovy
+  def multiqc_reports = []
+  multiqc_report.subscribe { r -> multiqc_reports.add(r) }
+  workflow.onComplete { /* ... completionEmail(..., multiqc_reports) ... */ }
+  ```
+
+  Never `getVal()` in `workflow.onComplete` (the template's `toList()` + `getVal()` included):
+  when a task upstream of MultiQC fails, MultiQC never runs, its report is never bound and
+  `getVal()` blocks forever, so the `--email_on_fail` mail is never sent and the run never ends.
+  Tested on 26.10.3 with `subscribe`: `[report]` on success and when an unrelated task fails
+  later; `[]` when an upstream task fails, when MultiQC fails, and with `channel.empty()`.
+- Inside `workflow.onComplete { }` of a named workflow, read `workflow` only through helper
+  functions (as the template's `completionSummary` / `completionEmail` do): `workflow.success`
+  used directly in the handler threw "Cannot get property 'success' on null object" (tested).
 - Build the MultiQC / report inputs from the parameter summary map (computed in the entry
   workflow with the stage's own schema, never a hard-coded `nextflow_schema.json`, and passed in
   as a `take:` argument) and `methodsDescriptionText`.
@@ -371,13 +477,18 @@ https://docs.seqera.io/nextflow/workflow#outputs):
   channel starts as `channel.empty()` and is assigned in the branch of the stage that produces it,
   so a stage that doesn't run publishes nothing. Intermediates use
   `enabled params.save_intermediates` in their `output {}` entry. The template's
-  `collectFile(storeDir: ...)` version collation becomes a `collectFile` whose result is emitted
-  and published.
-- The parameter dump: the entry workflow writes the params JSON (e.g.
-  `channel.value(params).map { p -> groovy.json.JsonOutput.toJson(p) }.collectFile(name: ...)`)
-  and publishes it under `pipeline_info/`. This is the one place where `params` is used whole,
-  and only in the entry workflow. The local `UTILS_NEXTFLOW_PIPELINE` loses its
-  `dump_parameters` copy into `outdir`.
+  `collectFile(storeDir: ...)` version collation is replaced by `CUSTOM_COLLATEVERSIONS`, whose
+  output is emitted and published.
+- The parameter dump: the entry workflow writes the params JSON with `CUSTOM_WRITEFILE` and
+  publishes it under `pipeline_info/`:
+
+  ```groovy
+  def params_json = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(params))
+  params_dump = CUSTOM_WRITEFILE(channel.value(['params.json', params_json]))
+  ```
+
+  This is the one place where `params` is used whole, and only in the entry workflow. The local
+  `UTILS_NEXTFLOW_PIPELINE` loses its `dump_parameters` copy into `outdir`.
 - The only direct write from pipeline code: `completionEmail` writes
   `pipeline_info/pipeline_report.{html,txt}` at completion (after the workflow outputs are done).
   Nextflow's own trace, timeline, report and DAG files (`trace.file` etc. in `nextflow.config`)
@@ -419,7 +530,9 @@ A parameter is complete only when it is in **all** of these:
    `x != null ? x : ''` to a `val` input (not `?:`, which also turns `0` / `false` into `''`) and
    as `[]` in a `path` input's slot (`[[], []]` for a separate `tuple val(meta2), path(x)` input,
    `[meta, h5ad, []]` inside the sample tuple, e.g. decontX's `unfiltered`), since a null process
-   input fails at launch and `channel.value(null)` hangs. `task.ext.*` carries only per-call
+   input fails at launch and `channel.value(null)` hangs. Per-sample values (overrides resolved
+   with `sampleOrGlobal`) are extra elements of the sample tuple, not separate `val` inputs.
+   `task.ext.*` carries only per-call
    settings (prefixes, fixed per-alias options); if such a setting comes from a parameter, hand the
    `ext.*` key, the `params` name and the selector to `module-developer`, who writes the
    `withName:` closure in `conf/modules.config`. `ext.*` keys set in `conf/base.config` or
