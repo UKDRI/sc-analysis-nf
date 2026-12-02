@@ -2,6 +2,12 @@ MIT License
 
 Copyright (c) 2026 UK Dementia Research Institute
 
+This software originated as a fork of the nf-core/scdownstream pipeline
+(https://github.com/nf-core/scdownstream), which is distributed under the same
+MIT License and carries the following copyright notice:
+
+Copyright (c) The nf-core/scdownstream team
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
