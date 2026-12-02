@@ -165,3 +165,31 @@ passes; nf-test runs 20 tests, all passing.
 - CI workflows (no `.github` in the spike).
 - Real email delivery (fake `sendmail`).
 - Nextflow versions other than 26.10.3.
+
+## Decisions (maintainer, 2026-12-02)
+
+1. **`--name` → `--project_name`** in every stage: the output prefix `[<project_name>_]<stage>…`,
+   report and MultiQC titles, and the marker JSONs' `project_name` (stage name when unset).
+   nf-core lint forbids only `params.name`, so no ignore is needed.
+2. **`train_models` model name → `--train_model_name`** (default `reference`). It names the
+   CellTypist / scANVI models and annotate's `celltypist:<name>` / `scanvi:<name>` columns. It
+   replaces DESIGN §5.3's "`--train_name` → `--name`".
+3. **MultiQC title = a prefix input plus meta:** a 7th `MULTIQC` input `val(title_prefix)` (e.g.
+   "QC and clustering"); the module passes `--title "<title_prefix>: <meta.id>"`, with `meta.id`
+   = `--project_name` or the stage name. No `ext.*`, no `params`.
+4. **Help / version mode writes nothing:**
+   `timeline/report/trace/dag.enabled = !(params.help || params.help_full || params.version)`
+   instead of the `outdir != null` guard. The defaults evaluate to `true`, so nf-core lint should
+   need no `*.enabled` ignores (to be verified on `feature/scaffold`).
+5. **`--hook_url` is hidden from the parameter summary**
+   (`validation.summary.hideParams = ['hook_url']`).
+6. **nf-core tools updated to 4.2.2.** Its template, compared with 4.1.0, has these differences:
+   - nf-schema 2.7.3 (we use 3.1.0);
+   - `help` defaults to `null`;
+   - the completion email reads the MultiQC report with `isBound() ? getVal() : []` (we use
+     `subscribe`, tested);
+   - nf-test files are git-ignored, and nft-utils is 1.2.1 (the spike uses 1.3.0);
+   - `ext.use_gpu` is removed from `process_gpu` in favour of `task.accelerator`. This matters when
+     porting the scVI GPU switch;
+   - a commented-out `manifest.diagram`;
+   - `fix-linting.yml`, and updated CI action versions.
