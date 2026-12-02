@@ -1,0 +1,20 @@
+nextflow_function {
+
+    name "Test functions of utils_nextflow_pipeline"
+    script "../main.nf"
+    config "./nextflow.config"
+    tag "subworkflows"
+    tag "utils_nextflow_pipeline"
+
+    test("getWorkflowVersion") {
+
+        function "getWorkflowVersion"
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == "v9.9.9" }
+            )
+        }
+    }
+}

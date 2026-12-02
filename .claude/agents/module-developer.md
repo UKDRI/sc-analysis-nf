@@ -174,7 +174,8 @@ later as a `DESIGN.md` change.
       `<manifest.name>` entry changes with every version bump, as in nf-core snapshots).
   - `modules/local/custom/writefile` (`CUSTOM_WRITEFILE`), the one **`exec:` module**: input
     `tuple val(name), val(text)`, output `path(name), emit: file`, body
-    `task.workDir.resolve(name).text = text`, directive `executor 'local'` (grid executors
+    `task.workDir.resolve(name).text = text`, directives `cpus 1`, `memory 100.MB` (the generic
+    resources would be checked against the launch host) and `executor 'local'` (grid executors
     otherwise log a fallback warning for every process). It has no template, container,
     `environment.yml`, `versions.yml` or `withName:` entry, and **no `stub:` block**: `-stub`
     runs the `exec:` code, and a `stub:` block in an `exec:` process fails because
@@ -297,6 +298,14 @@ later as a `DESIGN.md` change.
   check script and the `withName:` entries of `conf/modules.config` (a new module needs one for
   its `ext.prefix`). Produce minimal diffs and give a short rationale for any change that alters
   runtime behaviour.
+
+- **GPU switch: `task.accelerator`, never `ext.use_gpu`.** A GPU-capable module (scVI / scANVI)
+  uses `label 'process_gpu'`; `conf/base.config` sets only `accelerator` there under
+  `-profile gpu` (nf-core 4.2.2 dropped `ext.use_gpu`). The module switches on it:
+  `container "${task.accelerator ? '<gpu image>' : '<cpu image>'}"`, and in `script:`
+  `use_gpu = task.accelerator ? 'true' : 'false'`, which the template reads as
+  `"${use_gpu}" == "true"`. The fork's `task.ext.use_gpu` is now always null: a port that keeps it
+  runs silently on the CPU.
 
 - **Defaults when unspecified:** Python, not R. No `task.ext.args` boilerplate.
 

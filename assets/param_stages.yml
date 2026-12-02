@@ -1,0 +1,57 @@
+# Which stages accept which parameters. Hand-edited; read by scripts/sync_params.py.
+# After a change, run `scripts/sync_params.py --write` and commit the generated files.
+
+# Every stage `--stage` accepts, in order. A stage that is not ported yet is listed too:
+# it gets a schema (common parameters only) and stops in main.nf.
+stages:
+  - qc_clustering
+  - downstream
+  - differential_genes
+  - train_models
+  - annotate
+
+# Each $defs group of nextflow_schema.json belongs to `common` or to a list of stages.
+groups:
+  input_output_options: common
+  generic_options: common
+
+# Per-stage changes to a property of a common group, applied to that stage's schema only.
+# The union schema keeps the hand-edited property (it must accept every stage's value).
+stage_overrides:
+  qc_clustering:
+    input:
+      pattern: "^\\S+\\.csv$"
+      mimetype: text/csv
+      description: Samplesheet with one row per sample
+      help_text: A comma-separated file with a header row and one row per sample. Its columns are defined when the qc_clustering stage is ported.
+  downstream:
+    input:
+      pattern: "^\\S+\\.h5ad$"
+      description: h5ad written by the qc_clustering stage
+      help_text: The h5ad is passed on as a file, not parsed as a samplesheet.
+  differential_genes:
+    input:
+      pattern: "^\\S+\\.h5ad$"
+      description: h5ad written by the downstream stage
+      help_text: The h5ad is passed on as a file, not parsed as a samplesheet.
+  train_models:
+    input:
+      pattern: "^\\S+\\.h5ad$"
+      description: Annotated reference h5ad
+      help_text: The h5ad is passed on as a file, not parsed as a samplesheet.
+  annotate:
+    input:
+      pattern: "^\\S+\\.h5ad$"
+      description: Processed h5ad to annotate
+      help_text: The h5ad is passed on as a file, not parsed as a samplesheet.
+
+# Parameters that are declared in nextflow.config and the params block but not in the schema,
+# with their type in the params block. nf-schema ignores them in validation
+# (`validation.help.*Parameter` in nextflow.config).
+config_only:
+  help: String?
+  help_full: Boolean
+  show_hidden: Boolean
+
+# Ignored by validation in every stage (the template's `validation.defaultIgnoreParams`).
+ignore_params: []

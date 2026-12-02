@@ -1,0 +1,35 @@
+name: "custom_writefile"
+description: |
+  Writes a text value to a file in the task work directory. A native (exec:) process that
+  runs inside Nextflow on the local executor; it replaces collectFile for files such as the
+  parameter dump. With -stub it runs the same code.
+keywords:
+  - write
+  - file
+  - text
+tools:
+  - nextflow:
+      description: Data-driven computational pipelines
+      homepage: https://www.nextflow.io/
+      documentation: https://docs.seqera.io/nextflow/
+      licence:
+        - "Apache-2.0"
+      identifier: ""
+input:
+  - - name:
+        type: string
+        description: Name of the file to write
+    - text:
+        type: string
+        description: Text written to the file
+output:
+  file:
+    - ${name}:
+        type: file
+        description: The written file
+        pattern: "*"
+        ontologies: []
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

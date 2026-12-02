@@ -729,7 +729,9 @@ The agent files hold the details; these are the rules a review checks.
   profile (CI uses `-profile test,docker -stub`).
 - **`exec:` exception, `custom/writefile` only**: input `tuple val(name), val(text)`, output
   `path(name), emit: file`; the `exec:` block writes `task.workDir.resolve(name).text = text`, with
-  `executor 'local'` (otherwise grid executors log a fallback warning for every process). It runs
+  `executor 'local'` (otherwise grid executors log a fallback warning for every process) and fixed
+  `cpus 1`, `memory 100.MB` (otherwise the generic resources, scaled by `--memory_scale`, are
+  checked against the launch host and can fail the run). It runs
   inside Nextflow, so it has no template, container, `environment.yml`, `versions.yml` or
   `withName:` entry, and **no `stub:` block** (`-stub` runs the `exec:` code; a stub block fails,
   §5.1). It keeps a `meta.yml` (`tools: nextflow`) and an nf-test whose real and stub tests assert
@@ -814,12 +816,22 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
   `fix_linting.yml` / `fix-linting.yml`, `pr-comment.yml` (the template's PR-comment poster with
   a write token; its artifact steps in the kept `linting.yml` / `nf-test.yml` go too;
   `linting_comment.yml` was its nf-core 3.x name), `clean-up.yml`, `download_pipeline.yml`), with
-  the matching lint ignores in `.nf-core.yml`. The other ignores
-  (confirmed by the spike with nf-core tools 4.x): `nextflow_config: [custom_config]` (no
-  institutional configs), `nf_test_content` for the parameter tests and `tests/nextflow.config`,
-  `files_exist` for `conf/test_full.config` and `tests/default.nf.test`, `files_unchanged` for the
-  adapted email / sendmail templates. No `params.name` ignore (`--project_name`) and no `*.enabled`
-  ignores (help-mode rule, §5.1).
+  the matching lint ignores in `.nf-core.yml`. The other ignores (scaffold, nf-core tools 4.2.2;
+  each is commented in `.nf-core.yml`):
+  - `nextflow_config: [custom_config]` (no institutional configs; needed even with the
+    `nf_core_configs` template feature skipped);
+  - `nf_test_content` for the parameter tests and `tests/nextflow.config`;
+  - `files_exist` for `branch.yml` and `pr-comment.yml` (removed CI workflows),
+    `conf/test_full.config`, `tests/default.nf.test`, the three nf-core logos,
+    `CODE_OF_CONDUCT.md` and `.github/ISSUE_TEMPLATE/config.yml` (only nf-core links); the other
+    missing template files (`awstest.yml`, `awsfulltest.yml`, the igenomes configs) only warn;
+  - `files_unchanged` for `linting.yml`, the issue / PR templates (`bug_report.yml`,
+    `PULL_REQUEST_TEMPLATE.md`) and the adapted email / sendmail templates (`email_template.html`,
+    `sendmail_template.txt`); `.prettierignore` keeps the template's block verbatim (lint checks
+    it) with our entries after it;
+  - `multiqc_config: false` until the MultiQC step (§11 step 5).
+
+  No `params.name` ignore (`--project_name`) and no `*.enabled` ignores (help-mode rule, §5.1).
 - **nf-test in parallel** (two agents, or CI shards): each run uses its own `NFT_WORKDIR`; nf-test
   still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` wrappers into the launch directory,
   which `.gitignore`, `check_nextflow.sh` and `sync_params.py` skip.

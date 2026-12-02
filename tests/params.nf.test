@@ -1,0 +1,263 @@
+nextflow_pipeline {
+
+    name "Test pipeline: stage dispatch and parameter mechanism"
+    script "../main.nf"
+    tag "pipeline"
+    tag "params"
+
+    // nf-test passes `params {}` as a -params-file and `options` on the command line, and runs
+    // nextflow with -quiet: log.info and log.warn messages are only in the log file.
+    // The test profile sets stage = 'qc_clustering' and its samplesheet input.
+    // No stage is ported yet: each one fails before any task runs, so no test can read
+    // pipeline_info/params.json until a stage is ported.
+
+    test("qc_clustering is not yet ported") {
+
+        options "-stub"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.exitStatus == 1 },
+                { assert workflow.stdout.any { line -> line.contains("Stage 'qc_clustering' is not yet ported") } },
+                { assert !path("$outputDir/pipeline_info/params.json").exists() }
+            )
+        }
+    }
+
+    test("downstream is not yet ported") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'downstream'
+                // no h5ad fixture before the stage is ported: --input only has to exist
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.exitStatus == 1 },
+                { assert workflow.stdout.any { line -> line.contains("Stage 'downstream' is not yet ported") } }
+            )
+        }
+    }
+
+    test("differential_genes is not yet ported") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'differential_genes'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.exitStatus == 1 },
+                { assert workflow.stdout.any { line -> line.contains("Stage 'differential_genes' is not yet ported") } }
+            )
+        }
+    }
+
+    test("train_models is not yet ported") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'train_models'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.exitStatus == 1 },
+                { assert workflow.stdout.any { line -> line.contains("Stage 'train_models' is not yet ported") } }
+            )
+        }
+    }
+
+    test("annotate is not yet ported") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'annotate'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.exitStatus == 1 },
+                { assert workflow.stdout.any { line -> line.contains("Stage 'annotate' is not yet ported") } }
+            )
+        }
+    }
+
+    test("the stage's own schema is used: downstream rejects a samplesheet") {
+
+        // the union schema accepts .csv and .h5ad; the downstream schema only .h5ad
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'downstream'
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                // nf-schema prints the details to stderr
+                { assert workflow.stderr.any { line -> line.contains('does not match regular expression ^\\S+\\.h5ad$') } }
+            )
+        }
+    }
+
+    test("--validate_params false on the command line is false") {
+
+        // memory_scale has a minimum of 1: the run only gets past validation (to the stage
+        // dispatch) if validate_params arrives as false (the String 'false' would be true)
+        options "-stub --validate_params false --memory_scale 0.5"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Stage 'qc_clustering' is not yet ported") } },
+                // nf-schema prints the summary line to stdout and the details to stderr
+                { assert !(workflow.stdout + workflow.stderr).any { line -> line.contains("Validation of pipeline parameters failed") } }
+            )
+        }
+    }
+
+    test("a missing stage fails") {
+
+        // null in the -params-file unsets the test profile's stage
+        options "-stub"
+
+        when {
+            params {
+                stage  = null
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Missing --stage: give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
+            )
+        }
+    }
+
+    test("an unknown stage fails") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage  = 'foo'
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Unknown --stage 'foo': give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
+            )
+        }
+    }
+
+    test("--help without --outdir writes nothing") {
+
+        options "--help"
+
+        when {
+            params {
+                outdir = null
+            }
+        }
+
+        then {
+            // nf-test runs nextflow with -quiet, so the help (log.info) is only in the log file
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                { assert help.contains("--stage <stage> --input <input> --outdir <OUTDIR>") },
+                { assert !path("${launchDir}/null").exists() },
+                { assert !path("${outputDir}/pipeline_info").exists() }
+            )
+        }
+    }
+
+    test("--version without --outdir writes nothing") {
+
+        options "--version"
+
+        when {
+            params {
+                outdir = null
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert path("${outputDir}/../meta/nextflow.log").text.contains("ukdri/sc-analysis-nf v") },
+                { assert !path("${launchDir}/null").exists() },
+                { assert !path("${outputDir}/pipeline_info").exists() }
+            )
+        }
+    }
+
+    test("--stage downstream --help lists only the downstream parameters") {
+
+        options "--stage downstream --help"
+
+        when {
+            params {
+                outdir = null
+            }
+        }
+
+        then {
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                // the downstream override of --input
+                { assert help.contains("h5ad written by the qc_clustering stage") },
+                { assert !path("${launchDir}/null").exists() }
+            )
+        }
+    }
+}
