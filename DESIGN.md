@@ -823,7 +823,8 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 - **nf-test in parallel** (two agents, or CI shards): each run uses its own `NFT_WORKDIR`; nf-test
   still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` wrappers into the launch directory,
   which `.gitignore`, `check_nextflow.sh` and `sync_params.py` skip.
-- **Selector check** (in `linting.yml`): a `-profile test,docker -stub` run of one stage fails if
+- **Selector check** (in `linting.yml`, from §11 step 3 on, when the first stage runs): a
+  `-profile test,docker -stub` run of one stage fails if
   `.nextflow.log` contains "There's no process matching config selector". `main.nf` includes
   every stage's workflows, and selectors of included processes that a stage doesn't call do not
   warn, so one stage's run checks all selectors. nf-test does not surface this warning. The check
@@ -850,28 +851,28 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
   1. `feature/params-spike` (done, 2026-12-02): the parameter mechanism and the workflow-output
      questions on a minimal throwaway pipeline. Not merged; its findings are in §5.1, §8 and §10,
      and its code (modules, utils copies, `sync_params.py`, `check_nextflow.sh`, tests) is the
-     starting point for steps 2 and 3.
-  2. `feature/scaffold`: nf-core template (§1), CI trimmed, identity, licence/credits; template
-     code brought up to §8 with the spike's answers: `manifest.nextflowVersion`, no
-     `manifest.defaultBranch`, workflow outputs instead of `publishDir` (`output {}` block for
-     MultiQC and the versions file, `collectFile(storeDir: ...)` replaced), the template's named
-     pipeline workflow folded into the `main.nf` entry workflow, the four nf-core components
-     turned into local copies (§4), `scripts/check_nextflow.sh` passing. Generated with nf-core
-     tools 4.2.2.
-  3. `feature/params-and-init`: `sync_params.py`, the common parameter group, typed params, utils
-     subworkflow, stage dispatch (stages not yet ported stop with "not yet ported"), completion.
-     Each later step adds the parameters it consumes (to the group of their stage set), so no
-     parameter exists before its consumer.
-  4. `feature/load-and-qc`: readers (incl. Matrix Market), sample prep, QC metrics, scrublet,
+     starting point for step 2.
+  2. `feature/scaffold` (steps 2 and 3 of the original order, merged 2026-12-02): the nf-core
+     4.2.2 template (§1), CI trimmed, identity, licence/credits; the template code brought up to
+     §8 (`manifest.nextflowVersion`, no `manifest.defaultBranch`, workflow outputs instead of
+     `publishDir`, the template's named pipeline workflow folded into the `main.nf` entry
+     workflow, the four nf-core components turned into local copies, §4); the parameter
+     mechanism (`sync_params.py`, the common parameter group, typed params), the utils
+     subworkflows, stage dispatch (every stage stops with "not yet ported"), completion, the
+     params dump; `scripts/check_nextflow.sh` passing. Each later step adds the parameters,
+     modules and checks it consumes (to the group of their stage set), so nothing exists before
+     its consumer: `custom/collateversions`, the container check and the CI selector check come
+     with step 3, MultiQC with step 5.
+  3. `feature/load-and-qc`: readers (incl. Matrix Market), sample prep, QC metrics, scrublet,
      decontX, filtering, sizes.
-  5. `feature/integrate-and-cluster`: celltypist (QC), unify, merge, normalisation, HVGs, PCA,
+  4. `feature/integrate-and-cluster`: celltypist (QC), unify, merge, normalisation, HVGs, PCA,
      scVI/scANVI, neighbours, UMAP, Leiden, publish; fills in the AnnData contract (§2).
-  6. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
-  7. `feature/downstream`.
-  8. `feature/differential-genes`.
-  9. `feature/train-models`.
-  10. `feature/annotate`.
-  11. `feature/docs`: README, usage, output, migration note; parity run.
+  5. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
+  6. `feature/downstream`.
+  7. `feature/differential-genes`.
+  8. `feature/train-models`.
+  9. `feature/annotate`.
+  10. `feature/docs`: README, usage, output, migration note; parity run.
 
 ## 12. Out of scope for now
 
