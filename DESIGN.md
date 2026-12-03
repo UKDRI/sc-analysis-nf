@@ -150,8 +150,10 @@ with `.csv` accepted in place of `.tsv`. The Matrix Market reader (`SCANPY_READM
 - checks the matrix shape against the feature and barcode counts, keeps only Gene Expression
   features when `feature_types` exists (as scanpy does), and gives the same `var` layout as
   `SCANPY_READH5` (index = symbols, `gene_ids`, `feature_types`), `X` as CSR;
-- never makes names unique: duplicates are resolved by `ADATA_UNIFY` per
-  `--duplicate_var_resolution`, as for the other readers.
+- never makes names unique, like the other readers. As in the fork, `QC_RAW` (`scanpy/plotqc`)
+  then makes the gene names unique (`var_names_make_unique`, `GENE-1`, …) before passing the object
+  on, so reader duplicates reach `ADATA_UNIFY` already renamed and `--duplicate_var_resolution`
+  does not see them (fork PLAN #48's open question; revisited with unify in step 4).
 
 The samplesheet schema and the reader branch in `LOAD_H5AD` accept a directory for
 `filtered` / `unfiltered`.
@@ -479,6 +481,8 @@ go):
 **New checks** (deviation from the fork, which had none): `--input` and `--outdir` in every
 stage; `--diffgenes_contrasts`, `--diffgenes_group_col` and `--diffgenes_sample_col` in
 `differential_genes`. The contrasts file is read by column name, not by position.
+`--doublet_removal` with `--doublet_detection none` fails at start-up in `qc_clustering` (the fork
+ran without removing anything).
 
 The docs get a **migration note** from the fork: `--base_adata` / `--train_adata` → `--input`,
 `--name` → `--project_name`, `--train_name` → `--train_model_name`, `--multiqc_title` → the title
@@ -548,8 +552,9 @@ AN = `annotate`.
   `containers/README.md`, ported from the fork):
   - `scanpy-ukdri-suite:1.11.4-1` (FROM the base): CellTypist, COSG, LIANA+, g:Profiler,
     PyDESeq2, Quarto with papermill and nbconvert (needed by `quarto render -P`), upsetplot.
-  - The existing tags are used unchanged where possible (parity with the fork). The first new tag
-    is likely `scanpy-ukdri-suite:1.11.4-2` with `scikit-image==0.25.2` for scrublet (see below).
+  - `scanpy-ukdri-suite:1.11.4-2` (FROM the base, pinned by digest): `1.11.4-1` plus
+    `scikit-image==0.25.2` for scrublet (see below); used by scrublet from step 3 on.
+  - The existing tags are used unchanged where possible (parity with the fork).
     Removing the packages of not-ported tools (harmonypy, mygene, hugo-unifier; scds, SoupX,
     Seurat, glmGamPoi) is a later rebuild with a new tag, and a renamed R image if Seurat leaves it.
 - **Exceptions** to "built FROM the base":
@@ -565,8 +570,8 @@ AN = `annotate`.
   `custom/collectsizes` (TSV, Wave pandas 2.2.3) move to the base or the suite image.
   `sc.pp.scrublet` without a threshold imports `skimage.filters.threshold_minimum` (scanpy 1.11.4
   `_scrublet/core.py`), and the base has no scikit-image as far as its build history shows:
-  check inside the image; if missing, add `scikit-image==0.25.2` (the fork's Wave pin) to
-  `scanpy-ukdri-suite` as `1.11.4-2` and run scrublet there.
+  the base has none, so scrublet runs on `scanpy-ukdri-suite:1.11.4-2`, which adds
+  `scikit-image==0.25.2` (the fork's Wave pin).
 - **Rules**: pin every tool version; pin images by digest; a changed image gets a new tag; each
   module's `environment.yml` matches its image; images are `linux/amd64`.
 - **Container check** (fork A7.5): `tests/containers/check_containers.sh` resolves every
@@ -774,6 +779,11 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | scrublet, getsize, collectsizes leave their Wave images | run on the base/suite image (§7); scrublet scores may differ slightly from the fork (scanpy 1.11.2/python 3.12 → 1.11.4/python 3.11), so doublet calls and cell counts with `--doublet_removal` are compared with a tolerance in the parity check |
 | decontX layer dropped by `ADATA_UNIFY` unless `counts_layer` points at it | the `ambient_corrected_decontx` layer survives unify. This changes the output object only: corrected counts reach `X` only with `ambient_corrected_integration`, as in the fork |
 | `AMBIENT_RNA_REMOVAL` selectors match nothing | config selectors match the real names |
+| automatic cell filtering removes every cell when `pct_counts_mt` has median and MAD 0 (no `MT-` genes, or mostly zero MT counts as in single-nucleus data): the N-MAD upper bound is 0 and the test is `pct < 0` (fork PLAN #48 says it removes nothing) | `SCANPY_FILTER`: without MT genes, the mito criterion is skipped with a warning (recorded in `uns` and the MultiQC text); in automatic mode an N-MAD mito upper bound ≤ 0 falls back to `--max_mito_percentage`. Changes results only for samples the fork emptied (bookkeeping aside: without MT genes, zero-count cells no longer fail the mito test but are still removed as empty cells, so `n_outliers` / `obs["outlier"]` can differ) |
+| `SCANPY_FILTER` read `max_mito_percentage` with `int()` (a decimal crashed) | read with `float()`; the parameter is a `Float` |
+| unused process inputs (`SCANPY_FILTER` `symbol_col`, `ANNDATA_GETSIZE` `size_type`, always `"cells"`) | dropped |
+| `CELDA_DECONTX`: an `unfiltered` file named like the QC'd input (e.g. `<id>_raw.h5ad` with `--doublet_detection none`) collides when staged | the background is staged as `background/*`. No effect on results |
+| unsupported samplesheet file types: rejected by the schema pattern (no directories possible); duplicated sample ids: not checked | file type checked when the run starts (a directory is Matrix Market); duplicated sample ids rejected by the samplesheet schema |
 | `SCANPY_EXPORT_MARKERS` emits no versions; finalize subworkflows emit none | all emit versions |
 | contrasts unpacked by position | read by column name |
 | legacy operators on the kept path (`collectFile` ×13, `toList` ×5, `multiMap` ×4, `groupTuple` ×3 (plus the six in `FINALIZE_QC_ANNDATAS`, replaced by the fragment merge, §6), `branch` ×2 (the third, in quality_control, goes with CellBender), `transpose`, `ifEmpty`, `set`, `combine(by:)`) | core operators (§8); `collectFile` → `custom/collateversions` / `custom/writefile`; `multiMap` → extra tuple elements in 4 module signatures, with `''` instead of the `"false"` sentinel for unset upper thresholds; `combine(by:)` → `combine` + `filter`; `ADATA_SPLITCOL` output `arity: '1..*'`. No effect on results |
@@ -876,7 +886,9 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
      its consumer: `custom/collateversions`, the container check and the CI selector check come
      with step 3, MultiQC with step 5.
   3. `feature/load-and-qc`: readers (incl. Matrix Market), sample prep, QC metrics, scrublet,
-     decontX, filtering, sizes.
+     decontX, filtering, sizes. Until step 4, `qc_clustering` stops after QC: it publishes the
+     per-sample filtered h5ads, the QC plots and the cell-count table, logs that integration and
+     clustering are not ported yet, and succeeds.
   4. `feature/integrate-and-cluster`: celltypist (QC), unify, merge, normalisation, HVGs, PCA,
      scVI/scANVI, neighbours, UMAP, Leiden, publish; fills in the AnnData contract (§2).
   5. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.

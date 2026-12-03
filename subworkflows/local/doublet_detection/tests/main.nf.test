@@ -1,0 +1,167 @@
+nextflow_workflow {
+
+    name "Test Workflow DOUBLET_DETECTION"
+    script "../main.nf"
+    workflow "DOUBLET_DETECTION"
+
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "doublet_detection"
+
+    // inputs: ch_h5ad [meta, h5ad], method ('none' or 'scrublet'), doublet_removal
+
+    test("none passes the input through") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([
+                    [id: 'test', batch_col: 'sample'],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                ])
+                input[1] = 'none'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert file(workflow.out.h5ad[0][1]).name == 'SRR28679759_filtered_matrix.h5ad' },
+                { assert workflow.out.scrublet.size() == 0 },
+                { assert workflow.out.dedoubleted.size() == 0 }
+            )
+        }
+    }
+
+    test("scrublet") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([
+                    [id: 'test', batch_col: 'sample'],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                ])
+                input[1] = 'scrublet'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(workflow.out.h5ad[0][1])
+            assertAll(
+                { assert workflow.success },
+                // no cells removed: the call stays in obs
+                { assert adata.n_obs == anndata(workflow.out.scrublet[0][1]).n_obs },
+                { assert ['doublet_score', 'predicted_doublet'].every { col -> col in adata.obs.colnames } },
+                { assert workflow.out.plots.size() == 1 },
+                { assert workflow.out.dedoubleted.size() == 0 },
+                { assert snapshot(
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("scrublet with doublet removal") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([
+                    [id: 'test'],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                ])
+                input[1] = 'scrublet'
+                input[2] = true
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(workflow.out.h5ad[0][1])
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.out.dedoubleted.size() == 1 },
+                { assert file(workflow.out.h5ad[0][1]).name == file(workflow.out.dedoubleted[0][1]).name },
+                { assert !(true in adata.obs.get('predicted_doublet').unique()) },
+                { assert snapshot(
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("doublet removal without a method fails") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([[id: 'test'], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true)])
+                input[1] = 'none'
+                input[2] = true
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("DOUBLET_DETECTION: doublet removal needs a doublet detection method, not 'none'.") } }
+            )
+        }
+    }
+
+    test("an unknown method fails") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([[id: 'test'], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true)])
+                input[1] = 'solo'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("DOUBLET_DETECTION: Unexpected method for doublet detection: 'solo'") } }
+            )
+        }
+    }
+
+    test("scrublet with doublet removal - stub") {
+
+        options '-stub'
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([
+                    [id: 'test', batch_col: 'sample'],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                ])
+                input[1] = 'scrublet'
+                input[2] = true
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.out.h5ad.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.scrublet.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+}

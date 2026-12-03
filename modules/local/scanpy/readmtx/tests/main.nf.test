@@ -1,0 +1,114 @@
+nextflow_process {
+
+    name "Test Process SCANPY_READMTX"
+    script "../main.nf"
+    process "SCANPY_READMTX"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scanpy"
+    tag "scanpy/readmtx"
+
+    // Fixtures written by tests/data/mtx/make_fixtures.py from the scdownstream test sample
+    // SRR28679759: v3 is the whole sample (384 cells x 3000 genes, read by sc.read_10x_mtx);
+    // legacy (sc.read_10x_mtx), legacy_gz, csv and mixed (anndata's read_mtx) hold the same 150
+    // cells x 120 genes, 13 of them renamed to MT- genes. v3 and csv also hold two Antibody Capture
+    // features. mixed: 1-column features.tsv with a header row, mixed compression.
+    // Equal counts across the small variants: tests/counts.nf.test
+
+    test("reads every fixture layout") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of('v3', 'legacy', 'legacy_gz', 'csv', 'mixed').map { variant ->
+                    [ [ id: variant, type: 'filtered' ], file("${projectDir}/tests/data/mtx/" + variant, checkIfExists: true) ]
+                }
+                """
+            }
+        }
+
+        then {
+            def h5ads = process.out.h5ad.collectEntries { meta, h5ad -> [ (meta.id): h5ad ] }
+            def adatas = h5ads.collectEntries { id, h5ad -> [ (id): anndata(h5ad) ] }
+            def v3 = adatas['v3']
+            def small = adatas.findAll { id, adata -> id != 'v3' }
+            def legacy = adatas['legacy']
+            assertAll(
+                { assert process.success },
+                { assert adatas.keySet() == [ 'v3', 'legacy', 'legacy_gz', 'csv', 'mixed' ] as Set },
+                { assert adatas.collectEntries { id, adata -> [ (id): adata.var.colnames ] } == [
+                    v3: [ 'gene_ids', 'feature_types' ],
+                    legacy: [ 'gene_ids' ],
+                    legacy_gz: [ 'gene_ids' ],
+                    csv: [ 'gene_ids', 'feature_types' ],
+                    mixed: [],
+                ] },
+                { assert v3.n_obs == 384 },
+                { assert v3.n_vars == 3000 },
+                { assert !('CD3_TotalSeqB' in v3.var.rownames) },
+                { assert v3.var.get('gene_ids').data[0] == 'GENE0001' },
+                { assert legacy.n_obs == 150 },
+                { assert legacy.n_vars == 120 },
+                { assert legacy.var.rownames.findAll { gene -> gene.startsWith('MT-') }.size() == 13 },
+                { assert !('CD3_TotalSeqB' in adatas['csv'].var.rownames) },
+                { assert small.every { id, adata -> adata.obs.rownames == legacy.obs.rownames } },
+                { assert small.every { id, adata -> adata.var.rownames == legacy.var.rownames } },
+                { assert small.findAll { id, adata -> id != 'mixed' }.every { id, adata -> adata.var.get('gene_ids').data == legacy.var.get('gene_ids').data } },
+                { assert snapshot(
+                    h5ads.collectEntries { id, h5ad -> [ (id): file(h5ad).name ] }.sort(),
+                    adatas.collectEntries { id, adata -> [ (id): adata.var.colnames ] }.sort(),
+                    v3.obs.rownames[0..2],
+                    v3.var.rownames[0..2],
+                    legacy.obs.rownames[0..2],
+                    legacy.var.rownames[0..2],
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("fails on a directory without a matrix") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test', type: 'filtered' ],
+                    file("${projectDir}/tests/data/mtx", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stdout.any { line -> line.contains('has no matrix file') } || process.stderr.any { line -> line.contains('has no matrix file') } }
+            )
+        }
+    }
+
+    test("reads a v3 directory - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test', type: 'filtered' ],
+                    file("${projectDir}/tests/data/mtx/v3", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

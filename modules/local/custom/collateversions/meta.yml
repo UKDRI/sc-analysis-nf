@@ -1,0 +1,44 @@
+name: "custom_collateversions"
+description: |
+  Collates the versions.yml files of a stage into one MultiQC software-versions file:
+  entries keyed on the short process name (the last ':' token), identical entries merged,
+  plus a Workflow group with the pipeline and Nextflow versions. Versions are read as
+  strings, so they stay as written (1.10 stays 1.10). Deviation from the fork: when one
+  short process name reports different versions of a tool, they are kept as "a, b" with a
+  warning (the fork wrote duplicate YAML keys). The stub runs the same template.
+keywords:
+  - versions
+  - multiqc
+  - collate
+tools:
+  - pyyaml:
+      description: YAML parser and emitter for Python
+      homepage: https://pyyaml.org/
+      documentation: https://pyyaml.org/wiki/PyYAMLDocumentation
+      licence:
+        - "MIT"
+      identifier: ""
+input:
+  - versions:
+      type: file
+      description: |
+        The collected versions.yml files of the stage, staged as
+        versions/versions_*.yml (they all have the same name)
+      pattern: "versions.yml"
+      ontologies:
+        - edam: http://edamontology.org/format_3750
+  - stage:
+      type: string
+      description: Stage name, used as the prefix of the output file
+output:
+  yml:
+    - ${stage}_software_mqc_versions.yml:
+        type: file
+        description: "Collated software versions in MultiQC's {group: {tool: version}} format"
+        pattern: "*_software_mqc_versions.yml"
+        ontologies:
+          - edam: http://edamontology.org/format_3750
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

@@ -1,0 +1,59 @@
+{
+    "reads a 10x h5": {
+        "content": [
+            "test_converted_filtered.h5ad",
+            [
+                "gene_ids",
+                "feature_types",
+                "genome"
+            ],
+            {
+                "SCANPY_READH5": {
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:44:09.671466",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "reads a 10x h5 - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test",
+                            "type": "filtered"
+                        },
+                        "test_converted_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,4d9538ce6b8c7d890dc36affbae92714"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test",
+                            "type": "filtered"
+                        },
+                        "test_converted_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,4d9538ce6b8c7d890dc36affbae92714"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T22:44:13.992703",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

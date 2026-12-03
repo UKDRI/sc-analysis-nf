@@ -1,0 +1,72 @@
+name: "scanpy_scrublet"
+description: |
+  Doublet detection with scrublet (sc.pp.scrublet): adds obs doublet_score and
+  predicted_doublet (cells scrublet could not score count as not doublets). With a batch column
+  that has more than one value, scrublet runs per batch. Writes the score distribution plot and
+  a MultiQC section; no cells are removed (ADATA_REMOVEDOUBLETS does that).
+keywords:
+  - scrublet
+  - doublet-detection
+  - scanpy
+  - single-cell
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+  - scikit-image:
+      description: Image processing in Python; scrublet's automatic threshold (threshold_minimum)
+      homepage: https://scikit-image.org
+      documentation: https://scikit-image.org/docs/stable/
+      tool_dev_url: https://github.com/scikit-image/scikit-image
+      doi: 10.7717/peerj.453
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scikit-image
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+    - batch_col:
+        type: string
+        description: obs column with the batch, or '' for none
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object with obs doublet_score and predicted_doublet
+          pattern: "*.h5ad"
+  plots:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}_distributions.png:
+          type: file
+          description: Scrublet score distributions of the observed and simulated cells
+          pattern: "*_distributions.png"
+  multiqc_files:
+    - ${prefix}_mqc.json:
+        type: file
+        description: MultiQC custom-content section with the plot
+        pattern: "*_mqc.json"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

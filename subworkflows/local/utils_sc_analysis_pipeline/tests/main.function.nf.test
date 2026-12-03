@@ -82,4 +82,111 @@ nextflow_function {
             )
         }
     }
+
+    test("sampleOrGlobal: an empty samplesheet cell uses the global value") {
+
+        // nf-schema gives an empty cell as []; an unset key is null
+        function "sampleOrGlobal"
+
+        when {
+            function {
+                """
+                input[0] = [id: 's1', min_genes: [], max_genes: '']
+                input[1] = 'min_genes'
+                input[2] = 200
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 200 }
+            )
+        }
+    }
+
+    test("sampleOrGlobal: explicit 0 and false are kept") {
+
+        function "sampleOrGlobal"
+
+        when {
+            function {
+                """
+                input[0] = [id: 's1', min_genes: 0, automatic_cell_filtering: false]
+                input[1] = 'min_genes'
+                input[2] = 200
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 0 }
+            )
+        }
+    }
+
+    test("sampleOrGlobal: a key missing from meta uses the global value") {
+
+        function "sampleOrGlobal"
+
+        when {
+            function {
+                """
+                input[0] = [id: 's1']
+                input[1] = 'max_genes'
+                input[2] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == null }
+            )
+        }
+    }
+
+    test("orEmpty: null becomes ''") {
+
+        function "orEmpty"
+
+        when {
+            function {
+                """
+                input[0] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == '' }
+            )
+        }
+    }
+
+    test("orEmpty: false is kept") {
+
+        function "orEmpty"
+
+        when {
+            function {
+                """
+                input[0] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == false }
+            )
+        }
+    }
 }

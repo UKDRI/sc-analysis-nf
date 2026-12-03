@@ -1,0 +1,243 @@
+nextflow_process {
+
+    name "Test Process SCANPY_FILTER"
+    script "../main.nf"
+    process "SCANPY_FILTER"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scanpy"
+    tag "scanpy/filter"
+
+    // The input needs the QC metrics of SCANPY_PLOTQC (total_counts, pct_counts_mt, var mt, ...).
+    // The modules' SRR28679759 has no MT- genes; tests/data/mtx/legacy has 13, and
+    // tests/data/mtx/mt_sparse has their counts in every fifth cell only (median and MAD of
+    // pct_counts_mt 0). Input tuple: meta, h5ad, min_cells, min_genes, max_genes, min_counts,
+    // max_counts, min_counts_gene, max_mito_percentage, automatic_cell_filtering
+
+    test("fixed thresholds without upper limits, no MT- genes") {
+
+        setup {
+            run("SCANPY_PLOTQC") {
+                script "../../plotqc/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true) ])
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 20, '', 50, '', 0, 25.0, false ] }
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def mqc = path(process.out.multiqc_files[0]).json
+            assertAll(
+                { assert process.success },
+                { assert 'cell_filtering' in adata.uns },
+                { assert !('outlier' in adata.obs.colnames) },
+                { assert adata.obs.get('n_genes').data.every { n -> n >= 20 } },
+                { assert mqc.parent_name == 'Filtering' },
+                { assert mqc.data.contains('Skipped, since no gene is flagged mitochondrial: pct_counts_mt') },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    file(process.out.multiqc_files[0]).name,
+                    adata.n_obs,
+                    adata.n_vars,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("fixed thresholds with upper limits and a fractional mito percentage") {
+
+        setup {
+            run("SCANPY_READMTX") {
+                script "../../readmtx/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test', type: 'filtered' ], file("${projectDir}/tests/data/mtx/legacy", checkIfExists: true) ])
+                    """
+                }
+            }
+            run("SCANPY_PLOTQC") {
+                script "../../plotqc/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_READMTX.out.h5ad
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, 100, 20, 300, 0, 12.5, false ] }
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs > 0 },
+                { assert adata.obs.get('n_genes').data.every { n -> n <= 100 } },
+                { assert adata.obs.get('n_counts').data.every { n -> n <= 300 } },
+                { assert adata.obs.get('pct_counts_mt').data.every { pct -> pct < 12.5 } },
+                { assert !path(process.out.multiqc_files[0]).json.data.contains('Skipped') },
+                { assert snapshot(adata.n_obs, adata.n_vars).match() }
+            )
+        }
+    }
+
+    test("automatic thresholds with MT- genes, outliers kept") {
+
+        setup {
+            run("SCANPY_READMTX") {
+                script "../../readmtx/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test', type: 'filtered' ], file("${projectDir}/tests/data/mtx/legacy", checkIfExists: true) ])
+                    """
+                }
+            }
+            run("SCANPY_PLOTQC") {
+                script "../../plotqc/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_READMTX.out.h5ad
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, '', 0, '', 0, 25.0, true ] }
+                input[1] = true
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // nft-anndata gives the boolean column's values as text
+            def nOutliers = adata.obs.get('outlier').data.count { outlier -> outlier.toString().toLowerCase() == 'true' }
+            assertAll(
+                { assert process.success },
+                { assert 'n_mads_obs_thresholds' in adata.uns },
+                { assert nOutliers > 0 },
+                { assert nOutliers < adata.n_obs },
+                { assert snapshot(adata.n_obs, nOutliers).match() }
+            )
+        }
+    }
+
+    test("automatic thresholds without MT- genes skip the mito criterion") {
+
+        setup {
+            run("SCANPY_PLOTQC") {
+                script "../../plotqc/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true) ])
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 20, '', 50, '', 0, 25.0, true ] }
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def mqc = path(process.out.multiqc_files[0]).json
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs > 0 },
+                { assert mqc.data.contains('Skipped, since no gene is flagged mitochondrial: pct_counts_mt') },
+                { assert snapshot(adata.n_obs, adata.n_vars).match() }
+            )
+        }
+    }
+
+    test("automatic thresholds: an N-MAD mito bound of 0 falls back to max_mito_percentage") {
+
+        setup {
+            run("SCANPY_READMTX") {
+                script "../../readmtx/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test', type: 'filtered' ], file("${projectDir}/tests/data/mtx/mt_sparse", checkIfExists: true) ])
+                    """
+                }
+            }
+            run("SCANPY_PLOTQC") {
+                script "../../plotqc/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_READMTX.out.h5ad
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                // mt_sparse: pct_counts_mt up to 20.0, so 15.0 removes cells
+                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, '', 0, '', 0, 15.0, true ] }
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def mqc = path(process.out.multiqc_files[0]).json
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs > 0 },
+                { assert mqc.data.contains('The upper bound for pct_counts_mt was replaced by --max_mito_percentage 15.0') },
+                { assert adata.obs.get('pct_counts_mt').data.every { pct -> pct < 15.0 } },
+                { assert adata.n_obs < 150 },
+                { assert snapshot(adata.n_obs, adata.n_vars).match() }
+            )
+        }
+    }
+
+    test("filters cells - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true), 3, 20, '', 50, '', 0, 25.0, false ])
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

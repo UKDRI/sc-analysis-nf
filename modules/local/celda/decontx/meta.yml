@@ -1,0 +1,65 @@
+name: "celda_decontx"
+description: |
+  Ambient RNA correction with decontX (celda), through anndataR. The corrected counts go to X
+  or to a layer; the unfiltered matrix is used as the background when given.
+keywords:
+  - ambient RNA
+  - decontamination
+  - single-cell
+tools:
+  - celda:
+      description: Bayesian hierarchical modelling of single-cell data, including decontX
+      homepage: https://bioconductor.org/packages/celda
+      documentation: https://camplab.net/celda/
+      tool_dev_url: https://github.com/campbio/celda
+      doi: 10.1186/s13059-020-1950-6
+      licence: ["MIT"]
+      identifier: biotools:celda
+  - anndataR:
+      description: AnnData interoperability in R
+      homepage: https://bioconductor.org/packages/anndataR
+      documentation: https://scverse.org/anndataR/
+      tool_dev_url: https://github.com/scverse/anndataR
+      licence: ["MIT"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+    - raw:
+        type: file
+        description: Unfiltered AnnData object used as the background, or [] for none
+        pattern: "*.h5ad"
+    - batch_col:
+        type: string
+        description: obs column with the batch, or '' for none; used when it has more than one value (a column missing from obs is ignored)
+    - input_layer:
+        type: string
+        description: Layer with the raw counts ('X' for X); the background is read from the same layer, or else from X
+    - output_layer:
+        type: string
+        description: Where the corrected counts go ('X' for X, otherwise a layer name)
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object with the decontX counts
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

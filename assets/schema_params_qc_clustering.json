@@ -35,9 +35,10 @@
                     "exists": true,
                     "pattern": "^\\S+\\.csv$",
                     "description": "Samplesheet with one row per sample",
-                    "help_text": "A comma-separated file with a header row and one row per sample. Its columns are defined when the qc_clustering stage is ported.",
+                    "help_text": "A comma-separated file with a header row and one row per sample, validated against assets/schema_input.json. Each row names a sample and its filtered matrix (h5ad, 10x h5, rds, csv or a Matrix Market directory); see the usage documentation for all columns.",
                     "fa_icon": "fas fa-file",
-                    "mimetype": "text/csv"
+                    "mimetype": "text/csv",
+                    "schema": "assets/schema_input.json"
                 },
                 "outdir": {
                     "type": "string",
@@ -52,6 +53,146 @@
                     "fa_icon": "fas fa-envelope",
                     "help_text": "Set this parameter to your e-mail address to get a summary e-mail with details of the run sent to you when the workflow exits.",
                     "pattern": "^([a-zA-Z0-9_\\-\\.]+)@([a-zA-Z0-9_\\-\\.]+)\\.([a-zA-Z]{2,5})$"
+                },
+                "save_intermediates": {
+                    "type": "boolean",
+                    "description": "Save intermediate files to the output directory",
+                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects). See the output documentation for the list.",
+                    "fa_icon": "fas fa-save"
+                }
+            }
+        },
+        "sample_metadata_options": {
+            "title": "Sample metadata options",
+            "type": "object",
+            "fa_icon": "fas fa-table",
+            "description": "Add per-sample metadata to the cells of each sample.",
+            "properties": {
+                "metadata": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "mimetype": "text/tab-separated-values",
+                    "pattern": "^\\S+\\.(tsv|txt)$",
+                    "description": "Tab-separated file with per-sample metadata to add to the cells' obs",
+                    "help_text": "Tab-separated file with a header row and one row per sample. The column named by `--metadata_sample_col` holds the `sample` ids from the samplesheet; every other column is added to the `obs` table of that sample's cells. A metadata column that already exists in `obs` is an error.",
+                    "fa_icon": "fas fa-table"
+                },
+                "metadata_sample_col": {
+                    "type": "string",
+                    "default": "sample",
+                    "description": "Column in the `--metadata` file that holds the samplesheet sample ids",
+                    "fa_icon": "fas fa-columns"
+                }
+            }
+        },
+        "quality_control_options": {
+            "title": "Quality control options",
+            "type": "object",
+            "fa_icon": "fas fa-filter",
+            "description": "Doublet detection, ambient RNA correction and cell and gene filtering per sample.",
+            "help_text": "The thresholds, `--ambient_correction`, `--ambient_corrected_integration` and `--automatic_cell_filtering` can be set per sample in the samplesheet column of the same name; an empty cell uses the value given here.",
+            "properties": {
+                "doublet_detection": {
+                    "type": "string",
+                    "default": "scrublet",
+                    "enum": [
+                        "none",
+                        "scrublet"
+                    ],
+                    "description": "Doublet detection method; 'none' skips the step",
+                    "help_text": "Scrublet adds `doublet_score` and `predicted_doublet` to obs. No cells are removed unless `--doublet_removal` is set.",
+                    "fa_icon": "fas fa-clone"
+                },
+                "doublet_removal": {
+                    "type": "boolean",
+                    "description": "Remove the cells called doublets, right after doublet detection",
+                    "help_text": "By default, no cells are removed and doublets are only annotated: `predicted_doublet` in obs holds the scrublet call. With this option, the cells called doublets are removed right after doublet detection, before ambient correction and QC filtering. Needs `--doublet_detection scrublet`. This is independent of `--filtering_keep_outliers`, which only affects the QC thresholds.",
+                    "fa_icon": "fas fa-user-minus"
+                },
+                "ambient_correction": {
+                    "type": "string",
+                    "default": "none",
+                    "enum": [
+                        "none",
+                        "decontx"
+                    ],
+                    "description": "Ambient RNA correction method; 'none' performs no correction",
+                    "help_text": "The default is 'none' because the expected input, nf-core/scrnaseq output processed with CellBender, is already corrected for ambient RNA. For input that was not corrected upstream, choose 'decontx'; the sample's `unfiltered` matrix is used as the background when given. The `ambient_correction` column of the samplesheet sets the method per sample (e.g. 'decontx' for one sample while this is 'none'). By default, the ambient-corrected counts are NOT used for integration but only stored as an additional layer (`ambient_corrected_decontx`), because of the findings in [this publication](https://genomebiology.biomedcentral.com/articles/10.1186/s13059-023-02978-x). To use the ambient-corrected counts for integration, set `--ambient_corrected_integration` or the `ambient_corrected_integration` column in the samplesheet.",
+                    "fa_icon": "fas fa-wind"
+                },
+                "ambient_corrected_integration": {
+                    "type": "boolean",
+                    "description": "Use the ambient-corrected counts for integration",
+                    "help_text": "The corrected counts replace `X` instead of going to the layer `ambient_corrected_decontx`. Can be set per sample with the `ambient_corrected_integration` column of the samplesheet.",
+                    "fa_icon": "fas fa-wind"
+                },
+                "automatic_cell_filtering": {
+                    "type": "boolean",
+                    "description": "Derive cell filtering thresholds per sample from N-MAD outlier detection",
+                    "help_text": "For each sample, thresholds are set from the median absolute deviation (MAD): genes per cell and counts per cell are filtered below the median minus 2.5 MADs and above the median plus 5 MADs, and the mitochondrial percentage above the median plus 5 MADs. The lower bounds for genes and counts never go below `--min_genes` and `--min_counts`, which act as floors, because on skewed samples the N-MAD lower bound is often below 0 and would otherwise remove nothing. Can be set per sample with the `automatic_cell_filtering` samplesheet column.",
+                    "fa_icon": "fas fa-magic"
+                },
+                "filtering_keep_outliers": {
+                    "type": "boolean",
+                    "description": "Mark cells that fail the QC thresholds in obs['outlier'] instead of removing them",
+                    "help_text": "Works with both the fixed thresholds (`--min_genes`, `--max_genes`, `--min_counts`, `--max_counts`, `--max_mito_percentage`) and the automatic thresholds (`--automatic_cell_filtering`). The marked cells stay in the data and go through integration, clustering and the reports, so they can be inspected (e.g. on the UMAP) before deciding to remove them. Gene filtering (`--min_cells`, `--min_counts_gene`) is unchanged. Cells left with no counts after gene filtering are still removed, because empty cells cannot be normalised or integrated.",
+                    "fa_icon": "fas fa-flag"
+                },
+                "min_cells": {
+                    "type": "integer",
+                    "default": 5,
+                    "minimum": 0,
+                    "description": "Minimum number of cells that express a gene",
+                    "help_text": "Genes that are expressed in fewer cells are removed. Can be set per sample with the `min_cells` samplesheet column.",
+                    "fa_icon": "fas fa-sort-numeric-up"
+                },
+                "min_counts_gene": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "description": "Minimum number of counts per gene",
+                    "help_text": "Genes with fewer counts are removed. Can be set per sample with the `min_counts_gene` samplesheet column.",
+                    "fa_icon": "fas fa-sort-numeric-up"
+                },
+                "min_genes": {
+                    "type": "integer",
+                    "default": 200,
+                    "minimum": 0,
+                    "description": "Minimum number of genes expressed per cell",
+                    "help_text": "Cells with fewer expressed genes are removed. With `--automatic_cell_filtering`, this is the floor for the automatic lower bound on genes per cell. Can be set per sample with the `min_genes` samplesheet column.",
+                    "fa_icon": "fas fa-sort-numeric-up"
+                },
+                "max_genes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum number of genes expressed per cell; unset means no upper limit",
+                    "help_text": "Set a number to remove cells with more expressed genes. Without `--automatic_cell_filtering`, check the QC plots of the `qc_clustering` run and set a value that fits your data: cells far above the bulk of a sample are often doublets or multiplets. Not used with `--automatic_cell_filtering`. Can be set per sample with the `max_genes` samplesheet column.",
+                    "fa_icon": "fas fa-sort-numeric-down"
+                },
+                "min_counts": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "description": "Minimum number of counts per cell",
+                    "help_text": "Cells with fewer counts are removed. With `--automatic_cell_filtering`, this is the floor for the automatic lower bound on counts per cell. Can be set per sample with the `min_counts` samplesheet column.",
+                    "fa_icon": "fas fa-sort-numeric-up"
+                },
+                "max_counts": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum number of counts per cell; unset means no upper limit",
+                    "help_text": "Set a number to remove cells with more counts. Without `--automatic_cell_filtering`, check the QC plots of the `qc_clustering` run and set a value that fits your data: cells far above the bulk of a sample are often doublets or multiplets. Not used with `--automatic_cell_filtering`. Can be set per sample with the `max_counts` samplesheet column.",
+                    "fa_icon": "fas fa-sort-numeric-down"
+                },
+                "max_mito_percentage": {
+                    "type": "number",
+                    "default": 25.0,
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Maximum percentage of mitochondrial counts per cell",
+                    "help_text": "Cells with a higher percentage are removed. Can be set per sample with the `max_mito_percentage` samplesheet column.",
+                    "fa_icon": "fas fa-percent"
                 }
             }
         },
@@ -148,6 +289,12 @@
     "allOf": [
         {
             "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/sample_metadata_options"
+        },
+        {
+            "$ref": "#/$defs/quality_control_options"
         },
         {
             "$ref": "#/$defs/generic_options"

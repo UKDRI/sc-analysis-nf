@@ -1,0 +1,58 @@
+{
+    "adds the sample's metadata row to obs": {
+        "content": [
+            "test_metadata.h5ad",
+            [
+                "sample",
+                "diagnosis",
+                "age_at_death",
+                "brain_region"
+            ],
+            {
+                "ADATA_ADDMETADATA": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:23:55.114133",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "adds metadata - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_metadata.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,1678c5be08031510c72078e6460a3ac0"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_metadata.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,1678c5be08031510c72078e6460a3ac0"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T22:24:05.492863",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

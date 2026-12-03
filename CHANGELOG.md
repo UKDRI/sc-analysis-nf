@@ -20,6 +20,14 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 - `--help` per stage and `--help <parameter>`; help and version write no files.
 - Completion summary by email and webhook (`--hook_url`, hidden from the parameter summary) and
   `pipeline_info/params.json`: wired, and run once a stage is ported.
+- `qc_clustering`, first part: samplesheet input; readers for h5ad, 10x `.h5`, Matrix Market
+  directories (new), `.rds` and `.csv`; sample id and `--metadata`; QC metrics and plots; scrublet
+  doublet detection and `--doublet_removal`; decontX ambient RNA correction; cell and gene
+  filtering with per-sample overrides from the samplesheet; a cell-count table per QC step. The
+  stage publishes the per-sample filtered h5ad files and stops before integration and clustering.
+- Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
+- Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
+  scrublet) and a registry check for every container reference (`tests/containers/`).
 - Checks: `scripts/check_nextflow.sh` (Nextflow lint plus checks for deprecated and discouraged
   constructs), `scripts/sync_params.py --check`, nf-test tests, CI on GitHub Actions.
 
@@ -29,6 +37,20 @@ Compared with the fork (details in `DESIGN.md` §5.3):
 
 - `--base_adata` / `--train_adata` → `--input`.
 - One parameter file per stage: parameters of other stages are no longer silently ignored.
+- Samplesheet: `min_counts_cell` → `min_counts`; `ambient_correction` is the method (`none` /
+  `decontx`) instead of `true` / `false`; `filtered` is required.
+- Only scrublet (doublets) and decontX (ambient RNA) are ported; `--doublet_detection_threshold`
+  is removed. `--doublet_removal` without doublet detection stops the run.
+- The QC plots and the cell-count table are published without `--save_intermediates`; per-step
+  cell counts and MultiQC files are no longer published. Until integration is ported, the stage
+  also publishes the per-sample filtered h5ad files.
+- `--max_mito_percentage` accepts decimals.
+- A duplicated sample id in the samplesheet stops the run at validation. The file type of
+  `filtered` / `unfiltered` is checked when the run starts, since a directory (Matrix Market) is
+  now accepted.
+- Automatic cell filtering: a sample without mitochondrial genes is no longer emptied (the
+  mitochondrial criterion is skipped with a warning), and a derived mitochondrial bound of 0
+  falls back to `--max_mito_percentage`.
 
 Planned renames, added with the stages that use them: `--name` → `--project_name`, `--train_name` →
 `--train_model_name`, `--multiqc_title` → a title derived from `--project_name`.

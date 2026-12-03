@@ -1,0 +1,45 @@
+name: "scanpy_readh5"
+description: Read a 10x Genomics HDF5 matrix (.h5) into an h5ad with sc.read_10x_h5
+keywords:
+  - single-cell
+  - 10x
+  - h5
+  - anndata
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io/en/stable/generated/scanpy.read_10x_h5.html
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information; meta.type ('filtered' or 'unfiltered')
+          is part of the default prefix
+          e.g. `[ id:'sample1', type:'filtered' ]`
+    - h5:
+        type: file
+        description: 10x Genomics HDF5 feature-barcode matrix
+        pattern: "*.h5"
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object (default name `<id>_converted_<type>.h5ad`)
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

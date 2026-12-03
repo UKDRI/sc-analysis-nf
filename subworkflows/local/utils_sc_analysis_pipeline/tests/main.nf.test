@@ -7,7 +7,8 @@ nextflow_workflow {
     tag "utils_sc_analysis_pipeline"
 
     // inputs: version, validate_params, nextflow_cli_args, help, help_full, show_hidden,
-    // stage, supplied_params
+    // stage, supplied_params, input, stage_checks. The test profile sets the qc_clustering
+    // parameters and its samplesheet (tests/data/samplesheet.csv).
 
     test("a valid stage passes") {
 
@@ -25,13 +26,85 @@ nextflow_workflow {
                 input[5] = false
                 input[6] = 'qc_clustering'
                 input[7] = ['stage', 'input', 'outdir']
+                input[8] = params.input
+                input[9] = [doublet_detection: 'scrublet', doublet_removal: true]
+                """
+            }
+        }
+
+        then {
+            def rows = workflow.out.samplesheet.collectEntries { row -> [row[0].id, row] }
+            assertAll(
+                { assert workflow.success },
+                // the samplesheet: [meta, filtered, unfiltered or []], the columns in meta
+                { assert rows.keySet() == ['SRR28679756', 'SRR28679759', 'h5'] as Set },
+                { assert file(rows.SRR28679756[2]).name == 'SRR28679756_raw_matrix.h5ad' },
+                { assert rows.h5[2] == [] },
+                { assert rows.SRR28679756[0].ambient_correction == 'decontx' },
+                { assert rows.SRR28679759[0].min_genes == 80 },
+                // empty cells arrive as [], counts_layer has a default
+                { assert rows.h5[0].min_genes == [] },
+                { assert rows.h5[0].counts_layer == 'X' }
+            )
+        }
+    }
+
+    test("qc_clustering: --doublet_removal without doublet detection fails") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                input[0] = false
+                input[1] = true
+                input[2] = []
+                input[3] = null
+                input[4] = false
+                input[5] = false
+                input[6] = 'qc_clustering'
+                input[7] = ['stage', 'input', 'outdir']
+                input[8] = params.input
+                input[9] = [doublet_detection: 'none', doublet_removal: true]
                 """
             }
         }
 
         then {
             assertAll(
-                { assert workflow.success }
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("--doublet_removal needs a doublet detection method") } }
+            )
+        }
+    }
+
+    test("qc_clustering: a missing --input fails with validation off") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                input[0] = false
+                input[1] = false
+                input[2] = []
+                input[3] = null
+                input[4] = false
+                input[5] = false
+                input[6] = 'qc_clustering'
+                input[7] = ['stage', 'outdir']
+                input[8] = null
+                input[9] = [doublet_detection: 'scrublet', doublet_removal: false]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("--stage qc_clustering needs --input, the samplesheet (.csv)") } }
             )
         }
     }
@@ -52,6 +125,8 @@ nextflow_workflow {
                 input[5] = false
                 input[6] = null
                 input[7] = ['input', 'outdir']
+                input[8] = null
+                input[9] = [:]
                 """
             }
         }
@@ -80,6 +155,8 @@ nextflow_workflow {
                 input[5] = false
                 input[6] = 'foo'
                 input[7] = ['stage', 'input', 'outdir']
+                input[8] = null
+                input[9] = [:]
                 """
             }
         }
@@ -108,6 +185,8 @@ nextflow_workflow {
                 input[5] = false
                 input[6] = null
                 input[7] = ['help']
+                input[8] = null
+                input[9] = [:]
                 """
             }
         }

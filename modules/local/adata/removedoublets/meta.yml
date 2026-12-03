@@ -1,0 +1,50 @@
+name: "adata_removedoublets"
+description: |
+  Remove the cells called doublets in obs["predicted_doublet"] (written by SCANPY_SCRUBLET;
+  cells without a call count as not doublets), with a MultiQC summary.
+keywords:
+  - doublets
+  - single-cell
+  - anndata
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:anndata
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - h5ad:
+        type: file
+        description: AnnData object with obs predicted_doublet
+        pattern: "*.h5ad"
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object without the predicted doublets
+          pattern: "*.h5ad"
+  multiqc_files:
+    - ${prefix}_mqc.json:
+        type: file
+        description: MultiQC custom-content section with the number of cells removed
+        pattern: "*_mqc.json"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

@@ -1,0 +1,118 @@
+nextflow_process {
+
+    name "Test Process CUSTOM_COLLATEVERSIONS"
+    script "../main.nf"
+    process "CUSTOM_COLLATEVERSIONS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "custom"
+    tag "custom/collateversions"
+
+    test("collates, merges identical entries and keeps versions as written") {
+
+        when {
+            process {
+                """
+                input[0] = [
+                    file("${moduleDir}/tests/versions_leiden.yml", checkIfExists: true),
+                    file("${moduleDir}/tests/versions_leiden_other_call.yml", checkIfExists: true),
+                    file("${moduleDir}/tests/versions_multiqc.yml", checkIfExists: true),
+                    file("${moduleDir}/tests/versions_trailing_zero.yml", checkIfExists: true)
+                ]
+                input[1] = 'qc_clustering'
+                """
+            }
+        }
+
+        then {
+            def yml = path(process.out.yml[0]).yaml
+            def nextflowVersion = yml.Workflow.remove('Nextflow')
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.yml[0]).name == 'qc_clustering_software_mqc_versions.yml' },
+                { assert nextflowVersion },
+                { assert yml.SCANPY_LEIDEN == [ python: '3.11.11', scanpy: '1.11.4' ] },
+                { assert yml.MULTIQC.multiqc == '1.30' },
+                { assert yml.TOOL_TRAILING_ZERO.tool == '1.10' },
+                { assert snapshot(yml).match() }
+            )
+        }
+    }
+
+    test("joins differing versions of one tool, sorted") {
+
+        when {
+            process {
+                """
+                input[0] = [
+                    file("${moduleDir}/tests/versions_leiden.yml", checkIfExists: true),
+                    file("${moduleDir}/tests/versions_leiden_differing.yml", checkIfExists: true)
+                ]
+                input[1] = 'qc_clustering'
+                """
+            }
+        }
+
+        then {
+            def yml = path(process.out.yml[0]).yaml
+            assertAll(
+                { assert process.success },
+                // 1.11.4 arrives first; the joined value is sorted
+                { assert yml.SCANPY_LEIDEN == [ python: '3.11.11', scanpy: '1.10.4, 1.11.4' ] }
+            )
+        }
+    }
+
+    test("single versions file (staged as versions_.yml)") {
+
+        when {
+            process {
+                """
+                input[0] = [
+                    file("${moduleDir}/tests/versions_leiden.yml", checkIfExists: true)
+                ]
+                input[1] = 'downstream'
+                """
+            }
+        }
+
+        then {
+            def yml = path(process.out.yml[0]).yaml
+            yml.Workflow.remove('Nextflow')
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.yml[0]).name == 'downstream_software_mqc_versions.yml' },
+                { assert yml.SCANPY_LEIDEN == [ python: '3.11.11', scanpy: '1.11.4' ] },
+                { assert yml.keySet() == [ 'CUSTOM_COLLATEVERSIONS', 'SCANPY_LEIDEN', 'Workflow' ] as Set }
+            )
+        }
+    }
+
+    test("collates - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = [
+                    file("${moduleDir}/tests/versions_leiden.yml", checkIfExists: true)
+                ]
+                input[1] = 'qc_clustering'
+                """
+            }
+        }
+
+        then {
+            def yml = path(process.out.yml[0]).yaml
+            yml.Workflow.remove('Nextflow')
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.yml[0]).name == 'qc_clustering_software_mqc_versions.yml' },
+                { assert yml.SCANPY_LEIDEN == [ python: '3.11.11', scanpy: '1.11.4' ] },
+                { assert snapshot(yml).match() }
+            )
+        }
+    }
+}

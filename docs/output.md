@@ -3,7 +3,46 @@
 ## Introduction
 
 This page describes the files the pipeline writes to `--outdir`. The stage outputs are added here
-as the stages are ported.
+as the stages are ported. `<sample>` is the samplesheet `sample` id.
+
+## Stage `qc_clustering`
+
+### Quality control
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `quality_control/`
+  - `custom_thresholds/<sample>_filtered.h5ad`: the sample after QC and filtering, one per
+    sample. `obs` holds the sample id, the `--metadata` columns, the QC metrics, the scrublet
+    calls (`doublet_score`, `predicted_doublet`) and, with `--filtering_keep_outliers`,
+    `outlier`. With decontX, the corrected counts are in the layer `ambient_corrected_decontx` or,
+    with `--ambient_corrected_integration`, in `X`.
+  - `qc_raw/<sample>_raw_qc_violin_plots.png`, `<sample>_raw_total_counts_vs_n_genes_by_counts.png`:
+    QC metrics before filtering.
+  - `doublet_detection/scrublet/<sample>_scrublet_distributions.png`: scrublet's doublet score
+    distributions.
+  - `sizes/sizes.tsv`: the number of cells per sample (columns, plus `total`) after each step
+    (rows: `unfiltered`, `filtered`, `dedoubleted`, `thresholded`; `dedoubleted` only with
+    `--doublet_removal`).
+
+</details>
+
+### Intermediate files
+
+<details markdown="1">
+<summary>Output files (only with `--save_intermediates`)</summary>
+
+- `load_h5ad/<sample>_converted_filtered.h5ad`, `<sample>_converted_unfiltered.h5ad`: input
+  matrices converted to h5ad (not written for h5ad input).
+- `load/<sample>_sample.h5ad`: with the sample id in `obs["sample"]`.
+- `load/<sample>_metadata.h5ad`: with the `--metadata` columns.
+- `quality_control/qc_raw/<sample>_raw.h5ad`: with the QC metrics.
+- `quality_control/doublet_detection/scrublet/<sample>_scrublet.h5ad`: with the scrublet calls.
+- `quality_control/doublet_detection/<sample>_dedoubleted.h5ad`: after `--doublet_removal`.
+- `quality_control/ambient_rna_removal/<sample>_decontx.h5ad`: after decontX.
+
+</details>
 
 ## Pipeline information
 
@@ -12,6 +51,7 @@ as the stages are ported.
 
 - `pipeline_info/`
   - `params.json`: every parameter of the run, as used.
+  - `<stage>_software_mqc_versions.yml`: the software versions used by the stage's processes.
   - `execution_report_<timestamp>.html`, `execution_timeline_<timestamp>.html`,
     `execution_trace_<timestamp>.txt`, `pipeline_dag_<timestamp>.html`: Nextflow's own reports.
   - `pipeline_report.html`, `pipeline_report.txt`: the completion summary, written only with

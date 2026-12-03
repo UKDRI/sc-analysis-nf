@@ -1,0 +1,45 @@
+name: "adata_getsize"
+description: |
+  Number of cells of an h5ad, written to a text file (for the cell counts per QC step).
+  Local replacement of the nf-core module anndata/getsize, which always counted cells here.
+keywords:
+  - anndata
+  - single-cell
+  - cell count
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:anndata
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+output:
+  size:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.txt:
+          type: file
+          description: Text file holding the number of cells
+          pattern: "*.txt"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

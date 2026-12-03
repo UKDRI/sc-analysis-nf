@@ -1,0 +1,177 @@
+nextflow_pipeline {
+
+    name "Test pipeline: --stage qc_clustering"
+    script "../main.nf"
+    tag "pipeline"
+    tag "qc_clustering"
+
+    // The test profile runs qc_clustering on tests/data/samplesheet.csv (pinned nf-core
+    // test-datasets) with --metadata and --doublet_removal. Each test adds a Matrix Market row
+    // (tests/data/mtx/v3, committed): a samplesheet path is resolved against the launch
+    // directory, so the row needs an absolute path and is written here.
+    // Integration and clustering are not ported yet: the stage ends after quality control.
+    // The h5 row sets automatic_cell_filtering per sample (N-MAD thresholds). The test samples
+    // have no MT- genes, so SCANPY_FILTER skips the mitochondrial criterion there.
+    // Conda on Apple Silicon: celda (decontX) and the R readers have no osx-arm64 build, so their
+    // R environment has to be created once with CONDA_SUBDIR=osx-64; the Python environments
+    // must stay native (numba under Rosetta hangs).
+
+    test("-profile test") {
+
+        when {
+            params {
+                input              = new File("$outputDir/..").with { dir ->
+                    // the test profile's samplesheet plus a Matrix Market row with an absolute path
+                    def rows = new File("${baseDir}/tests/data/samplesheet.csv").readLines()
+                    def mtx = ['mtx', new File("${baseDir}/tests/data/mtx/v3").canonicalPath] + [''] * (rows[0].split(',').size() - 2)
+                    def sheet = new File(dir, 'samplesheet.csv')
+                    sheet.text = (rows + [mtx.join(',')]).join('\n') + '\n'
+                    sheet.canonicalPath
+                }
+                outdir             = "$outputDir"
+                save_intermediates = true
+            }
+        }
+
+        then {
+            // stable_name: all files and folders in outdir with a stable name. No file content
+            // is snapshotted: the h5ads and plots are not byte-stable, and the cell counts after
+            // scrublet vary slightly with the platform
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            def sizes = path("$outputDir/quality_control/sizes/sizes.tsv").readLines()
+            def final_h5ad = { sample -> anndata("$outputDir/quality_control/custom_thresholds/${sample}_filtered.h5ad") }
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    // number of successful tasks
+                    workflow.trace.succeeded().size(),
+                    // the versions file without the Nextflow version (tested on several versions)
+                    removeNextflowVersion("$outputDir/pipeline_info/qc_clustering_software_mqc_versions.yml"),
+                    stable_name,
+                    // cells before scrublet (the input sizes): header, unfiltered, filtered
+                    sizes.findAll { line -> line.split('\t')[0] in ['state', 'unfiltered', 'filtered'] }
+                ).match() },
+                // the rows after scrublet are checked for their names only
+                { assert sizes[0].split('\t') as List == ['state', 'SRR28679756', 'SRR28679759', 'h5', 'mtx', 'total'] },
+                { assert sizes.collect { line -> line.split('\t')[0] }.drop(1) == ['unfiltered', 'filtered', 'dedoubleted', 'thresholded'] },
+                // scrublet's calls, the sample and its metadata in every sample
+                { assert ['SRR28679756', 'SRR28679759', 'h5', 'mtx'].every { sample ->
+                    def obs = final_h5ad(sample).obs.colnames
+                    ['sample', 'condition', 'doublet_score', 'predicted_doublet'].every { col -> col in obs }
+                } },
+                // decontX (per-sample 'decontx' with the global 'none') writes its own layer
+                { assert 'ambient_corrected_decontx' in final_h5ad('SRR28679756').layers },
+                { assert !('ambient_corrected_decontx' in final_h5ad('SRR28679759').layers) },
+                // the per-sample min_genes 80 of SRR28679759 instead of the global 10 (QC_RAW's
+                // n_genes_by_counts: SCANPY_FILTER's n_genes is recounted after gene filtering)
+                { assert final_h5ad('SRR28679759').obs.get('n_genes_by_counts').data.every { n -> n >= 80 } },
+                // automatic_cell_filtering only on the h5 row (per-sample override), keeping cells
+                { assert 'n_mads_obs_thresholds' in final_h5ad('h5').uns },
+                { assert final_h5ad('h5').n_obs > 0 },
+                { assert ['SRR28679756', 'SRR28679759', 'mtx'].every { sample -> !('n_mads_obs_thresholds' in final_h5ad(sample).uns) } }
+            )
+        }
+    }
+
+    test("-profile test -stub") {
+
+        options "-stub"
+
+        when {
+            params {
+                input  = new File("$outputDir/..").with { dir ->
+                    // the test profile's samplesheet plus a Matrix Market row with an absolute path
+                    def rows = new File("${baseDir}/tests/data/samplesheet.csv").readLines()
+                    def mtx = ['mtx', new File("${baseDir}/tests/data/mtx/v3").canonicalPath] + [''] * (rows[0].split(',').size() - 2)
+                    def sheet = new File(dir, 'samplesheet.csv')
+                    sheet.text = (rows + [mtx.join(',')]).join('\n') + '\n'
+                    sheet.canonicalPath
+                }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.trace.succeeded().size(),
+                    removeNextflowVersion("$outputDir/pipeline_info/qc_clustering_software_mqc_versions.yml"),
+                    // no intermediates without --save_intermediates
+                    stable_name
+                ).match() },
+                { assert path("$outputDir/pipeline_info/params.json").json.stage == 'qc_clustering' }
+            )
+        }
+    }
+
+    test("--doublet_removal without doublet detection fails") {
+
+        options "-stub"
+
+        when {
+            params {
+                outdir            = "$outputDir"
+                doublet_detection = 'none'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("--doublet_removal needs a doublet detection method") } }
+            )
+        }
+    }
+
+    test("an unsupported input file fails") {
+
+        options "-stub"
+
+        when {
+            params {
+                input  = new File("$outputDir/..").with { dir ->
+                    def txt = new File(dir, 'matrix.txt')
+                    txt.text = ''
+                    def sheet = new File(dir, 'samplesheet_txt.csv')
+                    sheet.text = "sample,filtered\ns1,${txt.canonicalPath}\n"
+                    sheet.canonicalPath
+                }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("Unsupported filtered input for sample s1: matrix.txt") } }
+            )
+        }
+    }
+
+    test("a duplicate sample id fails validation") {
+
+        options "-stub"
+
+        when {
+            params {
+                input  = new File("$outputDir/..").with { dir ->
+                    def rows = new File("${baseDir}/tests/data/samplesheet.csv").readLines()
+                    def sheet = new File(dir, 'samplesheet_duplicate.csv')
+                    sheet.text = (rows + [rows[1]]).join('\n') + '\n'
+                    sheet.canonicalPath
+                }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                // nf-schema prints the details to stderr
+                { assert (workflow.stdout + workflow.stderr).any { line -> line.contains('Detected duplicate entries: [sample:SRR28679756]') } }
+            )
+        }
+    }
+}

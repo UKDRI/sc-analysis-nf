@@ -1,0 +1,59 @@
+{
+    "removes doublets - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_dedoubleted.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "test_dedoubleted_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "2": [
+                    "versions.yml:md5,76c3cdad413d09046acb3a3deaad3fe6"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_dedoubleted.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "multiqc_files": [
+                    "test_dedoubleted_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "versions": [
+                    "versions.yml:md5,76c3cdad413d09046acb3a3deaad3fe6"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T22:48:51.478015",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "removes the cells scrublet called doublets": {
+        "content": [
+            "test_dedoubleted.h5ad",
+            "test_dedoubleted_mqc.json",
+            {
+                "ADATA_REMOVEDOUBLETS": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:48:40.910625",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

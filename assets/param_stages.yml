@@ -13,6 +13,8 @@ stages:
 # Each $defs group of nextflow_schema.json belongs to `common` or to a list of stages.
 groups:
   input_output_options: common
+  sample_metadata_options: [qc_clustering]
+  quality_control_options: [qc_clustering]
   generic_options: common
 
 # Per-stage changes to a property of a common group, applied to that stage's schema only.
@@ -23,7 +25,8 @@ stage_overrides:
       pattern: "^\\S+\\.csv$"
       mimetype: text/csv
       description: Samplesheet with one row per sample
-      help_text: A comma-separated file with a header row and one row per sample. Its columns are defined when the qc_clustering stage is ported.
+      help_text: A comma-separated file with a header row and one row per sample, validated against assets/schema_input.json. Each row names a sample and its filtered matrix (h5ad, 10x h5, rds, csv or a Matrix Market directory); see the usage documentation for all columns.
+      schema: assets/schema_input.json
   downstream:
     input:
       pattern: "^\\S+\\.h5ad$"

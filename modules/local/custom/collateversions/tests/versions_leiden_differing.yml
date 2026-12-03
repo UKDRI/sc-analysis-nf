@@ -1,0 +1,4 @@
+# The same short process name as versions_leiden.yml with another scanpy version: kept as "a, b"
+"DOWNSTREAM:SCANPY_LEIDEN":
+  python: 3.11.11
+  scanpy: 1.10.4

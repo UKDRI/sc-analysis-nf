@@ -36,6 +36,58 @@
             "train_models",
             "annotate"
         ],
+        "save_intermediates": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
+        "metadata": [
+            "qc_clustering"
+        ],
+        "metadata_sample_col": [
+            "qc_clustering"
+        ],
+        "doublet_detection": [
+            "qc_clustering"
+        ],
+        "doublet_removal": [
+            "qc_clustering"
+        ],
+        "ambient_correction": [
+            "qc_clustering"
+        ],
+        "ambient_corrected_integration": [
+            "qc_clustering"
+        ],
+        "automatic_cell_filtering": [
+            "qc_clustering"
+        ],
+        "filtering_keep_outliers": [
+            "qc_clustering"
+        ],
+        "min_cells": [
+            "qc_clustering"
+        ],
+        "min_counts_gene": [
+            "qc_clustering"
+        ],
+        "min_genes": [
+            "qc_clustering"
+        ],
+        "max_genes": [
+            "qc_clustering"
+        ],
+        "min_counts": [
+            "qc_clustering"
+        ],
+        "max_counts": [
+            "qc_clustering"
+        ],
+        "max_mito_percentage": [
+            "qc_clustering"
+        ],
         "publish_dir_mode": [
             "qc_clustering",
             "downstream",

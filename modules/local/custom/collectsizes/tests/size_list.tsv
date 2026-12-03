@@ -1,0 +1,9 @@
+sample	state	size
+s1	unfiltered	1000
+s1	filtered	900
+s2	filtered	500
+s1	thresholded	700
+s2	thresholded	400
+s1	dedoubleted	850
+s2	dedoubleted	480
+s2	unfiltered	600

@@ -1,0 +1,88 @@
+{
+    "scrublet with doublet removal - stub": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "test",
+                        "batch_col": "sample"
+                    },
+                    "test_dedoubleted.h5ad"
+                ]
+            ],
+            [
+                [
+                    {
+                        "id": "test",
+                        "batch_col": "sample"
+                    },
+                    "test_scrublet.h5ad"
+                ]
+            ],
+            [
+                {
+                    "DOUBLET_DETECTION:ADATA_REMOVEDOUBLETS": {
+                        "python": "stub",
+                        "anndata": "stub",
+                        "pandas": "stub"
+                    }
+                },
+                {
+                    "DOUBLET_DETECTION:SCANPY_SCRUBLET": {
+                        "python": "stub",
+                        "scanpy": "stub",
+                        "scikit-image": "stub"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:20:14.634508",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "scrublet with doublet removal": {
+        "content": [
+            [
+                {
+                    "DOUBLET_DETECTION:ADATA_REMOVEDOUBLETS": {
+                        "anndata": "0.12.2",
+                        "pandas": "2.3.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "DOUBLET_DETECTION:SCANPY_SCRUBLET": {
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4",
+                        "scikit-image": "0.25.2"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:41:51.698621",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "scrublet": {
+        "content": [
+            [
+                {
+                    "DOUBLET_DETECTION:SCANPY_SCRUBLET": {
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4",
+                        "scikit-image": "0.25.2"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:40:36.881218",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

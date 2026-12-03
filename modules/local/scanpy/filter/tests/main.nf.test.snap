@@ -1,0 +1,104 @@
+{
+    "automatic thresholds without MT- genes skip the mito criterion": {
+        "content": [
+            2920,
+            2189
+        ],
+        "timestamp": "2026-12-03T00:10:57.652712",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "fixed thresholds with upper limits and a fractional mito percentage": {
+        "content": [
+            126,
+            120
+        ],
+        "timestamp": "2026-12-03T00:09:39.720913",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "automatic thresholds with MT- genes, outliers kept": {
+        "content": [
+            150,
+            16
+        ],
+        "timestamp": "2026-12-03T00:10:26.681969",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "automatic thresholds: an N-MAD mito bound of 0 falls back to max_mito_percentage": {
+        "content": [
+            131,
+            120
+        ],
+        "timestamp": "2026-12-03T00:32:54.778584",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "fixed thresholds without upper limits, no MT- genes": {
+        "content": [
+            "test_filtered.h5ad",
+            "test_filtered_mqc.json",
+            3150,
+            2326,
+            {
+                "SCANPY_FILTER": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                }
+            }
+        ],
+        "timestamp": "2026-12-03T00:08:52.051345",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "filters cells - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "test_filtered_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "2": [
+                    "versions.yml:md5,fe8e438d2890c74e52e227c0d36e88ae"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "multiqc_files": [
+                    "test_filtered_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "versions": [
+                    "versions.yml:md5,fe8e438d2890c74e52e227c0d36e88ae"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-03T00:11:47.376286",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

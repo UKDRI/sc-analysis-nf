@@ -1,0 +1,62 @@
+name: "adata_readrds"
+description: |
+  Read an .rds file holding a Seurat or SingleCellExperiment object into an h5ad
+  (Seurat objects are converted with Seurat::as.SingleCellExperiment, then with anndata2ri)
+keywords:
+  - single-cell
+  - rds
+  - seurat
+  - singlecellexperiment
+  - anndata
+tools:
+  - anndata2ri:
+      description: Convert between AnnData and SingleCellExperiment
+      homepage: https://github.com/theislab/anndata2ri
+      documentation: https://icb-anndata2ri.readthedocs-hosted.com
+      tool_dev_url: https://github.com/theislab/anndata2ri
+      licence: ["GPL-3.0-or-later"]
+      identifier: ""
+  - rpy2:
+      description: Python interface to the R language
+      homepage: https://rpy2.github.io
+      documentation: https://rpy2.github.io/doc.html
+      tool_dev_url: https://github.com/rpy2/rpy2
+      licence: ["GPL-2.0-or-later"]
+      identifier: ""
+  - seurat:
+      description: R toolkit for single cell genomics
+      homepage: https://satijalab.org/seurat/
+      documentation: https://satijalab.org/seurat/
+      tool_dev_url: https://github.com/satijalab/seurat
+      doi: 10.1016/j.cell.2021.04.048
+      licence: ["MIT"]
+      identifier: biotools:seurat
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information; meta.type ('filtered' or 'unfiltered')
+          is part of the default prefix
+          e.g. `[ id:'sample1', type:'filtered' ]`
+    - rds:
+        type: file
+        description: Seurat or SingleCellExperiment object
+        pattern: "*.{rds,RDS}"
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object (default name `<id>_converted_<type>.h5ad`)
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

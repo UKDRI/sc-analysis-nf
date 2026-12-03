@@ -1,0 +1,226 @@
+{
+    "without doublet detection and ambient correction": {
+        "content": [
+            [
+                "state\ttest\ttotal",
+                "unfiltered\t300000\t300000",
+                "filtered\t12940\t12940",
+                "thresholded\t12848\t12848"
+            ],
+            12848,
+            2582,
+            [
+                {
+                    "QUALITY_CONTROL:COLLECT_SIZES": {
+                        "pandas": "2.3.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_FILTERED_SIZE": {
+                        "anndata": "0.12.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_THRESHOLDED_SIZE": {
+                        "anndata": "0.12.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_UNFILTERED_SIZE": {
+                        "anndata": "0.12.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:QC_RAW": {
+                        "matplotlib": "3.10.5",
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:SCANPY_FILTER": {
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:44:55.338975",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "with scrublet, doublet removal and decontX": {
+        "content": [
+            [
+                {
+                    "QUALITY_CONTROL:AMBIENT_CORRECTION:CELDA_DECONTX": {
+                        "r": "4.5.3",
+                        "anndataR": "1.2.1",
+                        "celda": "1.26.0"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:COLLECT_SIZES": {
+                        "pandas": "2.3.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:DOUBLET_DETECTION:ADATA_REMOVEDOUBLETS": {
+                        "anndata": "0.12.2",
+                        "pandas": "2.3.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:DOUBLET_DETECTION:SCANPY_SCRUBLET": {
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4",
+                        "scikit-image": "0.25.2"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_DEDOUBLETED_SIZE": {
+                        "anndata": "0.12.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_FILTERED_SIZE": {
+                        "anndata": "0.12.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_THRESHOLDED_SIZE": {
+                        "anndata": "0.12.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_UNFILTERED_SIZE": {
+                        "anndata": "0.12.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:QC_RAW": {
+                        "matplotlib": "3.10.5",
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:SCANPY_FILTER": {
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:47:15.869007",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "with scrublet, doublet removal and decontX - stub": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "test",
+                        "batch_col": "sample",
+                        "counts_layer": "X"
+                    },
+                    "test_filtered.h5ad"
+                ]
+            ],
+            [
+                [
+                    {
+                        "id": "sizes"
+                    },
+                    "sizes.tsv"
+                ]
+            ],
+            [
+                {
+                    "QUALITY_CONTROL:AMBIENT_CORRECTION:CELDA_DECONTX": {
+                        "r": "stub",
+                        "anndataR": "stub",
+                        "celda": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:COLLECT_SIZES": {
+                        "python": "stub",
+                        "pandas": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:DOUBLET_DETECTION:ADATA_REMOVEDOUBLETS": {
+                        "python": "stub",
+                        "anndata": "stub",
+                        "pandas": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:DOUBLET_DETECTION:SCANPY_SCRUBLET": {
+                        "python": "stub",
+                        "scanpy": "stub",
+                        "scikit-image": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_DEDOUBLETED_SIZE": {
+                        "python": "stub",
+                        "anndata": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_FILTERED_SIZE": {
+                        "python": "stub",
+                        "anndata": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_THRESHOLDED_SIZE": {
+                        "python": "stub",
+                        "anndata": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:GET_UNFILTERED_SIZE": {
+                        "python": "stub",
+                        "anndata": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:QC_RAW": {
+                        "python": "stub",
+                        "scanpy": "stub",
+                        "matplotlib": "stub"
+                    }
+                },
+                {
+                    "QUALITY_CONTROL:SCANPY_FILTER": {
+                        "python": "stub",
+                        "scanpy": "stub"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:48:11.197292",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
