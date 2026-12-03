@@ -4,8 +4,8 @@ process SCANPY_SCRUBLET {
 
     conda "${moduleDir}/environment.yml"
     // Built from containers/scanpy-ukdri-suite/Dockerfile (the base plus scikit-image)
-    // TODO: pin the digest once docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2 is pushed
-    container "docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2"
+    // docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2
+    container "docker.io/nhecker/scanpy-ukdri-suite@sha256:4516240c15d5e8bf434497904741a6587d8327846f70ca7481843258abeab248"
 
     input:
     tuple val(meta), path(h5ad), val(batch_col)

@@ -27,7 +27,8 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   stage publishes the per-sample filtered h5ad files and stops before integration and clustering.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
-  scrublet) and a registry check for every container reference (`tests/containers/`).
+  scrublet) and a registry check for every container reference (`tests/containers/`). Every image
+  is pinned by digest; references are digest-only so that Singularity/Apptainer can pull them.
 - Checks: `scripts/check_nextflow.sh` (Nextflow lint plus checks for deprecated and discouraged
   constructs), `scripts/sync_params.py --check`, nf-test tests, CI on GitHub Actions.
 

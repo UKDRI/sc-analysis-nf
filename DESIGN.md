@@ -572,12 +572,15 @@ AN = `annotate`.
   `_scrublet/core.py`), and the base has no scikit-image as far as its build history shows:
   the base has none, so scrublet runs on `scanpy-ukdri-suite:1.11.4-2`, which adds
   `scikit-image==0.25.2` (the fork's Wave pin).
-- **Rules**: pin every tool version; pin images by digest; a changed image gets a new tag; each
-  module's `environment.yml` matches its image; images are `linux/amd64`.
+- **Rules**: pin every tool version; pin images by digest, written digest-only
+  (`<image>@sha256:<digest>`) with the tag in a `// <image>:<tag>` comment directly above, because
+  Singularity/Apptainer reject a reference with both a tag and a digest; a changed image gets a
+  new tag; each module's `environment.yml` matches its image; images are `linux/amd64`.
 - **Container check** (fork A7.5): `tests/containers/check_containers.sh` resolves every
   `container` reference against its registry and fails on any miss, on
-  `CONTAINER_REGISTRY_MISSING`, and on Docker Hub references pinned by a mutable tag only. Run per
-  PR and nightly.
+  `CONTAINER_REGISTRY_MISSING`, on Docker Hub references pinned by a mutable tag only, and on a
+  reference with both a tag and a digest or without a matching tag comment; a tag that no longer
+  points at the pinned digest is a warning. Run per PR and nightly.
 
 ## 8. Nextflow, module and subworkflow standards
 

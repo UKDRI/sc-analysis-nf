@@ -428,7 +428,8 @@ process SCANPY_LEIDEN {
     label 'process_medium'
 
     conda "${moduleDir}/environment.yml"
-    container "docker.io/gcfntnu/scanpy:1.11.4@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44"
+    // docker.io/gcfntnu/scanpy:1.11.4
+    container "docker.io/gcfntnu/scanpy@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44"
 
     input:
     tuple val(meta), path(h5ad, arity: 1)
@@ -479,6 +480,10 @@ built `FROM` it. See `DESIGN.md` (Containers) and `containers/README.md`.
   as pip constraints, ending in an import/version check, with a **new tag**. The user builds and
   pushes it; say so in your summary, with the build command.
 - Pin images by digest once the digest is known; keep `environment.yml` in line with the image.
+  The `container` reference is **digest only** (`<image>@sha256:<digest>`), with the tag in a
+  `// <image>:<tag>` comment on the line above: Singularity/Apptainer (containers/image) reject a
+  reference with both a tag and a digest ("Docker references with both a tag and digest are
+  currently not supported"), while Docker accepts both forms.
 - Exceptions are named in `DESIGN.md` (scvi-tools image, R image for decontX, MultiQC).
 
 ## conf/modules.config

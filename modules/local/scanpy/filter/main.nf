@@ -3,7 +3,8 @@ process SCANPY_FILTER {
     label 'process_low'
 
     conda "${moduleDir}/environment.yml"
-    container "docker.io/gcfntnu/scanpy:1.11.4@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44"
+    // docker.io/gcfntnu/scanpy:1.11.4
+    container "docker.io/gcfntnu/scanpy@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44"
 
     input:
     // Per-sample thresholds; an unset max_genes / max_counts is '' (no upper limit)

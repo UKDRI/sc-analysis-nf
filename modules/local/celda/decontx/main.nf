@@ -4,7 +4,8 @@ process CELDA_DECONTX {
 
     conda "${moduleDir}/environment.yml"
     // Built from containers/seurat-ukdri-suite/Dockerfile (R 4.5 for anndataR 1.2.1, see containers/README.md)
-    container "docker.io/nhecker/seurat-ukdri-suite:5.5.1-1@sha256:3c60267acff7e270b9eb579f7c92aebbb55743b28608425efd3a16d0d6683eca"
+    // docker.io/nhecker/seurat-ukdri-suite:5.5.1-1
+    container "docker.io/nhecker/seurat-ukdri-suite@sha256:3c60267acff7e270b9eb579f7c92aebbb55743b28608425efd3a16d0d6683eca"
 
     input:
     // raw: the unfiltered matrix as background, or [] for none; staged in its own directory, so its
