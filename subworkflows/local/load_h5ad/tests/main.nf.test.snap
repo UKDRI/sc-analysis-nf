@@ -94,7 +94,6 @@
                 {
                     "LOAD_H5AD:ADATA_READRDS": {
                         "anndata": "0.12.2",
-                        "anndata2ri": "2.0.1",
                         "pandas": "2.3.2",
                         "rpy2": "3.6.2",
                         "seurat": "5.1.0"
@@ -103,7 +102,6 @@
                 {
                     "LOAD_H5AD:ADATA_READRDS": {
                         "anndata": "0.12.2",
-                        "anndata2ri": "2.0.1",
                         "pandas": "2.3.2",
                         "rpy2": "3.6.2",
                         "seurat": "5.1.0"
@@ -112,7 +110,6 @@
                 {
                     "LOAD_H5AD:ADATA_READRDS": {
                         "anndata": "0.12.2",
-                        "anndata2ri": "2.0.1",
                         "pandas": "2.3.2",
                         "rpy2": "3.6.2",
                         "seurat": "5.1.0"
@@ -135,10 +132,10 @@
                 }
             ]
         ],
-        "timestamp": "2026-12-03T00:22:50.858256",
+        "timestamp": "2026-12-04T16:16:44.633788",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.10.7"
+            "nextflow": "26.10.3"
         }
     },
     "every input type - stub": {

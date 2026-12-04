@@ -1,22 +1,30 @@
 ---
 # yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json
-# Same package versions as docker.io/gcfntnu/scanpy:1.11.4 (image built 2025-08-26; its conda-meta).
-# The image installs anndata2ri from git main with pip (2.1.dev4), which conda does not have: 2.0.1 is
-# the latest conda release. rpy2, r-base, r-seurat, r-seuratobject and
-# bioconductor-singlecellexperiment are the image's conda versions.
+# Same package versions as docker.io/gcfntnu/scanpy:1.11.4 (image built 2025-08-26; its conda-meta),
+# except anndata2ri (accepted drift, see below): rpy2, r-base, r-seurat, r-seuratobject, r-matrix,
+# bioconductor-singlecellexperiment, scipy and tzlocal are the image's conda versions. Exact pins
+# (==) where conda's `=` would also match a later patch release (anndata2ri=2.0 matches 2.0.1).
 channels:
   - conda-forge
   - bioconda
 dependencies:
   - conda-forge::python=3.11.11
   - conda-forge::numpy=2.2.6
+  - conda-forge::scipy=1.16.1
   - conda-forge::anndata=0.12.2
   - conda-forge::pandas=2.3.2
   - conda-forge::h5py=3.13.0
   - conda-forge::pyyaml=6.0.2
   - conda-forge::rpy2=3.6.2
-  - bioconda::anndata2ri=2.0.1
+  - conda-forge::tzlocal==5.3
+  # Accepted drift: the image reports anndata2ri 2.1.dev4. It installs anndata2ri with pip from git
+  # (theislab/anndata2ri, commit 92b5ac2, which is the v2.0 release plus four CI-only commits;
+  # hatch-vcs names it 2.1.dev4). No conda channel or PyPI has 2.1.dev4, so conda pins 2.0, the release
+  # with the same source. The conversion is the same; versions.yml says "2.0" here and "2.1.dev4" in
+  # the container.
+  - bioconda::anndata2ri==2.0
   - conda-forge::r-base=4.4.1
   - conda-forge::r-seurat=5.1.0
   - conda-forge::r-seuratobject=5.1.0
+  - conda-forge::r-matrix=1.7_3
   - bioconda::bioconductor-singlecellexperiment=1.28.0

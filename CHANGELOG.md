@@ -29,6 +29,8 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
   is pinned by digest; references are digest-only so that Singularity/Apptainer can pull them.
+  Each module's conda environment matches its image; the known differences (anndata2ri in the
+  `.rds` reader, MKL vs OpenBLAS) are listed in `containers/README.md`.
 - Checks: `scripts/check_nextflow.sh` (Nextflow lint plus checks for deprecated and discouraged
   constructs), `scripts/sync_params.py --check`, nf-test tests, CI on GitHub Actions. The `test`
   profile caps every task at 2 CPUs and 7 GB, the size of the GitHub-hosted runners.

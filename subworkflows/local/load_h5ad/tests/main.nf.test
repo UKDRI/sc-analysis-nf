@@ -31,6 +31,18 @@ nextflow_workflow {
 
         then {
             def samples = workflow.out.h5ad.collectEntries { row -> [row[0].id, row] }
+            // anndata2ri reports 2.0 with conda and 2.1.dev4 in the image (installed from git; the
+            // same code): an accepted difference, see containers/README.md ("Known differences") and
+            // modules/local/adata/readrds/environment.yml. It is checked against the two accepted
+            // values (conda 2.0, image 2.1.dev4), and left out of the snapshot, which must match on
+            // every profile.
+            def versions = workflow.out.versions.collect { versions_yml -> path(versions_yml).yaml }
+            def readrds = versions.findAll { yaml -> yaml.containsKey('LOAD_H5AD:ADATA_READRDS') }
+            def portable_versions = versions.collect { yaml ->
+                yaml.collectEntries { process, tools ->
+                    [process, process == 'LOAD_H5AD:ADATA_READRDS' ? tools.findAll { tool, _version -> tool != 'anndata2ri' } : tools]
+                }
+            }
             assertAll(
                 { assert workflow.success },
                 // one item per sample, with the original meta (no type) and the unfiltered slot
@@ -43,10 +55,13 @@ nextflow_workflow {
                 // the converted files only: 5 filtered (all but the h5ad) and 1 unfiltered
                 { assert workflow.out.converted.size() == 6 },
                 { assert workflow.out.converted.collect { row -> "${row[0].id}:${row[0].type}" }.toSorted() == ['csv:filtered', 'h5:filtered', 'mtx:filtered', 'sce:filtered', 'sce:unfiltered', 'seurat:filtered'] },
+                // sce filtered and unfiltered, seurat filtered
+                { assert readrds.size() == 3 },
+                { assert readrds.every { yaml -> yaml['LOAD_H5AD:ADATA_READRDS'].anndata2ri.toString() in ['2.0', '2.1.dev4'] } },
                 { assert snapshot(
                     workflow.out.converted.collect { row -> [row[0], file(row[1]).name] }.toSorted { row -> "${row[0].id}:${row[0].type}" },
                     workflow.out.converted.collect { row -> [row[0].id, row[0].type, anndata(row[1]).n_obs, anndata(row[1]).n_vars] }.toSorted { row -> "${row[0]}:${row[1]}" },
-                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                    portable_versions.toSorted { yaml -> yaml.keySet()[0] },
                 ).match() }
             )
         }

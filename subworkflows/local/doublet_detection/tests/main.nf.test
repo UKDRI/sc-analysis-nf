@@ -91,7 +91,8 @@ nextflow_workflow {
                 { assert workflow.success },
                 { assert workflow.out.dedoubleted.size() == 1 },
                 { assert file(workflow.out.h5ad[0][1]).name == file(workflow.out.dedoubleted[0][1]).name },
-                { assert !(true in adata.obs.get('predicted_doublet').unique()) },
+                // nft-anndata returns the boolean column as strings
+                { assert adata.obs.get('predicted_doublet').unique().collect { value -> value.toString().toLowerCase() } == ['false'] },
                 { assert snapshot(
                     workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
                 ).match() }

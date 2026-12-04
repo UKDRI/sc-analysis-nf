@@ -99,7 +99,8 @@ nextflow_workflow {
                 { assert sizes.collect { line -> line.split('\t')[0] }.drop(1) == ['unfiltered', 'filtered', 'dedoubleted', 'thresholded'] },
                 { assert 'doublet_score' in adata.obs.colnames },
                 // doublet removal leaves no predicted doublet
-                { assert !(true in adata.obs.get('predicted_doublet').unique()) },
+                // nft-anndata returns the boolean column as strings
+                { assert adata.obs.get('predicted_doublet').unique().collect { value -> value.toString().toLowerCase() } == ['false'] },
                 { assert 'ambient_corrected_decontx' in adata.layers },
                 { assert workflow.out.scrublet_h5ad.size() == 1 },
                 { assert workflow.out.dedoubleted_h5ad.size() == 1 },

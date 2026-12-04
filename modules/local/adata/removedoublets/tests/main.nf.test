@@ -9,28 +9,16 @@ nextflow_process {
     tag "adata"
     tag "adata/removedoublets"
 
-    test("removes the cells scrublet called doublets") {
+    // The inputs are fixtures with fixed doublet calls (tests/make_fixtures.py), not SCANPY_SCRUBLET
+    // output: scrublet's automatic threshold on the public test sample calls a few cells or none,
+    // depending on the platform
 
-        setup {
-            run("SCANPY_SCRUBLET") {
-                script "../../../scanpy/scrublet/main.nf"
-                process {
-                    """
-                    input[0] = channel.of([
-                        [ id: 'test' ],
-                        file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
-                        ''
-                    ])
-                    input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
-                    """
-                }
-            }
-        }
+    test("removes the cells called doublets") {
 
         when {
             process {
                 """
-                input[0] = SCANPY_SCRUBLET.out.h5ad
+                input[0] = channel.of([ [ id: 'test' ], file("${moduleDir}/tests/doublets.h5ad", checkIfExists: true) ])
                 """
             }
         }
@@ -38,18 +26,44 @@ nextflow_process {
         then {
             def adata = anndata(process.out.h5ad[0][1])
             def mqc = path(process.out.multiqc_files[0]).json
-            def nRemoved = (mqc.data =~ /(\d+) of 7373 cells removed/)[0][1] as Integer
             assertAll(
                 { assert process.success },
+                // 7 of the 40 cells are called doublets; they have doublet_score 0.9, the others 0.1
+                { assert mqc.data.contains('7 of 40 cells removed') },
+                { assert adata.n_obs == 33 },
                 // nft-anndata gives the boolean column's values as text
                 { assert adata.obs.get('predicted_doublet').unique().collect { value -> value.toString().toLowerCase() } == [ 'false' ] },
-                { assert nRemoved > 0 },
-                { assert adata.n_obs == 7373 - nRemoved },
+                { assert adata.obs.get('doublet_score').data.every { score -> score < 0.5 } },
                 { assert snapshot(
                     file(process.out.h5ad[0][1]).name,
                     file(process.out.multiqc_files[0]).name,
+                    adata.n_obs,
+                    adata.n_vars,
                     path(process.out.versions[0]).yaml
                 ).match() }
+            )
+        }
+    }
+
+    test("keeps the cells without a call") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file("${moduleDir}/tests/doublets_missing.h5ad", checkIfExists: true) ])
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                // 3 cells without a call (NA) count as not doublets; the same 7 doublets are removed
+                { assert path(process.out.multiqc_files[0]).json.data.contains('7 of 40 cells removed') },
+                { assert adata.n_obs == 33 },
+                // the cells without a call (make_fixtures.py MISSING) are among those kept
+                { assert ['cell_00', 'cell_01', 'cell_02'].every { cell -> cell in adata.obs.rownames } }
             )
         }
     }

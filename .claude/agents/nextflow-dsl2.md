@@ -630,6 +630,12 @@ When nf-test runs in parallel (another agent, CI shards), set your own `NFT_WORK
 still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` into the launch directory, which the
 gates skip and `.gitignore` covers. Clean them up when you're done.
 
+Run locally only the nf-test tests of what you changed (real and stub), plus the pipeline
+tests' stub variants; the real pipeline test only when the workflow wiring changed. CI runs the
+full suite on the push. Local runs are slow (conda, Rosetta for decontX, the 2-CPU cap): don't
+rerun whole suites to confirm a small change, except after a change to shared test config
+(`conf/test.config`, `nf-test.config`).
+
 Run Nextflow and nf-test with `NXF_AGENT_MODE=false`. Nextflow detects AI agents (e.g. Claude
 Code's `CLAUDECODE`) and switches to an agent output mode that prints errors, warnings and
 `log.info` to stdout; normally (CI, users) they go to stderr. Tests check messages in

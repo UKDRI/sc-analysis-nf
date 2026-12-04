@@ -10,7 +10,10 @@ keywords:
   - anndata
 tools:
   - anndata2ri:
-      description: Convert between AnnData and SingleCellExperiment
+      description: |
+        Convert between AnnData and SingleCellExperiment. The container has anndata2ri from git
+        (commit 92b5ac2, reported as 2.1.dev4), the conda environment the 2.0 release, which has
+        the same source; versions.yml reports the two version strings.
       homepage: https://github.com/theislab/anndata2ri
       documentation: https://icb-anndata2ri.readthedocs-hosted.com
       tool_dev_url: https://github.com/theislab/anndata2ri

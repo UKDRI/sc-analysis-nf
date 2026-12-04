@@ -3,6 +3,12 @@
 # Same package versions as docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2 (containers/scanpy-ukdri-suite/Dockerfile):
 # the base docker.io/gcfntnu/scanpy:1.11.4 (its conda-meta, including the libraries the result depends
 # on) plus scikit-image, which sc.pp.scrublet imports for its automatic threshold
+# Accepted drift: the image's numpy/scipy/scikit-learn use MKL (libblas 3.9.0 mkl, mkl 2024.2.2) on
+# x86_64; conda gives OpenBLAS (no MKL on osx-arm64, and conda-forge's default on linux-64), which
+# conda cannot match on every platform. The package versions are the same, but the PCA can differ in
+# the last digits, and so can the doublet scores; scrublet's automatic threshold (threshold_minimum)
+# can move with them: on a sample with few doublets it may call a few cells in one and none in the
+# other. The thread count (task.cpus) has the same effect.
 channels:
   - conda-forge
   - bioconda

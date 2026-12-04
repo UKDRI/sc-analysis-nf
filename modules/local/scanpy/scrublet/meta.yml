@@ -5,6 +5,9 @@ description: |
   that has more than one value, scrublet runs per batch. Writes the score distribution plot and
   a MultiQC section; no cells are removed (ADATA_REMOVEDOUBLETS does that). Plot size, dpi and
   font size come from the figure input.
+  The calls are not reproducible across platforms: the container's BLAS (MKL) differs from
+  conda's (OpenBLAS), and the thread count is task.cpus; scrublet's automatic threshold
+  (skimage threshold_minimum) can move with the last digits of the scores.
 keywords:
   - scrublet
   - doublet-detection

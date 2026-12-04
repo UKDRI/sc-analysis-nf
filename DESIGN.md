@@ -578,6 +578,13 @@ AN = `annotate`.
   (`<image>@sha256:<digest>`) with the tag in a `// <image>:<tag>` comment directly above, because
   Singularity/Apptainer reject a reference with both a tag and a digest; a changed image gets a
   new tag; each module's `environment.yml` matches its image; images are `linux/amd64`.
+- **Accepted differences between images and conda** (user decision 2026-12-04): a version the
+  image has but neither conda nor PyPI provides (or a build conda cannot provide on every
+  platform, such as MKL) is not hidden: the module's `environment.yml` pins
+  the nearest release with the same code and says so in a comment, the difference is listed in
+  `containers/README.md`, and test snapshots leave that version out. Current cases: anndata2ri
+  `2.1.dev4` (image, pip from git) vs `2.0` (conda) in `adata/readrds`; MKL (images) vs OpenBLAS
+  (conda), which can change scrublet's doublet calls, so tests do not assert on them.
 - **Container check** (fork A7.5): `tests/containers/check_containers.sh` resolves every
   `container` reference against its registry and fails on any miss, on
   `CONTAINER_REGISTRY_MISSING`, on Docker Hub references pinned by a mutable tag only, and on a

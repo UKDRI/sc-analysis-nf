@@ -47,6 +47,22 @@ character vectors containing `NA` as `nullable-string-array`, which anndata 0.12
 back (`allow_write_nullable_strings is False`). Packages of tools that are not ported (scds, SoupX, Seurat,
 glmGamPoi) stay until a later rebuild with a new tag.
 
+## Known differences between the images and conda
+
+Each module's `environment.yml` matches its image wherever conda can provide the image's version.
+Where it cannot, the difference is accepted and listed here:
+
+- **anndata2ri in `adata/readrds`**: the base image installs anndata2ri with pip from git
+  (theislab/anndata2ri commit `92b5ac2`, the v2.0 release plus four CI-only commits), which reports
+  itself as `2.1.dev4`. Neither conda nor PyPI has that version, so the conda environment pins
+  `anndata2ri==2.0`, the release with the same code. `versions.yml` reports `2.0` under conda and
+  `2.1.dev4` in the container; the `LOAD_H5AD` test snapshot leaves that key out.
+- **BLAS**: numpy, scipy and scikit-learn in the base image use MKL; the conda environments use
+  OpenBLAS (conda-forge has no MKL for osx-arm64). The package versions match, but floating-point
+  results can differ in the last digits. scrublet's automatic threshold (skimage
+  `threshold_minimum`) is sensitive to this, so its doublet calls can differ between conda and the
+  containers, and with the thread count. Tests do not assert on scrublet's calls.
+
 ## Build and push
 
 From the repository root, for each image (example for `scanpy-ukdri-suite`):

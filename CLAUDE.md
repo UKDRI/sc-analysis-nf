@@ -48,8 +48,14 @@ definition file changed in the meantime, include the new rule in the message.
 3. Repeat until there are no `blocking` or `should-fix` findings left (or the user accepts them).
 4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`,
    `prek run --all-files` (the CI pre-commit hooks), a stub run with `-profile test,docker` or
-   `test,conda`, nf-test as far as the machine allows, all with `NXF_AGENT_MODE=false`) and update
-   `README.md`, `docs/usage.md`, `docs/output.md` and `CHANGELOG.md`.
+   `test,conda`, and the nf-test tests of what changed, all with `NXF_AGENT_MODE=false`) and
+   update `README.md`, `docs/usage.md`, `docs/output.md` and `CHANGELOG.md`.
+   **Local nf-test runs cover only what changed**: the real and stub tests of the changed modules
+   and subworkflows, plus the pipeline tests' stub variants; the real pipeline test only when the
+   workflow wiring changed. CI runs the full suite on the push (7 shards, about 10 min). Local runs
+   are slow (conda, Rosetta for decontX, the 2-CPU cap), so don't rerun whole suites to confirm a
+   small change; a change to shared test config (`conf/test.config`, `nf-test.config`) is the
+   exception.
 5. Commit on the branch, push the branch, and tell the user it is ready for a PR, with the review
    outcome and anything not tested.
 

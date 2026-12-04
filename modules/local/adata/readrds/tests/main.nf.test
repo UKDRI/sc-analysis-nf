@@ -9,8 +9,9 @@ nextflow_process {
     tag "adata"
     tag "adata/readrds"
 
-    // The image installs rpy2, anndata2ri, r-seurat and SingleCellExperiment unpinned, so only
-    // the tool names of versions.yml are snapshotted (the conda versions may differ from the image's)
+    // Only the tool names of versions.yml are snapshotted: anndata2ri reports 2.0 under conda and
+    // 2.1.dev4 in the image (pip from git, same source; an accepted drift, see environment.yml and
+    // containers/README.md). The other versions match the image
 
     test("reads a Seurat object") {
 
