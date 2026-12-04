@@ -189,12 +189,12 @@ with rc_context({'figure.figsize': (fig_width, fig_height)}):
     axis_ymax = ax1.get_ylim()[1]
     ax1.vlines(thresholds_metric['n_genes_by_counts'][0], 0, axis_ymax, colors=line_color, linestyles='solid')
     ax1.vlines(thresholds_metric['n_genes_by_counts'][1], 0, axis_ymax, colors=line_color, linestyles='solid')
-    
+
     sns.histplot(adata.obs['total_counts'], kde=True, color=hist_color, edgecolor='black', ax=ax2)
     axis_ymax = ax2.get_ylim()[1]
     ax2.vlines(thresholds_metric['total_counts'][0], 0, axis_ymax, colors=line_color, linestyles='solid')
     ax2.vlines(thresholds_metric['total_counts'][1], 0, axis_ymax, colors=line_color, linestyles='solid')
-    
+
     sns.histplot(adata.obs['pct_counts_mt'], kde=True, color=hist_color, edgecolor='black', ax=ax3)
     axis_ymax = ax3.get_ylim()[1]
     if has_mt_genes:
@@ -271,7 +271,7 @@ adata.write_h5ad(f"{prefix}.h5ad")
 
 # MultiQC
 with open("${prefix}_mqc.json", "w") as f_json:
-    
+
     image_html = ""
 
     with open(path_plt_hist, "rb") as f_plot:
@@ -297,14 +297,14 @@ with open("${prefix}_mqc.json", "w") as f_json:
         image_html += "Thresholds:<br>"
         image_html += "<table style='border-collapse: separate; border-spacing: 0.5em;'>"
         image_html += "<tr style='background-color: #F3F4F6'><th>Metric</th><th>lower bound</th><th>upper bound</th></tr>"
-        for metric in ['n_genes_by_counts', 'total_counts', 'pct_counts_mt']: 
+        for metric in ['n_genes_by_counts', 'total_counts', 'pct_counts_mt']:
             lower = thresholds_metric[metric][0]
             upper = thresholds_metric[metric][1]
             if metric in skipped_criteria:
                 lower = upper = 'skipped'
             image_html += f"<tr style='background-color: #E0F2FE'><td>{metric}</td><td>{lower}</td><td>{upper}</td></tr>"
         image_html += '</table><br>'
-        
+
         if automatic_filtering:
             image_html += 'The thresholds were determined using the following number of MADs:<br>'
             image_html += "<table style='border-collapse: separate; border-spacing: 0.5em;'>"
@@ -315,7 +315,7 @@ with open("${prefix}_mqc.json", "w") as f_json:
                 upper = namds_metric[metric]['upper']
                 image_html += f"<tr style='background-color: #E0F2FE'><td>{metric}</td><td>{lower}</td><td>{upper}</td></tr>"
             image_html += '</table><br>'
-        
+
         image_html += '</figcaption></figure>'
 
 

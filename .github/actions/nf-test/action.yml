@@ -19,6 +19,32 @@ inputs:
 runs:
   using: "composite"
   steps:
+    # The hosted runners have about 14 GB of free disk, and every profile needs most of it. The
+    # container images are about 5 GB compressed (gcfntnu/scanpy, the scanpy suite built FROM it
+    # and sharing its layers, the seurat suite), far more once unpacked or converted to
+    # Singularity images; the conda profile builds 8 environments (2 of them R), an estimated
+    # 10-15 GB. Docker (/var/lib/docker), the Singularity cache ($NXF_SINGULARITY_CACHEDIR in the
+    # workspace), the conda environments (in the work directory) and the toolchains removed here
+    # all live on the root filesystem. Runs before setup-python, which installs into
+    # /opt/hostedtoolcache, so only CodeQL is removed from there.
+    - name: Free runner disk space
+      shell: bash
+      run: |
+        df -h / "${GITHUB_WORKSPACE}"
+        sudo rm -rf \
+          /usr/share/dotnet \
+          /usr/local/lib/android \
+          /opt/ghc \
+          /usr/local/.ghcup \
+          /opt/hostedtoolcache/CodeQL \
+          /usr/local/share/boost \
+          /usr/share/swift \
+          /usr/local/share/powershell \
+          /usr/local/share/chromium \
+          /opt/microsoft/msedge \
+          /opt/google/chrome
+        df -h / "${GITHUB_WORKSPACE}"
+
     - name: Setup Nextflow
       uses: nf-core/setup-nextflow@v3
       with:
@@ -108,4 +134,7 @@ runs:
       if: always()
       shell: bash
       run: |
+        # The disk use of this run, to show the margin left
+        df -h /
+        sudo du -sh /var/lib/docker "$NXF_SINGULARITY_CACHEDIR" ~/.apptainer/cache 2>/dev/null || true
         sudo rm -rf /home/ubuntu/tests/

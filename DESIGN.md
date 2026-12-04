@@ -735,8 +735,9 @@ The agent files hold the details; these are the rules a review checks.
   `versions.yml` rule; `custom/writefile` is also exempt from the template, stub, container and
   `environment.yml` rules (below). `custom/collateversions`' stub runs its template (an exception
   to "a stub never calls the template"), so stub pipeline tests show a missing
-  `ch_versions.mix(...)` as a missing key; stub runs therefore need a container or conda
-  profile (CI uses `-profile test,docker -stub`).
+  `ch_versions.mix(...)` as a missing key; stub runs therefore need `python3` with PyYAML: a
+  container or conda profile, or installed on the runner (CI's selector check runs
+  `-profile test -stub` without containers, since the images would fill the runner's disk).
 - **`exec:` exception, `custom/writefile` only**: input `tuple val(name), val(text)`, output
   `path(name), emit: file`; the `exec:` block writes `task.workDir.resolve(name).text = text`, with
   `executor 'local'` (otherwise grid executors log a fallback warning for every process) and fixed
@@ -778,7 +779,7 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | #22 no post-filter QC / MultiQC in later stages | `QC_FILTERED` not ported; reports documented as the view |
 | #23 `.pkl` hand-offs | h5ad fragments (§6) |
 | #25 `GET_.*_SIZE` publishDir without path | no `publishDir`; every workflow output has a `path` in the `output {}` block (§8) |
-| #26 empty `versions.yml` in stubs, `ADATA_EXTEND` without stub | real versions in every stub; `-profile test,docker -stub` runs end to end |
+| #26 empty `versions.yml` in stubs, `ADATA_EXTEND` without stub | real versions in every stub; `-profile test -stub` runs end to end |
 | #53 command-line params are Strings | typed params block; explicit coercion in config code outside closures |
 | #12 scrublet edited in place | local module (§4); `${prefix}_distributions.png` declared as an output and the stub touches the same name |
 | scrublet, getsize, collectsizes leave their Wave images | run on the base/suite image (§7); scrublet scores may differ slightly from the fork (scanpy 1.11.2/python 3.12 → 1.11.4/python 3.11), so doublet calls and cell counts with `--doublet_removal` are compared with a tolerance in the parity check |
@@ -825,7 +826,8 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 - **CI** (GitHub Actions, kept from the template): `nf-test.yml` (nf-test ≥ 0.9.4, the first release
   with strict-syntax support; `nf-test.config` sets `requires`) and `linting.yml` (incl.
   `sync_params.py --check` and `scripts/check_nextflow.sh`) on pushes to `feature/**` and `fix/**`
-  and on PRs into `main`, with `-profile test,docker` (a push plus a PR runs CI twice; accepted);
+  and on PRs into `main`; nf-test with `-profile test,docker` (also conda and singularity on PRs
+  into `main`), the selector check without containers (a push plus a PR runs CI twice; accepted);
   the container check per PR and nightly. The nf-core-only workflows are removed (`awstest.yml`,
   `awsfulltest.yml`, `branch.yml`, `release-announcements.yml`, `template-version-comment.yml`,
   `fix_linting.yml` / `fix-linting.yml`, `pr-comment.yml` (the template's PR-comment poster with
@@ -851,7 +853,7 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
   still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` wrappers into the launch directory,
   which `.gitignore`, `check_nextflow.sh` and `sync_params.py` skip.
 - **Selector check** (in `linting.yml`, from §11 step 3 on, when the first stage runs): a
-  `-profile test,docker -stub` run of one stage fails if
+  `-profile test -stub` run of one stage, without containers, fails if
   `.nextflow.log` contains "There's no process matching config selector". `main.nf` includes
   every stage's workflows, and selectors of included processes that a stage doesn't call do not
   warn, so one stage's run checks all selectors. nf-test does not surface this warning. The check

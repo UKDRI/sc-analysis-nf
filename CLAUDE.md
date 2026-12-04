@@ -46,10 +46,10 @@ definition file changed in the meantime, include the new rule in the message.
    `task.ext.*` keys, `withName:` selectors).
 2. Send the findings to the owning agent in implementation mode to fix.
 3. Repeat until there are no `blocking` or `should-fix` findings left (or the user accepts them).
-4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`, a stub run with
-   `-profile test,docker` or `test,conda`,
-   nf-test as far as the machine allows) and update `README.md`, `docs/usage.md`,
-   `docs/output.md` and `CHANGELOG.md`.
+4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`,
+   `prek run --all-files` (the CI pre-commit hooks), a stub run with `-profile test,docker` or
+   `test,conda`, nf-test as far as the machine allows, all with `NXF_AGENT_MODE=false`) and update
+   `README.md`, `docs/usage.md`, `docs/output.md` and `CHANGELOG.md`.
 5. Commit on the branch, push the branch, and tell the user it is ready for a PR, with the review
    outcome and anything not tested.
 

@@ -614,14 +614,15 @@ every `params.<name>` use, and report any drift you find rather than inheriting 
 Subworkflow tests live in `subworkflows/local/<name>/tests/main.nf.test`; pipeline tests in
 `tests/` (one per stage, each with its own `--stage` and only that stage's params). They run with
 the `test` profile, load the `nft-utils` (1.3.0, as tested in the spike) and `nft-anndata`
-plugins, and include a `-stub` variant (run with `-profile test,docker` or `test,conda`, since the
-`CUSTOM_COLLATEVERSIONS` stub runs Python).
+plugins, and include a `-stub` variant (run with `-profile test,docker` or `test,conda`, or with
+`python3` and PyYAML on the PATH, since the `CUSTOM_COLLATEVERSIONS` stub runs Python).
 nf-test supports the strict syntax from 0.9.4: `nf-test.config` sets
 `config { requires ("nf-test": "0.9.4") }` (or later).
 
 nf-test does not surface Nextflow's "There's no process matching config selector" warning, so
-`linting.yml` also runs one stage with `-profile test,docker -stub` (the `CUSTOM_COLLATEVERSIONS`
-stub runs its Python template) and fails if `.nextflow.log` contains
+`linting.yml` also runs one stage with `-profile test -stub`, without containers (the images
+would fill the runner's disk; the job installs Python and PyYAML on the runner because the
+`CUSTOM_COLLATEVERSIONS` stub runs its Python template) and fails if `.nextflow.log` contains
 it (`DESIGN.md` §10). `main.nf` includes every stage's workflows, so one stage checks all
 selectors.
 
