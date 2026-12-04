@@ -9,6 +9,9 @@ process SCANPY_SCRUBLET {
 
     input:
     tuple val(meta), path(h5ad), val(batch_col)
+    // Figure settings: [width: inches or '', height: inches or '', dpi: Integer, fontsize: Integer];
+    // width and height '' keep each plot's own size
+    val(figure)
 
     output:
     tuple val(meta), path("${prefix}.h5ad")              , emit: h5ad

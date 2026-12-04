@@ -11,7 +11,7 @@ nextflow_workflow {
     // inputs: ch_h5ad [meta, filtered, unfiltered or []], doublet_detection, doublet_removal,
     // ambient_correction, ambient_corrected_integration, min_cells, min_genes, max_genes,
     // min_counts, max_counts, min_counts_gene, max_mito_percentage, automatic_cell_filtering,
-    // filtering_keep_outliers. The test data is heavily subsampled: min_genes 10, min_cells 3.
+    // filtering_keep_outliers, nmads, figure. The test data is heavily subsampled: min_genes 10, min_cells 3.
 
     test("without doublet detection and ambient correction") {
 
@@ -37,6 +37,8 @@ nextflow_workflow {
                 input[11] = 25.0
                 input[12] = false
                 input[13] = false
+                input[14] = [genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0]
+                input[15] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }
@@ -83,6 +85,8 @@ nextflow_workflow {
                 input[11] = 25.0
                 input[12] = false
                 input[13] = false
+                input[14] = [genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0]
+                input[15] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }
@@ -140,6 +144,8 @@ nextflow_workflow {
                 input[11] = 25.0
                 input[12] = false
                 input[13] = false
+                input[14] = [genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0]
+                input[15] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }
@@ -183,6 +189,8 @@ nextflow_workflow {
                 input[11] = 25.0
                 input[12] = false
                 input[13] = false
+                input[14] = [genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0]
+                input[15] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }

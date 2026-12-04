@@ -32,6 +32,33 @@
             "nextflow": "26.10.3"
         }
     },
+    "automatic thresholds with other N-MADs": {
+        "content": [
+            [
+                [
+                    "n_genes_by_counts",
+                    "40.0",
+                    "60.0"
+                ],
+                [
+                    "total_counts",
+                    "79.0",
+                    "154.0"
+                ],
+                [
+                    "pct_counts_mt",
+                    "0.0",
+                    "12.266313552856445"
+                ]
+            ],
+            81
+        ],
+        "timestamp": "2026-12-04T10:30:29.922458",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
     "automatic thresholds: an N-MAD mito bound of 0 falls back to max_mito_percentage": {
         "content": [
             131,

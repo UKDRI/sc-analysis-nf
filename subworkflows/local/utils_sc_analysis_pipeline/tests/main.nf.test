@@ -109,6 +109,36 @@ nextflow_workflow {
         }
     }
 
+    test("--figure_width without --figure_height fails, in any stage") {
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                input[0] = false
+                input[1] = false
+                input[2] = []
+                input[3] = null
+                input[4] = false
+                input[5] = false
+                input[6] = 'downstream'
+                input[7] = ['stage', 'outdir', 'figure_width']
+                input[8] = null
+                input[9] = [figure_width: 8.0, figure_height: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("--figure_width and --figure_height go together") } }
+            )
+        }
+    }
+
     test("a missing stage fails") {
 
         when {

@@ -34,7 +34,7 @@ workflow PIPELINE_INITIALISATION {
     stage             //  string: the stage to run, or null
     supplied_params   //    list: names of the parameters given on the command line or in -params-file
     input             //  string: --input (the samplesheet in qc_clustering), or null
-    stage_checks      //     map: the values the stage's cross-parameter checks read ([:] for none)
+    stage_checks      //     map: the values the cross-parameter checks of every stage and of the selected stage read
 
     main:
 
@@ -70,6 +70,7 @@ workflow PIPELINE_INITIALISATION {
     //
     // Check parameter combinations the schema cannot express
     //
+    checkFigureParameters(stage_checks)
     if (stage == 'qc_clustering') {
         checkQcClusteringParameters(stage_checks)
     }
@@ -156,6 +157,16 @@ workflow PIPELINE_COMPLETION {
     FUNCTIONS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
+
+//
+// Cross-parameter checks of every stage: the plot size is given in full or not at all
+// (checks: a map of the values they read)
+//
+def checkFigureParameters(checks) {
+    if ((checks.figure_width == null) != (checks.figure_height == null)) {
+        error("--figure_width and --figure_height go together: set both, or neither to keep each plot's own size")
+    }
+}
 
 //
 // Cross-parameter checks of --stage qc_clustering (checks: a map of the values they read)

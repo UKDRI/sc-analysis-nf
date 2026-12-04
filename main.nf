@@ -53,6 +53,17 @@ params {
     min_counts: Integer
     max_counts: Integer?
     max_mito_percentage: Float
+    filtering_nmads_genes_lower: Float
+    filtering_nmads_genes_upper: Float
+    filtering_nmads_counts_lower: Float
+    filtering_nmads_counts_upper: Float
+    filtering_nmads_mito_upper: Float
+
+    // Plot options
+    figure_width: Float?
+    figure_height: Float?
+    figure_dpi: Integer
+    figure_fontsize: Integer
 
     // Generic options
     publish_dir_mode: String
@@ -84,12 +95,13 @@ workflow {
     main:
     //
     // SUBWORKFLOW: version, help, stage and foreign-parameter checks, validation, and the
-    // samplesheet (qc_clustering). stage_checks: the values the stage's cross-parameter checks
-    // read
+    // samplesheet (qc_clustering). stage_checks: the values the cross-parameter checks of every
+    // stage (plot size) and of the selected stage read
     //
-    def stage_checks = params.stage == 'qc_clustering'
+    def qc_checks = params.stage == 'qc_clustering'
         ? [doublet_detection: params.doublet_detection, doublet_removal: params.doublet_removal]
         : [:]
+    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks
     init = PIPELINE_INITIALISATION(
         params.version,
         params.validate_params,
@@ -105,6 +117,14 @@ workflow {
 
     // Parameter summary with the stage's schema (validation.parametersSchema)
     def summary_params = paramsSummaryMap()
+
+    // Plot settings of every stage: an unset width / height ('') keeps each plot's own size
+    def figure = [
+        width: params.figure_width != null ? params.figure_width : '',
+        height: params.figure_height != null ? params.figure_height : '',
+        dpi: params.figure_dpi,
+        fontsize: params.figure_fontsize,
+    ]
 
     //
     // MODULE: parameter dump (the one place where params is used whole)
@@ -150,6 +170,14 @@ workflow {
             params.max_mito_percentage,
             params.automatic_cell_filtering,
             params.filtering_keep_outliers,
+            [
+                genes_lower: params.filtering_nmads_genes_lower,
+                genes_upper: params.filtering_nmads_genes_upper,
+                counts_lower: params.filtering_nmads_counts_lower,
+                counts_upper: params.filtering_nmads_counts_upper,
+                mito_upper: params.filtering_nmads_mito_upper,
+            ],
+            figure,
         )
         ch_converted_h5ad   = qc_clustering.converted_h5ad
         ch_sample_h5ad      = qc_clustering.sample_h5ad

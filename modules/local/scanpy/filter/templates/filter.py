@@ -20,16 +20,17 @@ import scipy.stats as stat
 from threadpoolctl import threadpool_limits
 from matplotlib.pyplot import rc_context
 
-def get_thresholds(adata, metric: str, nmads: list[int, int]):
+def get_thresholds(adata, metric: str, nmads: dict[str, float]) -> dict[str, float]:
     """ Determines thresholds for outliers based on specified N median absolute deviations
 
     Parameters:
     adata: anndata object
     metric [str]: metric to be assessed, e.g. 'total_counts'
-    namds [int, int]: number of median absolute deviations for [lower bound, upper bound]
-    
+    nmads {side: float}: number of median absolute deviations for the bounds to compute,
+        'lower' and/or 'upper'
+
     Returns:
-    [int, int]: [lower bound, upper bound] threshold 
+    {side: float}: the bounds, median -/+ N * MAD, clamped at 0
 
    """
     mat = adata.obs[metric]
@@ -38,13 +39,15 @@ def get_thresholds(adata, metric: str, nmads: list[int, int]):
     median = np.nanmedian(mat)
     mad = stat.median_abs_deviation(mat, nan_policy="omit")
 
-    lower = median - nmads[0] * mad
-    upper = median + nmads[1] * mad
+    bounds = {}
+    if 'lower' in nmads:
+        lower = median - nmads['lower'] * mad
+        bounds['lower'] = 0 if lower < 0 else lower
+    if 'upper' in nmads:
+        upper = median + nmads['upper'] * mad
+        bounds['upper'] = 0 if upper < 0 else upper
 
-    lower = 0 if lower < 0 else lower
-    upper = 0 if upper < 0 else upper
-
-    return [lower, upper]
+    return bounds
 
 
 threadpool_limits(int("${task.cpus}"))
@@ -63,16 +66,21 @@ keep_outliers = "${keep_outliers}".lower() == "true"
 max_genes_value = "${max_genes}"
 max_counts_value = "${max_counts}"
 
-## (currently) fixed parameters
-selected_metrics = ['n_genes_by_counts', 'total_counts', 'pct_counts_mt']
-
+# Automatic thresholds (val(nmads)): number of MADs per bound. pct_counts_mt has an upper bound only:
+# a lower bound was never applied to the mask
 namds_metric = {
-    'n_genes_by_counts': [2.5, 5],
-    'total_counts': [2.5, 5],
-    'pct_counts_mt': [2.5,5]
+    'n_genes_by_counts': {'lower': float("${nmads.genes_lower}"), 'upper': float("${nmads.genes_upper}")},
+    'total_counts': {'lower': float("${nmads.counts_lower}"), 'upper': float("${nmads.counts_upper}")},
+    'pct_counts_mt': {'upper': float("${nmads.mito_upper}")},
 }
 
-dpi_plots = 120
+# Figure settings (val(figure)): width and height in inches, '' when unset (the histogram keeps its
+# own size); dpi and font size
+figure_width = "${figure.width}"
+figure_height = "${figure.height}"
+figure_size = (float(figure_width), float(figure_height)) if figure_width and figure_height else None
+dpi_plots = int("${figure.dpi}")
+fontsize = int("${figure.fontsize}")
 
 # MultiQC section
 section_name = "Filtering"
@@ -87,7 +95,7 @@ replaced_upper_bounds = {}
 
 max_pct_mt = float("${max_mito_percentage}")
 
-# Without any gene flagged mitochondrial (var["mt"] from SCANPY_PLOTQC), pct_counts_mt is 0 for every
+# Without any gene flagged mitochondrial (var["mt"] from SCANPY_QC), pct_counts_mt is 0 for every
 # cell: the N-MAD upper bound would be 0 and fail every cell, so the criterion is skipped
 has_mt_genes = "mt" in adata.var and bool(adata.var["mt"].any())
 skipped_criteria = []
@@ -99,8 +107,8 @@ if automatic_filtering:
 
     # get automatic thresholds
     n_mads_thresholds = {
-        metric: [float(bound) for bound in get_thresholds(adata, metric, namds_metric[metric])]
-        for metric in selected_metrics
+        metric: {side: float(bound) for side, bound in get_thresholds(adata, metric, nmads).items()}
+        for metric, nmads in namds_metric.items()
     }
 
     # --min_genes / --min_counts act as floors for the N-MAD lower bounds: median - N*MAD
@@ -111,9 +119,12 @@ if automatic_filtering:
     }
     floor_params = {'n_genes_by_counts': '--min_genes', 'total_counts': '--min_counts'}
 
-    thresholds_metric = {metric: list(bounds) for metric, bounds in n_mads_thresholds.items()}
+    # the applied [lower, upper] bounds; pct_counts_mt has no lower bound (0)
+    thresholds_metric = {
+        metric: [bounds.get('lower', 0.0), bounds['upper']] for metric, bounds in n_mads_thresholds.items()
+    }
     for metric, floor in floors.items():
-        n_mads_lower = n_mads_thresholds[metric][0]
+        n_mads_lower = n_mads_thresholds[metric]['lower']
         if floor > n_mads_lower:
             thresholds_metric[metric][0] = float(floor)
             raised_floors[metric] = (n_mads_lower, floor_params[metric], floor)
@@ -121,7 +132,7 @@ if automatic_filtering:
 
     # An N-MAD upper bound of pct_counts_mt <= 0 (median and MAD 0) would fail every cell:
     # --max_mito_percentage is used for that bound instead
-    n_mads_upper_mt = n_mads_thresholds['pct_counts_mt'][1]
+    n_mads_upper_mt = n_mads_thresholds['pct_counts_mt']['upper']
     if has_mt_genes and n_mads_upper_mt <= 0:
         thresholds_metric['pct_counts_mt'][1] = max_pct_mt
         replaced_upper_bounds['pct_counts_mt'] = (n_mads_upper_mt, '--max_mito_percentage', max_pct_mt)
@@ -163,10 +174,10 @@ else:
 ## plots
 
 # threshold histograms (needs to be done before filtering)
-sc.set_figure_params(dpi=dpi_plots, fontsize=18, dpi_save=dpi_plots)
+sc.set_figure_params(dpi=dpi_plots, fontsize=fontsize, dpi_save=dpi_plots)
 
-fig_width = 20
-fig_height = 10
+# the histogram's own size, unless the figure size is set
+fig_width, fig_height = figure_size or (20, 10)
 
 hist_color = sns.color_palette()[0]
 line_color = sns.color_palette()[3]
@@ -298,9 +309,10 @@ with open("${prefix}_mqc.json", "w") as f_json:
             image_html += 'The thresholds were determined using the following number of MADs:<br>'
             image_html += "<table style='border-collapse: separate; border-spacing: 0.5em;'>"
             image_html += "<tr style='background-color: #F3F4F6'><th>Metric</th><th>lower bound</th><th>upper bound</th></tr>"
-            for metric in ['n_genes_by_counts', 'total_counts', 'pct_counts_mt']: 
-                lower = namds_metric[metric][0]
-                upper = namds_metric[metric][1]
+            for metric in ['n_genes_by_counts', 'total_counts', 'pct_counts_mt']:
+                # pct_counts_mt has no lower bound
+                lower = namds_metric[metric].get('lower', 'n/a')
+                upper = namds_metric[metric]['upper']
                 image_html += f"<tr style='background-color: #E0F2FE'><td>{metric}</td><td>{lower}</td><td>{upper}</td></tr>"
             image_html += '</table><br>'
         

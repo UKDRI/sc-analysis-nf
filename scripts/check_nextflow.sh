@@ -6,6 +6,8 @@
 #      (lint exits 0 on warnings, so its JSON summary is read).
 #   2. A grep for every construct that lint does not report: deprecated, discouraged, legacy
 #      operators and project rules.
+#   3. nf-test files, which lint skips: every `script "..."` path of a *.nf.test must exist, and
+#      every module directory under modules/local must have a main.nf.
 #
 # Usage: scripts/check_nextflow.sh   (from anywhere; needs nextflow, python3 and perl)
 
@@ -142,6 +144,63 @@ check "legacy operator or Groovy method of the same name (core operators only)" 
 # Project rules
 check "process.when / ext.when (skip optional steps in the workflow)" '(\bprocess\.when\b|\bext\.when\b|^\s*when\s*=)' "${CONFIG_FILES[@]}" "${NF_FILES[@]}"
 check "channel.topic (versions are mixed and collated, DESIGN.md §8)" '\bchannel\.topic\b' "${NF_FILES[@]}"
+
+#
+# 3. nf-test files are not linted: every `script "..."` path in a *.nf.test (the test's own and
+#    those of `run("X") { script "..." }` setup blocks) must exist, as <p>, <p>.nf or <p>/main.nf,
+#    resolved as nf-test 0.9.5 does: a path starting with ./ or ../ against the test file's
+#    directory, any other path against the repository root (the launch directory). And every module
+#    directory under modules/local (one with a meta.yml, environment.yml, templates/ or tests/)
+#    has a main.nf, so that a renamed module leaves no stale directory behind.
+#
+if ! python3 - <<'EOF'
+import os
+import re
+import sys
+from pathlib import Path
+
+root = Path(".").resolve()
+skip = {".git", ".nf-test", ".nextflow", "work", "results", "null"}
+script_re = re.compile(r"""^\s*script\s*\(?\s*["']([^"']+)["']""", re.MULTILINE)
+errors = []
+
+def candidates(base, p):
+    target = (base / p)
+    return [target, Path(str(target) + ".nf"), target / "main.nf"]
+
+for dirpath, dirnames, filenames in os.walk(root):
+    dirnames[:] = [d for d in dirnames if d not in skip]
+    for name in filenames:
+        if not name.endswith(".nf.test"):
+            continue
+        test = Path(dirpath) / name
+        for match in script_re.finditer(test.read_text()):
+            p = match.group(1)
+            line = test.read_text()[: match.start(1)].count("\n") + 1
+            base = test.parent if p.startswith(("./", "../")) else root
+            found = [c for c in candidates(base, p) if c.is_file()]
+            if not found:
+                errors.append(f"{test.relative_to(root)}:{line}: script path does not exist: {p}")
+
+modules = root / "modules" / "local"
+if modules.is_dir():
+    for dirpath, dirnames, filenames in os.walk(modules):
+        dirnames[:] = [d for d in dirnames if d not in skip]
+        here = Path(dirpath)
+        if here.name in ("tests", "templates") or "tests" in here.relative_to(modules).parts or "templates" in here.relative_to(modules).parts:
+            continue
+        marks = {"meta.yml", "environment.yml"} & set(filenames) or {"tests", "templates"} & set(dirnames)
+        if marks and "main.nf" not in filenames:
+            errors.append(f"{here.relative_to(root)}: module directory without main.nf")
+
+for error in errors:
+    print(error)
+sys.exit(1 if errors else 0)
+EOF
+then
+    echo "FAIL: stale nf-test script path or module directory without main.nf (see above)"
+    failed=1
+fi
 
 if [[ ${failed} -ne 0 ]]; then
     echo "check_nextflow: FAILED"

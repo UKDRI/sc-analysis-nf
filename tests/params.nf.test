@@ -185,6 +185,48 @@ nextflow_pipeline {
         }
     }
 
+    test("a common parameter is accepted by another stage: --stage downstream --figure_dpi 150") {
+
+        options "-stub --figure_dpi 150"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                // past validation and the foreign-parameter check, to the stage dispatch
+                { assert workflow.stdout.any { line -> line.contains("Stage 'downstream' is not yet ported") } },
+                { assert !(workflow.stdout + workflow.stderr).any { line -> line.contains("Validation of pipeline parameters failed") } }
+            )
+        }
+    }
+
+    test("--figure_height without --figure_width fails") {
+
+        options "-stub --figure_height 6"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stdout.any { line -> line.contains("--figure_width and --figure_height go together: set both, or neither to keep each plot's own size") } }
+            )
+        }
+    }
+
     test("a missing stage fails") {
 
         // null in the -params-file unsets the test profile's stage

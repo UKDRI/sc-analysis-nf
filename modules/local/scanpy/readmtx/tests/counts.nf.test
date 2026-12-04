@@ -1,15 +1,15 @@
 nextflow_process {
 
     name "Test Process SCANPY_READMTX - equal counts across layouts"
-    script "../../plotqc/main.nf"
-    process "SCANPY_PLOTQC"
+    script "../../qc/main.nf"
+    process "SCANPY_QC"
 
     tag "modules"
     tag "modules_local"
     tag "scanpy"
     tag "scanpy/readmtx"
 
-    // nft-anndata cannot read X, so the counts are compared through SCANPY_PLOTQC's per-cell
+    // nft-anndata cannot read X, so the counts are compared through SCANPY_QC's per-cell
     // total_counts and n_genes_by_counts: the small fixture layouts must give the same matrix
 
     setup {
@@ -31,6 +31,7 @@ nextflow_process {
             process {
                 """
                 input[0] = SCANPY_READMTX.out.h5ad
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }

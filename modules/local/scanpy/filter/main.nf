@@ -11,6 +11,12 @@ process SCANPY_FILTER {
     tuple val(meta), path(h5ad), val(min_cells), val(min_genes), val(max_genes), val(min_counts), val(max_counts), val(min_counts_gene), val(max_mito_percentage), val(automatic_cell_filtering)
     // true: outlier cells are kept and marked in obs['outlier'] instead of removed
     val(keep_outliers)
+    // Number of MADs of the automatic thresholds: [genes_lower:, genes_upper:, counts_lower:,
+    // counts_upper:, mito_upper:] (Floats)
+    val(nmads)
+    // Figure settings: [width: inches or '', height: inches or '', dpi: Integer, fontsize: Integer];
+    // width and height '' keep each plot's own size
+    val(figure)
 
     output:
     tuple val(meta), path("${prefix}.h5ad"), emit: h5ad

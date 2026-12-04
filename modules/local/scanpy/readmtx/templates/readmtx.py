@@ -7,7 +7,7 @@ as there; every other layout (uncompressed v3, gzipped legacy, mixed compression
 layout: var index = gene symbols, var gene_ids and feature_types where given, only the Gene
 Expression features when feature types are given, X float32 CSR.
 
-Gene names are not made unique here. Downstream, QC_RAW (SCANPY_PLOTQC, as in the fork) calls
+Gene names are not made unique here. Downstream, QC_RAW (SCANPY_QC, as in the fork) calls
 var_names_make_unique() on every sample, whatever its reader.
 
 Gene names that pandas reads as missing values (e.g. "NA", "nan"): sc.read_10x_mtx reads the table

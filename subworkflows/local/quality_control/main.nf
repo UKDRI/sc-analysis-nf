@@ -2,7 +2,7 @@ include { ADATA_GETSIZE as GET_UNFILTERED_SIZE  } from '../../../modules/local/a
 include { ADATA_GETSIZE as GET_FILTERED_SIZE    } from '../../../modules/local/adata/getsize'
 include { ADATA_GETSIZE as GET_DEDOUBLETED_SIZE } from '../../../modules/local/adata/getsize'
 include { ADATA_GETSIZE as GET_THRESHOLDED_SIZE } from '../../../modules/local/adata/getsize'
-include { SCANPY_PLOTQC as QC_RAW               } from '../../../modules/local/scanpy/plotqc'
+include { SCANPY_QC as QC_RAW                   } from '../../../modules/local/scanpy/qc'
 include { SCANPY_FILTER                         } from '../../../modules/local/scanpy/filter'
 include { CUSTOM_WRITEFILE as WRITE_SIZE_LIST   } from '../../../modules/local/custom/writefile'
 include { CUSTOM_COLLECTSIZES as COLLECT_SIZES  } from '../../../modules/local/custom/collectsizes'
@@ -28,6 +28,8 @@ workflow QUALITY_CONTROL {
     max_mito_percentage           //   float: per-sample override in meta
     automatic_cell_filtering      // boolean: per-sample override in meta
     filtering_keep_outliers       // boolean: mark the cells that fail the thresholds instead of removing them
+    nmads                         //     map: N-MAD bounds of automatic cell filtering [genes_lower:, genes_upper:, counts_lower:, counts_upper:, mito_upper:]
+    figure                        //     map: plot settings [width: float or '', height: float or '', dpi:, fontsize:]
 
     main:
     ch_versions = channel.empty()
@@ -48,13 +50,13 @@ workflow QUALITY_CONTROL {
     //
     // MODULE: QC metrics and plots
     //
-    qc_raw = QC_RAW(ch_h5ad.map { meta, filtered, _unfiltered -> [meta, filtered] })
+    qc_raw = QC_RAW(ch_h5ad.map { meta, filtered, _unfiltered -> [meta, filtered] }, figure)
     ch_versions = ch_versions.mix(qc_raw.versions)
 
     //
     // SUBWORKFLOW: doublet detection (and removal)
     //
-    doublets = DOUBLET_DETECTION(qc_raw.h5ad, doublet_detection, doublet_removal)
+    doublets = DOUBLET_DETECTION(qc_raw.h5ad, doublet_detection, doublet_removal, figure)
     ch_versions = ch_versions.mix(doublets.versions)
 
     if (doublet_removal && doublet_detection != 'none') {
@@ -102,6 +104,8 @@ workflow QUALITY_CONTROL {
             ]
         },
         filtering_keep_outliers,
+        nmads,
+        figure,
     )
     ch_versions = ch_versions.mix(filtered.versions)
 

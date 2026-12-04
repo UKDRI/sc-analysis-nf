@@ -36,14 +36,14 @@
                 "log1p_total_counts"
             ],
             {
-                "SCANPY_PLOTQC": {
+                "SCANPY_QC": {
                     "matplotlib": "3.10.5",
                     "python": "3.11.11",
                     "scanpy": "1.11.4"
                 }
             }
         ],
-        "timestamp": "2026-12-02T22:43:49.044199",
+        "timestamp": "2026-12-04T10:01:33.070214",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.3"
@@ -75,7 +75,7 @@
                     "test_raw_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
                 ],
                 "3": [
-                    "versions.yml:md5,d64b0f06071863be5bc5c12aef86cac5"
+                    "versions.yml:md5,2190e014972650d8d0153cd391351274"
                 ],
                 "h5ad": [
                     [
@@ -100,11 +100,11 @@
                     ]
                 ],
                 "versions": [
-                    "versions.yml:md5,d64b0f06071863be5bc5c12aef86cac5"
+                    "versions.yml:md5,2190e014972650d8d0153cd391351274"
                 ]
             }
         ],
-        "timestamp": "2026-12-02T22:43:53.188528",
+        "timestamp": "2026-12-04T10:01:57.563398",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.3"

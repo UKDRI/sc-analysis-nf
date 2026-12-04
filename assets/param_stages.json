@@ -88,6 +88,49 @@
         "max_mito_percentage": [
             "qc_clustering"
         ],
+        "filtering_nmads_genes_lower": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_genes_upper": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_counts_lower": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_counts_upper": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_mito_upper": [
+            "qc_clustering"
+        ],
+        "figure_width": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
+        "figure_height": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
+        "figure_dpi": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
+        "figure_fontsize": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
         "publish_dir_mode": [
             "qc_clustering",
             "downstream",

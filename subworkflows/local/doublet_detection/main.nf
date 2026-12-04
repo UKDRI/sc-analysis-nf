@@ -8,6 +8,7 @@ workflow DOUBLET_DETECTION {
     ch_h5ad         // channel: [ val(meta), path(h5ad) ]
     method          //  string: 'none' or 'scrublet'
     doublet_removal // boolean: remove the cells called doublets
+    figure          //     map: plot settings [width: float or '', height: float or '', dpi:, fontsize:]
 
     main:
     ch_versions    = channel.empty()
@@ -25,7 +26,8 @@ workflow DOUBLET_DETECTION {
     else if (method == 'scrublet') {
         // batch_col: the samplesheet column, '' (no batches) where unset
         scrublet = SCANPY_SCRUBLET(
-            ch_h5ad.map { meta, h5ad -> [meta, h5ad, sampleOrGlobal(meta, 'batch_col', '')] }
+            ch_h5ad.map { meta, h5ad -> [meta, h5ad, sampleOrGlobal(meta, 'batch_col', '')] },
+            figure,
         )
         ch_out      = scrublet.h5ad
         ch_scrublet = scrublet.h5ad

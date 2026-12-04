@@ -15,6 +15,7 @@ groups:
   input_output_options: common
   sample_metadata_options: [qc_clustering]
   quality_control_options: [qc_clustering]
+  plot_options: common
   generic_options: common
 
 # Per-stage changes to a property of a common group, applied to that stage's schema only.

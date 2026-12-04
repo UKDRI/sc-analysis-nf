@@ -20,7 +20,7 @@ nextflow_pipeline {
 
         when {
             params {
-                input              = new File("$outputDir/..").with { dir ->
+                input                       = new File("$outputDir/..").with { dir ->
                     // the test profile's samplesheet plus a Matrix Market row with an absolute path
                     def rows = new File("${baseDir}/tests/data/samplesheet.csv").readLines()
                     def mtx = ['mtx', new File("${baseDir}/tests/data/mtx/v3").canonicalPath] + [''] * (rows[0].split(',').size() - 2)
@@ -28,8 +28,14 @@ nextflow_pipeline {
                     sheet.text = (rows + [mtx.join(',')]).join('\n') + '\n'
                     sheet.canonicalPath
                 }
-                outdir             = "$outputDir"
-                save_intermediates = true
+                outdir                      = "$outputDir"
+                save_intermediates          = true
+                // plot size and resolution: 8 x 5 inches at 100 dpi
+                figure_width                = 8.0
+                figure_height               = 5.0
+                figure_dpi                  = 100
+                // a tight N-MAD upper bound on genes per cell for the automatic-filtering h5 row
+                filtering_nmads_genes_upper = 1.0
             }
         }
 
@@ -40,6 +46,25 @@ nextflow_pipeline {
             def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
             def sizes = path("$outputDir/quality_control/sizes/sizes.tsv").readLines()
             def final_h5ad = { sample -> anndata("$outputDir/quality_control/custom_thresholds/${sample}_filtered.h5ad") }
+            // the N-MAD upper bound on genes per cell of the h5 row, as SCANPY_FILTER computes it
+            // (median + 1.0 * unscaled MAD of its input, the dedoubleted object)
+            def median = { values -> def v = values.toSorted(); def n = v.size(); n % 2 ? v[n.intdiv(2)] : (v[n.intdiv(2) - 1] + v[n.intdiv(2)]) / 2 }
+            def h5_before = anndata("$outputDir/quality_control/doublet_detection/h5_dedoubleted.h5ad").obs
+            def h5_genes_before = h5_before.get('n_genes_by_counts').data.collect { n -> n as double }
+            def h5_genes_after = final_h5ad('h5').obs.get('n_genes_by_counts').data.collect { n -> n as double }
+            def h5_median = median(h5_genes_before)
+            def h5_mad = median(h5_genes_before.collect { n -> Math.abs(n - h5_median) })
+            def h5_genes_upper = h5_median + 1.0 * h5_mad
+            // the cells the default --filtering_nmads_genes_upper 5.0 would keep but 1.0 removes
+            def h5_between = [h5_before.rownames as List, h5_genes_before].transpose()
+                .findAll { _barcode, n -> n > h5_genes_upper && n <= h5_median + 5.0 * h5_mad }
+                .collect { barcode, _n -> barcode }
+            // the N-MAD settings SCANPY_FILTER recorded (nft-anndata lists uns keys only, so the
+            // value is read with the jhdf library it ships)
+            def h5_nmads_genes_upper = new io.jhdf.HdfFile(new File("$outputDir/quality_control/custom_thresholds/h5_filtered.h5ad")).withCloseable { hdf ->
+                hdf.getDatasetByPath('uns/n_mads_obs_thresholds/criteria_n_mads/n_genes_by_counts/upper').getData()
+            }
+            def png_size = { png -> javax.imageio.ImageIO.read(new File("$outputDir/${png}")).with { image -> [image.width, image.height] } }
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
@@ -68,7 +93,17 @@ nextflow_pipeline {
                 // automatic_cell_filtering only on the h5 row (per-sample override), keeping cells
                 { assert 'n_mads_obs_thresholds' in final_h5ad('h5').uns },
                 { assert final_h5ad('h5').n_obs > 0 },
-                { assert ['SRR28679756', 'SRR28679759', 'mtx'].every { sample -> !('n_mads_obs_thresholds' in final_h5ad(sample).uns) } }
+                { assert ['SRR28679756', 'SRR28679759', 'mtx'].every { sample -> !('n_mads_obs_thresholds' in final_h5ad(sample).uns) } },
+                // --filtering_nmads_genes_upper 1.0 on the h5 row: no cell above median + 1 MAD of
+                // the genes per cell of SCANPY_FILTER's input, which has cells between that and the
+                // default median + 5 MAD, and none of them survive
+                { assert h5_genes_after.every { n -> n <= h5_genes_upper } },
+                { assert h5_between.size() > 0 },
+                { assert !final_h5ad('h5').obs.rownames.any { barcode -> barcode in h5_between } },
+                { assert h5_nmads_genes_upper as double == 1.0d },
+                // the plot size: 8 x 5 inches at 100 dpi
+                { assert png_size('quality_control/qc_raw/SRR28679756_raw_qc_violin_plots.png') == [800, 500] },
+                { assert png_size('quality_control/doublet_detection/scrublet/SRR28679756_scrublet_distributions.png') == [800, 500] }
             )
         }
     }

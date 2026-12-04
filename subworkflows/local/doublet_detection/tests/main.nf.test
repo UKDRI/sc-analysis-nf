@@ -8,7 +8,7 @@ nextflow_workflow {
     tag "subworkflows_local"
     tag "doublet_detection"
 
-    // inputs: ch_h5ad [meta, h5ad], method ('none' or 'scrublet'), doublet_removal
+    // inputs: ch_h5ad [meta, h5ad], method ('none' or 'scrublet'), doublet_removal, figure
 
     test("none passes the input through") {
 
@@ -21,6 +21,7 @@ nextflow_workflow {
                 ])
                 input[1] = 'none'
                 input[2] = false
+                input[3] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }
@@ -47,6 +48,7 @@ nextflow_workflow {
                 ])
                 input[1] = 'scrublet'
                 input[2] = false
+                input[3] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }
@@ -78,6 +80,7 @@ nextflow_workflow {
                 ])
                 input[1] = 'scrublet'
                 input[2] = true
+                input[3] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }
@@ -104,6 +107,7 @@ nextflow_workflow {
                 input[0] = channel.of([[id: 'test'], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true)])
                 input[1] = 'none'
                 input[2] = true
+                input[3] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }
@@ -124,6 +128,7 @@ nextflow_workflow {
                 input[0] = channel.of([[id: 'test'], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true)])
                 input[1] = 'solo'
                 input[2] = false
+                input[3] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }
@@ -149,6 +154,7 @@ nextflow_workflow {
                 ])
                 input[1] = 'scrublet'
                 input[2] = true
+                input[3] = [width: '', height: '', dpi: 120, fontsize: 18]
                 """
             }
         }

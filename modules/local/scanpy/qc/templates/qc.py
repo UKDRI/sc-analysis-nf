@@ -19,13 +19,25 @@ import yaml
 
 # The input is a symlink into the previous task's work directory; never write through it
 if "${h5ad}" == "${prefix}.h5ad":
-    raise ValueError("SCANPY_PLOTQC: input and output are both named ${prefix}.h5ad; set a different ext.prefix")
+    raise ValueError("SCANPY_QC: input and output are both named ${prefix}.h5ad; set a different ext.prefix")
 
 adata = sc.read_h5ad("${h5ad}")
 prefix = "${prefix}"
 
-## (currently) fixed parameters
-dpi_plots = 120
+# Figure settings (val(figure)): width and height in inches, '' when unset (each plot keeps its own
+# size); dpi and font size
+figure_width = "${figure.width}"
+figure_height = "${figure.height}"
+figure_size = (float(figure_width), float(figure_height)) if figure_width and figure_height else None
+dpi_plots = int("${figure.dpi}")
+fontsize = int("${figure.fontsize}")
+
+
+def save_figure(fig, path: str) -> None:
+    """Save a figure, at the figure size when it is set."""
+    if figure_size:
+        fig.set_size_inches(*figure_size)
+    fig.savefig(path)
 
 # MultiQC section: the name comes per call (ext.section_name), the description is the same for all
 section_name = "${task.ext.section_name ?: 'QC Plots'}"
@@ -58,7 +70,7 @@ adata.write_h5ad(f"{prefix}.h5ad")
 
 
 ## plots
-sc.set_figure_params(dpi=dpi_plots, fontsize=18, dpi_save=dpi_plots)
+sc.set_figure_params(dpi=dpi_plots, fontsize=fontsize, dpi_save=dpi_plots)
 
 # violin
 sc.pl.violin(
@@ -68,12 +80,13 @@ sc.pl.violin(
     stripplot=False
 )
 path_plt_violin = "${prefix}_qc_violin_plots.png"
-plt.savefig(path_plt_violin)
+# the multi-panel violin plot makes its own figure: the current one
+save_figure(plt.gcf(), path_plt_violin)
 
 # scatter
 sc.pl.scatter(adata, x='total_counts', y='n_genes_by_counts', color="pct_counts_mt", show=False)
 path_plt_scatter = "${prefix}_total_counts_vs_n_genes_by_counts.png"
-plt.savefig(path_plt_scatter)
+save_figure(plt.gcf(), path_plt_scatter)
 
 
 # MultiQC

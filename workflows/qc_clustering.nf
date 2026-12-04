@@ -35,6 +35,8 @@ workflow QC_CLUSTERING {
     max_mito_percentage           //   float: per-sample override
     automatic_cell_filtering      // boolean: per-sample override
     filtering_keep_outliers       // boolean: mark the cells that fail the thresholds instead of removing them
+    nmads                         //     map: N-MAD bounds of automatic cell filtering [genes_lower:, genes_upper:, counts_lower:, counts_upper:, mito_upper:]
+    figure                        //     map: plot settings [width: float or '', height: float or '', dpi:, fontsize:]
 
     main:
     ch_versions = channel.empty()
@@ -85,6 +87,8 @@ workflow QC_CLUSTERING {
         max_mito_percentage,
         automatic_cell_filtering,
         filtering_keep_outliers,
+        nmads,
+        figure,
     )
     ch_versions = ch_versions.mix(qc.versions)
 

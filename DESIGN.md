@@ -114,7 +114,7 @@ test, through a normal feature branch.
 |---|---|---|---|
 | Input | h5ad, 10x `.h5`, **Matrix Market** (new), `.rds`, `.csv` | `scanpy/readh5`, new `scanpy/readmtx`, `adata/readrds`, `adata/readcsv` | chosen by file type; see below |
 | Per-sample prep | sample id, sample metadata | `adata/addsample`, `adata/addmetadata` (`--metadata`) | |
-| QC metrics and plots | scanpy | `scanpy/plotqc` (`QC_RAW`), `anndata/getsize` → local, `custom/collectsizes` | |
+| QC metrics and plots | scanpy | `scanpy/plotqc` → `scanpy/qc` (`QC_RAW`), `anndata/getsize` → local, `custom/collectsizes` | |
 | Doublet detection | **scrublet** | nf-core `scanpy/scrublet` → local; `doublet_detection/doublet_removal` → `adata/removedoublets` | `--doublet_detection none\|scrublet`; `--doublet_removal` |
 | Ambient RNA | **none** (default) or **decontX** | `celda/decontx` | `unfiltered` used as background when given |
 | Filtering | scanpy thresholds, optional automatic thresholds | `scanpy/filter` | global params with per-sample overrides |
@@ -150,7 +150,7 @@ with `.csv` accepted in place of `.tsv`. The Matrix Market reader (`SCANPY_READM
 - checks the matrix shape against the feature and barcode counts, keeps only Gene Expression
   features when `feature_types` exists (as scanpy does), and gives the same `var` layout as
   `SCANPY_READH5` (index = symbols, `gene_ids`, `feature_types`), `X` as CSR;
-- never makes names unique, like the other readers. As in the fork, `QC_RAW` (`scanpy/plotqc`)
+- never makes names unique, like the other readers. As in the fork, `QC_RAW` (`scanpy/qc`)
   then makes the gene names unique (`var_names_make_unique`, `GENE-1`, …) before passing the object
   on, so reader duplicates reach `ADATA_UNIFY` already renamed and `--duplicate_var_resolution`
   does not see them (fork PLAN #48's open question; revisited with unify in step 4).
@@ -464,6 +464,8 @@ Renamed or changed:
 | `pca_n_comps` / `neighbors_n_pcs` checked in every stage | `qc_clustering` only | only used there |
 | `scvi_*` architecture params in `annotate` (`n_hidden`, `n_layers`, `n_latent`, `dispersion`, `gene_likelihood`, `max_epochs`, covariates) | not in the `annotate` schema; **`scvi_query_max_epochs` stays** | query mode takes the architecture from the model, but uses the query epochs |
 | missing schema bounds | `hvg_span` / `train_hvg_span` minimum, `train_test_fraction` exclusive 0–1, `integration_hvgs`, `scvi_n_*` minimums | checked by the schema instead of Groovy |
+| automatic-filtering N-MAD multipliers hard-coded in `scanpy/filter` (2.5 below / 5 above the median for genes, counts and mito %) | `--filtering_nmads_{genes,counts}_{lower,upper}`, `--filtering_nmads_mito_upper` (defaults as in the fork); no mito lower multiplier, since the mito lower bound was never applied | user decision 2026-12-04 |
+| figure size, DPI and font size hard-coded per template | common `--figure_width` / `--figure_height` (unset: each plot keeps its own size), `--figure_dpi` (120), `--figure_fontsize` (18), passed to every process that saves a matplotlib plot | user decision 2026-12-04; one setting for all plots |
 
 **Checks ported from the fork** (with typed params, the `paramAsBoolean` / `as Integer` helpers
 go):
@@ -482,7 +484,7 @@ go):
 stage; `--diffgenes_contrasts`, `--diffgenes_group_col` and `--diffgenes_sample_col` in
 `differential_genes`. The contrasts file is read by column name, not by position.
 `--doublet_removal` with `--doublet_detection none` fails at start-up in `qc_clustering` (the fork
-ran without removing anything).
+ran without removing anything). `--figure_width` and `--figure_height` are set together or not at all.
 
 The docs get a **migration note** from the fork: `--base_adata` / `--train_adata` → `--input`,
 `--name` → `--project_name`, `--train_name` → `--train_model_name`, `--multiqc_title` → the title
@@ -498,7 +500,7 @@ AN = `annotate`.
 
 | Parameters | Stages |
 |---|---|
-| `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
+| `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `figure_width`, `figure_height`, `figure_dpi`, `figure_fontsize`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
 | `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
 | `celltypist_model`, `scanvi_model` | QC, AN |
 | `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs` | QC, TR |

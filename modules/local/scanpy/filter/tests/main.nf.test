@@ -9,7 +9,7 @@ nextflow_process {
     tag "scanpy"
     tag "scanpy/filter"
 
-    // The input needs the QC metrics of SCANPY_PLOTQC (total_counts, pct_counts_mt, var mt, ...).
+    // The input needs the QC metrics of SCANPY_QC (total_counts, pct_counts_mt, var mt, ...).
     // The modules' SRR28679759 has no MT- genes; tests/data/mtx/legacy has 13, and
     // tests/data/mtx/mt_sparse has their counts in every fifth cell only (median and MAD of
     // pct_counts_mt 0). Input tuple: meta, h5ad, min_cells, min_genes, max_genes, min_counts,
@@ -18,11 +18,12 @@ nextflow_process {
     test("fixed thresholds without upper limits, no MT- genes") {
 
         setup {
-            run("SCANPY_PLOTQC") {
-                script "../../plotqc/main.nf"
+            run("SCANPY_QC") {
+                script "../../qc/main.nf"
                 process {
                     """
                     input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true) ])
+                    input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                     """
                 }
             }
@@ -30,13 +31,18 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 20, '', 50, '', 0, 25.0, false ] }
+                input[0] = SCANPY_QC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 20, '', 50, '', 0, 25.0, false ] }
                 input[1] = false
+                input[2] = [ genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0 ]
+                input[3] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }
 
         then {
+            // PNG width and height in pixels (IHDR, bytes 16-23)
+            def pngSize = { byte[] bytes -> [16, 20].collect { start -> (0..3).inject(0) { value, i -> (value << 8) | (bytes[start + i] & 0xff) } } }
+            def histogram = (path(process.out.multiqc_files[0]).json.data =~ /base64,([^"]+)"/)[0][1].decodeBase64()
             def adata = anndata(process.out.h5ad[0][1])
             def mqc = path(process.out.multiqc_files[0]).json
             assertAll(
@@ -44,6 +50,8 @@ nextflow_process {
                 { assert 'cell_filtering' in adata.uns },
                 { assert !('outlier' in adata.obs.colnames) },
                 { assert adata.obs.get('n_genes').data.every { n -> n >= 20 } },
+                // figure size unset: the histogram's own 20 x 10 inches, at 120 dpi
+                { assert pngSize(histogram) == [2400, 1200] },
                 { assert mqc.parent_name == 'Filtering' },
                 { assert mqc.data.contains('Skipped, since no gene is flagged mitochondrial: pct_counts_mt') },
                 { assert snapshot(
@@ -68,11 +76,12 @@ nextflow_process {
                     """
                 }
             }
-            run("SCANPY_PLOTQC") {
-                script "../../plotqc/main.nf"
+            run("SCANPY_QC") {
+                script "../../qc/main.nf"
                 process {
                     """
                     input[0] = SCANPY_READMTX.out.h5ad
+                    input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                     """
                 }
             }
@@ -80,8 +89,10 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, 100, 20, 300, 0, 12.5, false ] }
+                input[0] = SCANPY_QC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, 100, 20, 300, 0, 12.5, false ] }
                 input[1] = false
+                input[2] = [ genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0 ]
+                input[3] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }
@@ -111,11 +122,12 @@ nextflow_process {
                     """
                 }
             }
-            run("SCANPY_PLOTQC") {
-                script "../../plotqc/main.nf"
+            run("SCANPY_QC") {
+                script "../../qc/main.nf"
                 process {
                     """
                     input[0] = SCANPY_READMTX.out.h5ad
+                    input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                     """
                 }
             }
@@ -123,8 +135,10 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, '', 0, '', 0, 25.0, true ] }
+                input[0] = SCANPY_QC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, '', 0, '', 0, 25.0, true ] }
                 input[1] = true
+                input[2] = [ genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0 ]
+                input[3] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }
@@ -146,11 +160,12 @@ nextflow_process {
     test("automatic thresholds without MT- genes skip the mito criterion") {
 
         setup {
-            run("SCANPY_PLOTQC") {
-                script "../../plotqc/main.nf"
+            run("SCANPY_QC") {
+                script "../../qc/main.nf"
                 process {
                     """
                     input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true) ])
+                    input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                     """
                 }
             }
@@ -158,8 +173,10 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 20, '', 50, '', 0, 25.0, true ] }
+                input[0] = SCANPY_QC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 20, '', 50, '', 0, 25.0, true ] }
                 input[1] = false
+                input[2] = [ genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0 ]
+                input[3] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }
@@ -187,11 +204,12 @@ nextflow_process {
                     """
                 }
             }
-            run("SCANPY_PLOTQC") {
-                script "../../plotqc/main.nf"
+            run("SCANPY_QC") {
+                script "../../qc/main.nf"
                 process {
                     """
                     input[0] = SCANPY_READMTX.out.h5ad
+                    input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                     """
                 }
             }
@@ -200,8 +218,10 @@ nextflow_process {
             process {
                 """
                 // mt_sparse: pct_counts_mt up to 20.0, so 15.0 removes cells
-                input[0] = SCANPY_PLOTQC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, '', 0, '', 0, 15.0, true ] }
+                input[0] = SCANPY_QC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 10, '', 0, '', 0, 15.0, true ] }
                 input[1] = false
+                input[2] = [ genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0 ]
+                input[3] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }
@@ -220,6 +240,101 @@ nextflow_process {
         }
     }
 
+    test("automatic thresholds with other N-MADs") {
+
+        setup {
+            run("SCANPY_READMTX") {
+                script "../../readmtx/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test', type: 'filtered' ], file("${projectDir}/tests/data/mtx/legacy", checkIfExists: true) ])
+                    """
+                }
+            }
+            run("SCANPY_QC") {
+                script "../../qc/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_READMTX.out.h5ad
+                    input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                // min_genes / min_counts 0, so no floor replaces an N-MAD lower bound
+                input[0] = SCANPY_QC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 0, '', 0, '', 0, 25.0, true ] }
+                input[1] = false
+                // a different number of MADs per bound
+                input[2] = [ genes_lower: 1.0, genes_upper: 3.0, counts_lower: 2.0, counts_upper: 4.0, mito_upper: 1.5 ]
+                input[3] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // the rows of the MultiQC tables: [metric, lower, upper], applied thresholds first
+            def rows = { String html -> (html =~ /<td>([a-z_]+)<\/td><td>([^<]*)<\/td><td>([^<]*)<\/td>/).collect { match -> match[1..3] } }
+            def tables = rows(path(process.out.multiqc_files[0]).json.data)
+            def applied = tables[0..2].collectEntries { metric, lower, upper -> [ (metric): [ lower as Double, upper as Double ] ] }
+            assertAll(
+                { assert process.success },
+                // the N-MADs used, after the applied thresholds; pct_counts_mt has no lower bound
+                { assert tables[3..5] == [ [ 'n_genes_by_counts', '1.0', '3.0' ], [ 'total_counts', '2.0', '4.0' ], [ 'pct_counts_mt', 'n/a', '1.5' ] ] },
+                // median -/+ N x MAD of the legacy fixture: genes 45 and 5, counts 104 and 12.5,
+                // pct_counts_mt 9.049959 and 2.1442366. Each bound matches its own multiplier only
+                { assert applied['n_genes_by_counts'] == [ 40.0, 60.0 ] },
+                { assert applied['total_counts'] == [ 79.0, 154.0 ] },
+                { assert applied['pct_counts_mt'][0] == 0.0 },
+                { assert Math.abs(applied['pct_counts_mt'][1] - 12.266314) < 1e-4 },
+                { assert adata.obs.get('pct_counts_mt').data.every { pct -> pct < 12.2664 } },
+                { assert snapshot(tables[0..2], adata.n_obs).match() }
+            )
+        }
+    }
+
+    test("figure size and dpi set") {
+
+        setup {
+            run("SCANPY_QC") {
+                script "../../qc/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true) ])
+                    input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SCANPY_QC.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 3, 20, '', 50, '', 0, 25.0, false ] }
+                input[1] = false
+                input[2] = [ genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0 ]
+                input[3] = [ width: 6.0, height: 4.0, dpi: 50, fontsize: 10 ]
+                """
+            }
+        }
+
+        then {
+            // PNG width and height in pixels (IHDR, bytes 16-23)
+            def pngSize = { byte[] bytes -> [16, 20].collect { start -> (0..3).inject(0) { value, i -> (value << 8) | (bytes[start + i] & 0xff) } } }
+            // the histogram is embedded in the MultiQC JSON
+            def png = (path(process.out.multiqc_files[0]).json.data =~ /base64,([^"]+)"/)[0][1].decodeBase64()
+            assertAll(
+                { assert process.success },
+                // 6 x 4 inches at 50 dpi (not matplotlib's default 100)
+                { assert pngSize(png) == [300, 200] }
+            )
+        }
+    }
+
     test("filters cells - stub") {
 
         options "-stub"
@@ -229,6 +344,8 @@ nextflow_process {
                 """
                 input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true), 3, 20, '', 50, '', 0, 25.0, false ])
                 input[1] = false
+                input[2] = [ genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0 ]
+                input[3] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }

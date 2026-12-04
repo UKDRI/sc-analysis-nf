@@ -82,6 +82,10 @@ The completion summary is sent with `sendmail`, or `mail` if `sendmail` fails, o
 running Nextflow. If neither works, the run only logs a warning; the summary is still written to
 `pipeline_info/` (see [output](output.md)).
 
+Plots are written with the common plot settings: `--figure_width` and `--figure_height` (inches;
+set both or neither; unset, each plot keeps its own size), `--figure_dpi` (default `120`) and
+`--figure_fontsize` (default `18`).
+
 `--save_intermediates` (default `false`) also publishes the h5ad written after each step (see
 [output](output.md)).
 
@@ -170,9 +174,19 @@ with fewer than `--min_counts_gene` counts:
 | `--min_cells`           | `5`     | Minimum number of cells a gene is expressed in    |
 | `--min_counts_gene`     | `0`     | Minimum counts per gene                           |
 
-With `--automatic_cell_filtering`, the cell thresholds are derived per sample instead: median −
-2.5 MAD to median + 5 MAD of the number of genes and of the counts, and median + 5 MAD of the
-mitochondrial percentage. `--min_genes` and `--min_counts` still apply as lower floors;
+With `--automatic_cell_filtering`, the cell thresholds are derived per sample instead, from the
+median and the median absolute deviation (MAD) of each metric:
+
+| Bound                           | Parameter                        | Default |
+| ------------------------------- | -------------------------------- | ------- |
+| genes per cell, lower           | `--filtering_nmads_genes_lower`  | `2.5`   |
+| genes per cell, upper           | `--filtering_nmads_genes_upper`  | `5.0`   |
+| counts per cell, lower          | `--filtering_nmads_counts_lower` | `2.5`   |
+| counts per cell, upper          | `--filtering_nmads_counts_upper` | `5.0`   |
+| mitochondrial percentage, upper | `--filtering_nmads_mito_upper`   | `5.0`   |
+
+A lower bound is median − N × MAD, an upper bound median + N × MAD. These parameters have no
+effect without automatic filtering. `--min_genes` and `--min_counts` still apply as lower floors;
 `--max_genes` and `--max_counts` are not used. `--max_mito_percentage` is used only when the
 derived mitochondrial bound is 0 (most cells without mitochondrial counts, common in
 single-nucleus data).

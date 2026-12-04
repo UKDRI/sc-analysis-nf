@@ -32,8 +32,20 @@ kwargs = {}
 if batch_col and adata.obs[batch_col].nunique() > 1:
     kwargs["batch_key"] = batch_col
 
-## (currently) fixed parameters
-dpi_plots = 120
+# Figure settings (val(figure)): width and height in inches, '' when unset (each plot keeps its own
+# size); dpi and font size
+figure_width = "${figure.width}"
+figure_height = "${figure.height}"
+figure_size = (float(figure_width), float(figure_height)) if figure_width and figure_height else None
+dpi_plots = int("${figure.dpi}")
+fontsize = int("${figure.fontsize}")
+
+
+def save_figure(fig, path: str) -> None:
+    """Save a figure, at the figure size when it is set."""
+    if figure_size:
+        fig.set_size_inches(*figure_size)
+    fig.savefig(path)
 
 # MultiQC section
 section_name = "Scrublet"
@@ -44,9 +56,10 @@ description = "Doublet detection using scrublet. Scrublet simulates doublets by 
 sc.pp.scrublet(adata, **kwargs)
 
 # plot doublet distribution
+sc.set_figure_params(dpi=dpi_plots, fontsize=fontsize, dpi_save=dpi_plots)
 path_plt = f"{prefix}_distributions.png"
 fig = sc.pl.scrublet_score_distribution(adata, return_fig=True)
-fig.savefig(path_plt)
+save_figure(fig, path_plt)
 
 # cells scrublet could not score get NaN; count them as not doublets
 adata.obs["predicted_doublet"] = adata.obs["predicted_doublet"].fillna(False).astype(bool)

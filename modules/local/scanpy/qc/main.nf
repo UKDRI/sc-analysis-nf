@@ -1,4 +1,4 @@
-process SCANPY_PLOTQC {
+process SCANPY_QC {
     tag "${meta.id}"
     label 'process_single'
 
@@ -8,6 +8,9 @@ process SCANPY_PLOTQC {
 
     input:
     tuple val(meta), path(h5ad)
+    // Figure settings: [width: inches or '', height: inches or '', dpi: Integer, fontsize: Integer];
+    // width and height '' keep each plot's own size
+    val(figure)
 
     output:
     tuple val(meta), path("${prefix}.h5ad")   , emit: h5ad
@@ -18,7 +21,7 @@ process SCANPY_PLOTQC {
     script:
     prefix = task.ext.prefix ?: "${meta.id}_raw"
     // The template reads task.ext.section_name, the MultiQC section of this call (per alias, e.g. QC_RAW)
-    template('plotqc.py')
+    template('qc.py')
 
     stub:
     prefix = task.ext.prefix ?: "${meta.id}_raw"

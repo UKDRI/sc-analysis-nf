@@ -1,13 +1,13 @@
 nextflow_process {
 
-    name "Test Process SCANPY_PLOTQC"
+    name "Test Process SCANPY_QC"
     script "../main.nf"
-    process "SCANPY_PLOTQC"
+    process "SCANPY_QC"
 
     tag "modules"
     tag "modules_local"
     tag "scanpy"
-    tag "scanpy/plotqc"
+    tag "scanpy/qc"
 
     test("adds QC metrics and writes the plots") {
 
@@ -18,6 +18,7 @@ nextflow_process {
                     [ id: 'test' ],
                     file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true)
                 ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }
@@ -25,8 +26,13 @@ nextflow_process {
         then {
             def adata = anndata(process.out.h5ad[0][1])
             def mqc = path(process.out.multiqc_files[0]).json
+            // PNG width and height in pixels (IHDR, bytes 16-23)
+            def pngSize = { byte[] bytes -> [16, 20].collect { start -> (0..3).inject(0) { value, i -> (value << 8) | (bytes[start + i] & 0xff) } } }
+            def sizes = process.out.plots[0][1].collectEntries { png -> [ (file(png).name): pngSize(file(png).bytes) ] }
             assertAll(
                 { assert process.success },
+                // figure size unset: each plot keeps scanpy's own size (at 120 dpi)
+                { assert sizes == [ 'test_raw_qc_violin_plots.png': [3022, 600], 'test_raw_total_counts_vs_n_genes_by_counts.png': [541, 480] ] },
                 { assert [ 'n_genes_by_counts', 'total_counts', 'pct_counts_mt', 'pct_counts_ribo', 'pct_counts_hb' ].every { col -> col in adata.obs.colnames } },
                 { assert mqc.parent_name == 'QC Plots' },
                 { assert mqc.section_name == 'test' },
@@ -43,6 +49,28 @@ nextflow_process {
         }
     }
 
+    test("figure size and dpi set") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true) ])
+                input[1] = [ width: 6.0, height: 4.0, dpi: 50, fontsize: 10 ]
+                """
+            }
+        }
+
+        then {
+            // PNG width and height in pixels (IHDR, bytes 16-23)
+            def pngSize = { byte[] bytes -> [16, 20].collect { start -> (0..3).inject(0) { value, i -> (value << 8) | (bytes[start + i] & 0xff) } } }
+            assertAll(
+                { assert process.success },
+                // 6 x 4 inches at 50 dpi (not matplotlib's default 100)
+                { assert process.out.plots[0][1].collect { png -> pngSize(file(png).bytes) } == [ [300, 200], [300, 200] ] }
+            )
+        }
+    }
+
     test("adds QC metrics - stub") {
 
         options "-stub"
@@ -54,6 +82,7 @@ nextflow_process {
                     [ id: 'test' ],
                     file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true)
                 ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
                 """
             }
         }

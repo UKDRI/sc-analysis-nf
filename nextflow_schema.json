@@ -175,6 +175,82 @@
                     "description": "Maximum percentage of mitochondrial counts per cell",
                     "help_text": "Cells with a higher percentage are removed. Can be set per sample with the `max_mito_percentage` samplesheet column.",
                     "fa_icon": "fas fa-percent"
+                },
+                "filtering_nmads_genes_lower": {
+                    "type": "number",
+                    "default": 2.5,
+                    "minimum": 0,
+                    "description": "Number of MADs for the lower bound on genes per cell (automatic cell filtering)",
+                    "help_text": "Only used with `--automatic_cell_filtering` (globally or in the samplesheet column): cells below the median minus this many median absolute deviations of genes per cell are filtered. Applies to every sample that uses automatic cell filtering; there is no samplesheet column for it.",
+                    "fa_icon": "fas fa-ruler-vertical"
+                },
+                "filtering_nmads_genes_upper": {
+                    "type": "number",
+                    "default": 5.0,
+                    "minimum": 0,
+                    "description": "Number of MADs for the upper bound on genes per cell (automatic cell filtering)",
+                    "help_text": "Only used with `--automatic_cell_filtering` (globally or in the samplesheet column): cells above the median plus this many median absolute deviations of genes per cell are filtered. Applies to every sample that uses automatic cell filtering; there is no samplesheet column for it.",
+                    "fa_icon": "fas fa-ruler-vertical"
+                },
+                "filtering_nmads_counts_lower": {
+                    "type": "number",
+                    "default": 2.5,
+                    "minimum": 0,
+                    "description": "Number of MADs for the lower bound on counts per cell (automatic cell filtering)",
+                    "help_text": "Only used with `--automatic_cell_filtering` (globally or in the samplesheet column): cells below the median minus this many median absolute deviations of counts per cell are filtered. Applies to every sample that uses automatic cell filtering; there is no samplesheet column for it.",
+                    "fa_icon": "fas fa-ruler-vertical"
+                },
+                "filtering_nmads_counts_upper": {
+                    "type": "number",
+                    "default": 5.0,
+                    "minimum": 0,
+                    "description": "Number of MADs for the upper bound on counts per cell (automatic cell filtering)",
+                    "help_text": "Only used with `--automatic_cell_filtering` (globally or in the samplesheet column): cells above the median plus this many median absolute deviations of counts per cell are filtered. Applies to every sample that uses automatic cell filtering; there is no samplesheet column for it.",
+                    "fa_icon": "fas fa-ruler-vertical"
+                },
+                "filtering_nmads_mito_upper": {
+                    "type": "number",
+                    "default": 5.0,
+                    "minimum": 0,
+                    "description": "Number of MADs for the upper bound on the mitochondrial percentage (automatic cell filtering)",
+                    "help_text": "Only used with `--automatic_cell_filtering` (globally or in the samplesheet column): cells above the median plus this many median absolute deviations of the mitochondrial percentage are filtered. Applies to every sample that uses automatic cell filtering; there is no samplesheet column for it.",
+                    "fa_icon": "fas fa-ruler-vertical"
+                }
+            }
+        },
+        "plot_options": {
+            "title": "Plot options",
+            "type": "object",
+            "fa_icon": "fas fa-chart-area",
+            "description": "Size, resolution and font size of the plots of every stage.",
+            "properties": {
+                "figure_width": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Width of the plots in inches; unset keeps each plot's own size",
+                    "help_text": "Set together with `--figure_height`. Unset (the default), every plot keeps its own default size.",
+                    "fa_icon": "fas fa-arrows-alt-h"
+                },
+                "figure_height": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Height of the plots in inches; unset keeps each plot's own size",
+                    "help_text": "Set together with `--figure_width`. Unset (the default), every plot keeps its own default size.",
+                    "fa_icon": "fas fa-arrows-alt-v"
+                },
+                "figure_dpi": {
+                    "type": "integer",
+                    "default": 120,
+                    "minimum": 1,
+                    "description": "Resolution of the plots in dots per inch",
+                    "fa_icon": "fas fa-th"
+                },
+                "figure_fontsize": {
+                    "type": "integer",
+                    "default": 18,
+                    "minimum": 1,
+                    "description": "Font size of the plots in points",
+                    "fa_icon": "fas fa-font"
                 }
             }
         },
@@ -270,6 +346,9 @@
         },
         {
             "$ref": "#/$defs/quality_control_options"
+        },
+        {
+            "$ref": "#/$defs/plot_options"
         },
         {
             "$ref": "#/$defs/generic_options"

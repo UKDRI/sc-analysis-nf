@@ -1,12 +1,13 @@
 name: "scanpy_filter"
 description: |
-  Cell and gene filtering with fixed thresholds or automatic N-MAD thresholds (with
-  min_genes / min_counts as floors), a threshold histogram in a MultiQC section, and removal of
-  cells left without counts after the gene filter. With keep_outliers, outlier cells are marked
-  in obs["outlier"] instead of removed. The applied thresholds are stored in uns["cell_filtering"].
-  Without any gene flagged in var["mt"], the pct_counts_mt criterion is skipped with a warning
-  (uns["cell_filtering"]["skipped_criteria"]); in automatic mode, an N-MAD upper bound of
-  pct_counts_mt <= 0 is replaced by max_mito_percentage (uns["n_mads_obs_thresholds"]["replaced_upper_bounds"]).
+  Cell and gene filtering with fixed thresholds or automatic N-MAD thresholds (the numbers of
+  MADs from the nmads input, with min_genes / min_counts as floors), a threshold histogram in a
+  MultiQC section, and removal of cells left without counts after the gene filter. With
+  keep_outliers, outlier cells are marked in obs["outlier"] instead of removed. The applied
+  thresholds are stored in uns["cell_filtering"]. Without any gene flagged in var["mt"], the
+  pct_counts_mt criterion is skipped with a warning (uns["cell_filtering"]["skipped_criteria"]);
+  in automatic mode, an N-MAD upper bound of pct_counts_mt <= 0 is replaced by
+  max_mito_percentage (uns["n_mads_obs_thresholds"]["replaced_upper_bounds"]).
 keywords:
   - single-cell
   - filtering
@@ -57,6 +58,17 @@ input:
   - keep_outliers:
       type: boolean
       description: Keep outlier cells and mark them in obs["outlier"] instead of removing them
+  - nmads:
+      type: map
+      description: |
+        Number of MADs of the automatic thresholds (Floats): [genes_lower:, genes_upper:,
+        counts_lower:, counts_upper:, mito_upper:]. pct_counts_mt has an upper bound only
+  - figure:
+      type: map
+      description: |
+        Figure settings: [width:, height:, dpi:, fontsize:]. width and height in inches
+        (Float), or '' for both to keep each plot's own size; dpi and fontsize (Integer) go to
+        sc.set_figure_params
 output:
   h5ad:
     - - meta:
