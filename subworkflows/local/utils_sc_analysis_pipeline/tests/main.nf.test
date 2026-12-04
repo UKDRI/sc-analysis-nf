@@ -74,7 +74,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("--doublet_removal needs a doublet detection method") } }
+                { assert workflow.stderr.any { line -> line.contains("--doublet_removal needs a doublet detection method") } }
             )
         }
     }
@@ -104,7 +104,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("--stage qc_clustering needs --input, the samplesheet (.csv)") } }
+                { assert workflow.stderr.any { line -> line.contains("--stage qc_clustering needs --input, the samplesheet (.csv)") } }
             )
         }
     }
@@ -134,7 +134,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("--figure_width and --figure_height go together") } }
+                { assert workflow.stderr.any { line -> line.contains("--figure_width and --figure_height go together") } }
             )
         }
     }
@@ -164,7 +164,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("Missing --stage: give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
+                { assert workflow.stderr.any { line -> line.contains("Missing --stage: give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
             )
         }
     }
@@ -194,7 +194,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("Unknown --stage 'foo': give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
+                { assert workflow.stderr.any { line -> line.contains("Unknown --stage 'foo': give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
             )
         }
     }

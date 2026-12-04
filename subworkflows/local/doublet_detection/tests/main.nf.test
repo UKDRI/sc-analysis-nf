@@ -115,7 +115,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("DOUBLET_DETECTION: doublet removal needs a doublet detection method, not 'none'.") } }
+                { assert workflow.stderr.any { line -> line.contains("DOUBLET_DETECTION: doublet removal needs a doublet detection method, not 'none'.") } }
             )
         }
     }
@@ -136,7 +136,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("DOUBLET_DETECTION: Unexpected method for doublet detection: 'solo'") } }
+                { assert workflow.stderr.any { line -> line.contains("DOUBLET_DETECTION: Unexpected method for doublet detection: 'solo'") } }
             )
         }
     }

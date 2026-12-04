@@ -67,7 +67,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains('Unsupported filtered input for sample s1: matrix.txt') } }
+                { assert workflow.stderr.any { line -> line.contains('Unsupported filtered input for sample s1: matrix.txt') } }
             )
         }
     }

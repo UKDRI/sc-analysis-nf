@@ -155,7 +155,7 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("--doublet_removal needs a doublet detection method") } }
+                { assert workflow.stderr.any { line -> line.contains("--doublet_removal needs a doublet detection method") } }
             )
         }
     }
@@ -180,7 +180,7 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("Unsupported filtered input for sample s1: matrix.txt") } }
+                { assert workflow.stderr.any { line -> line.contains("Unsupported filtered input for sample s1: matrix.txt") } }
             )
         }
     }
@@ -204,8 +204,7 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                // nf-schema prints the details to stderr
-                { assert (workflow.stdout + workflow.stderr).any { line -> line.contains('Detected duplicate entries: [sample:SRR28679756]') } }
+                { assert workflow.stderr.any { line -> line.contains('Detected duplicate entries: [sample:SRR28679756]') } }
             )
         }
     }

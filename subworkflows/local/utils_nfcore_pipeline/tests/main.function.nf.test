@@ -134,7 +134,7 @@ nextflow_function {
         then {
             assertAll(
                 { assert function.failed },
-                { assert function.stdout.any { line -> line.contains("`false` exited with status 1") } }
+                { assert function.stderr.any { line -> line.contains("`false` exited with status 1") } }
             )
         }
     }
@@ -156,7 +156,7 @@ nextflow_function {
         then {
             assertAll(
                 { assert function.failed },
-                { assert function.stdout.any { line -> line.contains("`sleep` did not finish within 2 s") } }
+                { assert function.stderr.any { line -> line.contains("`sleep` did not finish within 2 s") } }
             )
         }
     }
@@ -179,7 +179,7 @@ nextflow_function {
         then {
             assertAll(
                 { assert function.failed },
-                { assert function.stdout.any { line -> line.contains("`sh` did not finish within 2 s") } }
+                { assert function.stderr.any { line -> line.contains("`sh` did not finish within 2 s") } }
             )
         }
     }

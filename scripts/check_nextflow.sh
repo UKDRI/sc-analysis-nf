@@ -6,8 +6,9 @@
 #      (lint exits 0 on warnings, so its JSON summary is read).
 #   2. A grep for every construct that lint does not report: deprecated, discouraged, legacy
 #      operators and project rules.
-#   3. nf-test files, which lint skips: every `script "..."` path of a *.nf.test must exist, and
-#      every module directory under modules/local must have a main.nf.
+#   3. nf-test files, which lint skips: no assertion on stdout (Nextflow's agent mode prints
+#      errors there, but CI and users get them on stderr), every `script "..."` path of a
+#      *.nf.test must exist, and every module directory under modules/local must have a main.nf.
 #
 # Usage: scripts/check_nextflow.sh   (from anywhere; needs nextflow, python3 and perl)
 
@@ -35,6 +36,11 @@ done < <(find . \( -path ./.git -o -path ./.nf-test -o -path ./.nextflow -o -pat
 while IFS= read -r f; do
     CONFIG_FILES+=("${f}")
 done < <(find . \( -path ./.git -o -path ./.nf-test -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.config' ! -name 'nf-test.config' -print | sort)
+# The nf-test files, for the checks of step 3 only
+NFTEST_FILES=()
+while IFS= read -r f; do
+    NFTEST_FILES+=("${f}")
+done < <(find . \( -path ./.git -o -path ./.nf-test -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.nf.test' -print | sort)
 
 #
 # 1. nextflow lint: no errors, no warnings
@@ -146,13 +152,18 @@ check "process.when / ext.when (skip optional steps in the workflow)" '(\bproces
 check "channel.topic (versions are mixed and collated, DESIGN.md §8)" '\bchannel\.topic\b' "${NF_FILES[@]}"
 
 #
-# 3. nf-test files are not linted: every `script "..."` path in a *.nf.test (the test's own and
-#    those of `run("X") { script "..." }` setup blocks) must exist, as <p>, <p>.nf or <p>/main.nf,
-#    resolved as nf-test 0.9.5 does: a path starting with ./ or ../ against the test file's
-#    directory, any other path against the repository root (the launch directory). And every module
-#    directory under modules/local (one with a meta.yml, environment.yml, templates/ or tests/)
-#    has a main.nf, so that a renamed module leaves no stale directory behind.
+# 3. nf-test files are not linted. No assertion reads stdout: Nextflow's agent mode (set when it
+#    detects an AI agent, e.g. CLAUDECODE or AGENT) prints errors and log.info there, so such a
+#    test passes for an agent and fails on CI, where they go to stderr.
 #
+check "stdout in nf-test (agent mode prints there; assert on stderr)" '\b(workflow|process|function|pipeline)\.stdout\b' "${NFTEST_FILES[@]}"
+
+# Every `script "..."` path in a *.nf.test (the test's own and those of
+# `run("X") { script "..." }` setup blocks) must exist, as <p>, <p>.nf or <p>/main.nf, resolved
+# as nf-test 0.9.5 does: a path starting with ./ or ../ against the test file's directory, any
+# other path against the repository root (the launch directory). And every module directory
+# under modules/local (one with a meta.yml, environment.yml, templates/ or tests/) has a
+# main.nf, so that a renamed module leaves no stale directory behind.
 if ! python3 - <<'EOF'
 import os
 import re
@@ -206,4 +217,4 @@ if [[ ${failed} -ne 0 ]]; then
     echo "check_nextflow: FAILED"
     exit 1
 fi
-echo "check_nextflow: OK (${#NF_FILES[@]} scripts, ${#CONFIG_FILES[@]} config files)"
+echo "check_nextflow: OK (${#NF_FILES[@]} scripts, ${#CONFIG_FILES[@]} config files, ${#NFTEST_FILES[@]} nf-test files)"

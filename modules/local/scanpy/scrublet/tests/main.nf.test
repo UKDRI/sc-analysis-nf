@@ -89,7 +89,12 @@ nextflow_process {
         }
 
         then {
-            assert process.failed
+            // The traceback's last line (pandas' KeyError) goes to stderr; the rendered script in
+            // Nextflow's error report holds the column only as batch_col = "non_existing_col"
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("KeyError: 'non_existing_col'") } }
+            )
         }
     }
 

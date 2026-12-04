@@ -68,7 +68,12 @@ nextflow_process {
         }
 
         then {
-            assert process.failed
+            // The "ValueError: " prefix is only in the runtime traceback in stderr, not in the
+            // rendered script in Nextflow's error report
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: ADATA_REMOVEDOUBLETS: obs has no 'predicted_doublet' column") } }
+            )
         }
     }
 

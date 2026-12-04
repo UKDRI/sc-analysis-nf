@@ -80,5 +80,13 @@ definition file changed in the meantime, include the new rule in the message.
 - **Tools**: Nextflow ≥ 26.10, nf-core tools ≥ 4.2.2, nf-test ≥ 0.9.4, nf-schema 3.1.0. When
   agents run nf-test in parallel, each uses its own `NFT_WORKDIR`, and leftovers (`.nf-test*`,
   `work/`, `.nextflow*`) are removed from the repo root.
+- **Run Nextflow and nf-test with `NXF_AGENT_MODE=false`.** Nextflow detects AI agents (e.g.
+  Claude Code's `CLAUDECODE`) and switches to an agent output mode that prints errors, warnings
+  and `log.info` to stdout; normally (CI, users) they go to stderr. Tests check messages in
+  `stderr`, never `stdout`. Without the variable a test can pass locally and fail on CI. A
+  failure test asserts its error message, not only that the run failed: a refused task fails
+  too.
+- **CI runners have 2 CPUs and 7.7 GB of memory** (GitHub-hosted, private repository);
+  `conf/test.config` caps the test profile at 2 CPUs / 7 GB.
 - The images are `linux/amd64` only. On Apple Silicon, Quarto and numba need a full x86_64 VM (see
   the fork's PLAN.md, Appendix A).

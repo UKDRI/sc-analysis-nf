@@ -52,10 +52,10 @@ nextflow_function {
         then {
             assertAll(
                 { assert function.failed },
-                { assert function.stdout.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
-                { assert function.stdout.any { line -> line.contains("--max_genes (stage: qc_clustering)") } },
-                { assert function.stdout.any { line -> line.contains("--min_genes (stage: qc_clustering)") } },
-                { assert !function.stdout.any { line -> line.contains("--markers_n_genes (stage") } }
+                { assert function.stderr.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
+                { assert function.stderr.any { line -> line.contains("--max_genes (stage: qc_clustering)") } },
+                { assert function.stderr.any { line -> line.contains("--min_genes (stage: qc_clustering)") } },
+                { assert !function.stderr.any { line -> line.contains("--markers_n_genes (stage") } }
             )
         }
     }

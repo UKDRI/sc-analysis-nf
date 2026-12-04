@@ -28,7 +28,7 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 { assert workflow.exitStatus == 1 },
-                { assert workflow.stdout.any { line -> line.contains("Stage 'downstream' is not yet ported") } }
+                { assert workflow.stderr.any { line -> line.contains("Stage 'downstream' is not yet ported") } }
             )
         }
     }
@@ -49,7 +49,7 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 { assert workflow.exitStatus == 1 },
-                { assert workflow.stdout.any { line -> line.contains("Stage 'differential_genes' is not yet ported") } }
+                { assert workflow.stderr.any { line -> line.contains("Stage 'differential_genes' is not yet ported") } }
             )
         }
     }
@@ -70,7 +70,7 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 { assert workflow.exitStatus == 1 },
-                { assert workflow.stdout.any { line -> line.contains("Stage 'train_models' is not yet ported") } }
+                { assert workflow.stderr.any { line -> line.contains("Stage 'train_models' is not yet ported") } }
             )
         }
     }
@@ -91,7 +91,7 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 { assert workflow.exitStatus == 1 },
-                { assert workflow.stdout.any { line -> line.contains("Stage 'annotate' is not yet ported") } }
+                { assert workflow.stderr.any { line -> line.contains("Stage 'annotate' is not yet ported") } }
             )
         }
     }
@@ -111,7 +111,6 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                // nf-schema prints the details to stderr
                 { assert workflow.stderr.any { line -> line.contains('does not match regular expression ^\\S+\\.h5ad$') } }
             )
         }
@@ -134,9 +133,8 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("Stage 'downstream' is not yet ported") } },
-                // nf-schema prints the summary line to stdout and the details to stderr
-                { assert !(workflow.stdout + workflow.stderr).any { line -> line.contains("Validation of pipeline parameters failed") } }
+                { assert workflow.stderr.any { line -> line.contains("Stage 'downstream' is not yet ported") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
             )
         }
     }
@@ -156,8 +154,8 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
-                { assert workflow.stdout.any { line -> line.contains("--min_genes (stage: qc_clustering)") } }
+                { assert workflow.stderr.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
+                { assert workflow.stderr.any { line -> line.contains("--min_genes (stage: qc_clustering)") } }
             )
         }
     }
@@ -179,8 +177,8 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
-                { assert workflow.stdout.any { line -> line.contains("--doublet_removal (stage: qc_clustering)") } }
+                { assert workflow.stderr.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
+                { assert workflow.stderr.any { line -> line.contains("--doublet_removal (stage: qc_clustering)") } }
             )
         }
     }
@@ -201,8 +199,8 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 // past validation and the foreign-parameter check, to the stage dispatch
-                { assert workflow.stdout.any { line -> line.contains("Stage 'downstream' is not yet ported") } },
-                { assert !(workflow.stdout + workflow.stderr).any { line -> line.contains("Validation of pipeline parameters failed") } }
+                { assert workflow.stderr.any { line -> line.contains("Stage 'downstream' is not yet ported") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
             )
         }
     }
@@ -222,7 +220,7 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("--figure_width and --figure_height go together: set both, or neither to keep each plot's own size") } }
+                { assert workflow.stderr.any { line -> line.contains("--figure_width and --figure_height go together: set both, or neither to keep each plot's own size") } }
             )
         }
     }
@@ -242,7 +240,7 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("Missing --stage: give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
+                { assert workflow.stderr.any { line -> line.contains("Missing --stage: give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
             )
         }
     }
@@ -261,7 +259,7 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("Unknown --stage 'foo': give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
+                { assert workflow.stderr.any { line -> line.contains("Unknown --stage 'foo': give one of qc_clustering, downstream, differential_genes, train_models, annotate") } }
             )
         }
     }

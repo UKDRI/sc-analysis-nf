@@ -122,7 +122,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("AMBIENT_CORRECTION: Unexpected method for ambient RNA correction: 'soupx'") } }
+                { assert workflow.stderr.any { line -> line.contains("AMBIENT_CORRECTION: Unexpected method for ambient RNA correction: 'soupx'") } }
             )
         }
     }
@@ -142,7 +142,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains("AMBIENT_CORRECTION: Unexpected method for ambient RNA correction of sample test: 'soupx'") } }
+                { assert workflow.stderr.any { line -> line.contains("AMBIENT_CORRECTION: Unexpected method for ambient RNA correction of sample test: 'soupx'") } }
             )
         }
     }

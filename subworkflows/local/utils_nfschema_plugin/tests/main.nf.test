@@ -54,7 +54,7 @@ nextflow_workflow {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stdout.any { line -> line.contains('Validation of pipeline parameters failed') } }
+                { assert workflow.stderr.any { line -> line.contains('Validation of pipeline parameters failed') } }
             )
         }
     }

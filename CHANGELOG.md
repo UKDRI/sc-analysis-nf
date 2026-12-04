@@ -30,7 +30,8 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
   is pinned by digest; references are digest-only so that Singularity/Apptainer can pull them.
 - Checks: `scripts/check_nextflow.sh` (Nextflow lint plus checks for deprecated and discouraged
-  constructs), `scripts/sync_params.py --check`, nf-test tests, CI on GitHub Actions.
+  constructs), `scripts/sync_params.py --check`, nf-test tests, CI on GitHub Actions. The `test`
+  profile caps every task at 2 CPUs and 7 GB, the size of the GitHub-hosted runners.
 
 ### `Changed`
 

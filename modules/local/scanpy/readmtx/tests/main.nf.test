@@ -84,7 +84,9 @@ nextflow_process {
         then {
             assertAll(
                 { assert process.failed },
-                { assert process.stdout.any { line -> line.contains('has no matrix file') } || process.stderr.any { line -> line.contains('has no matrix file') } }
+                // Nextflow's error report (with the task's "Command error") goes to stderr. The message
+                // is built at run time, so the rendered script in the report cannot match it
+                { assert process.stderr.any { line -> line.contains('ValueError: SCANPY_READMTX: mtx has no matrix file') } }
             )
         }
     }

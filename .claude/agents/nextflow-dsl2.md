@@ -629,6 +629,14 @@ When nf-test runs in parallel (another agent, CI shards), set your own `NFT_WORK
 still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` into the launch directory, which the
 gates skip and `.gitignore` covers. Clean them up when you're done.
 
+Run Nextflow and nf-test with `NXF_AGENT_MODE=false`. Nextflow detects AI agents (e.g. Claude
+Code's `CLAUDECODE`) and switches to an agent output mode that prints errors, warnings and
+`log.info` to stdout; normally (CI, users) they go to stderr. Tests check messages in
+`workflow.stderr` / `function.stderr`, never `stdout` (`scripts/check_nextflow.sh` fails on it);
+a test that passes only in agent mode fails on CI. A failure test asserts its error message, not
+only `workflow.failed` (a refused task fails too). The CI runners have 2 CPUs and 7.7 GB;
+`conf/test.config` caps the test profile at 2 CPUs / 7 GB, and CI sets `NXF_AGENT_MODE=false`.
+
 The repo commits an empty `modules.json` and a `.nf-core.yml` with the lint ignores of
 `DESIGN.md` §10.
 

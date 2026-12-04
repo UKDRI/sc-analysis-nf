@@ -57,7 +57,12 @@ nextflow_process {
         }
 
         then {
-            assert process.failed
+            // The message is an f-string, so only the runtime traceback in stderr holds it, not
+            // the rendered script in Nextflow's error report
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: ADATA_ADDMETADATA: sample column 'not_a_column' not found") } }
+            )
         }
     }
 
