@@ -1,0 +1,241 @@
+nextflow_process {
+
+    name "Test Process ADATA_UNIFY"
+    script "../main.nf"
+    process "ADATA_UNIFY"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/unify"
+
+    // tests/data/h5ad/unify_input.h5ad (tests/data/h5ad/make_fixtures.py): 60 cells x 200 genes,
+    // symbols as var_names with DUPGENE on three genes and ISO, ISO.1, ISO.2, var gene_ids and
+    // gene_symbol (the same symbols as a column);
+    // log-normalised X, layers counts and ambient_corrected_decontx; obs sample ('SRR28679756'),
+    // synthetic_donor, cell_type (T cells, B-cells, NA, Unassigned, Monocytes) and
+    // cell_type_unknown ('unknown' instead of 'NA', so it holds both 'unknown' and 'Unassigned'); obsm X_pca, varm PCs, uns log1p.
+    // Input tuple: meta, h5ad, batch_col, label_col, unknown_label, symbol_col, counts_layer
+
+    test("symbols in the index, isoforms and duplicates summed, counts from a layer, custom unknown label") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true),
+                    'synthetic_donor', 'cell_type', 'Unassigned', 'index', 'counts'
+                ])
+                input[1] = 'sum'
+                input[2] = true
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                // DUPGENE x3 -> 1, ISO / ISO.1 / ISO.2 -> ISO
+                { assert adata.n_obs == 60 },
+                { assert adata.n_vars == 196 },
+                { assert 'DUPGENE' in adata.var.rownames },
+                { assert 'ISO' in adata.var.rownames },
+                { assert !('ISO.1' in adata.var.rownames) },
+                // only decontX's layer is kept; obsm, varm and uns are removed
+                { assert adata.layers as List == ['ambient_corrected_decontx'] },
+                { assert adata.obsm.size() == 0 },
+                { assert adata.varm.size() == 0 },
+                { assert adata.uns.size() == 0 },
+                { assert adata.obs.rownames.every { name -> name.startsWith('test_SRR28679756::') } },
+                { assert adata.obs.get('batch').unique().toSorted() == ['D01_test', 'D02_test', 'D03_test'] },
+                { assert adata.obs.get('label').unique().toSorted() == ['B_cell', 'Monocyte', 'T_cell', 'unknown'] },
+                { assert adata.obs.get('sample').unique().toSorted() == ['test'] },
+                { assert adata.obs.get('sample_original').unique().toSorted() == ['SRR28679756'] },
+                { assert !('cell_type' in adata.obs.colnames) },
+                { assert !('synthetic_donor' in adata.obs.colnames) },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    adata.obs.colnames,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("symbols from a var column, duplicates made unique, no label column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true),
+                    'batch', '', 'unknown', 'gene_ids', 'X'
+                ])
+                input[1] = 'make_unique'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert adata.n_vars == 200 },
+                { assert adata.var.rownames[0] == 'GENE0001' },
+                { assert 'original_index' in adata.var.colnames },
+                { assert 'ambient_corrected_decontx' in adata.layers },
+                // no batch column: the sample id
+                { assert adata.obs.get('batch').unique().toSorted() == ['test_test'] },
+                { assert adata.obs.get('label').unique().toSorted() == ['unknown'] },
+                // the label column is kept as it is
+                { assert 'cell_type' in adata.obs.colnames }
+            )
+        }
+    }
+
+    test("a label column that already holds 'unknown' with another unknown label") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true),
+                    'batch', 'cell_type_unknown', 'Unassigned', 'index', 'X'
+                ])
+                input[1] = 'mean'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // The task's stderr (process.stderr holds a task's output only when it fails)
+            def taskErr = path(process.out.h5ad[0][1]).parent.resolve('.command.err').text
+            assertAll(
+                { assert process.success },
+                { assert taskErr.contains("WARNING: ADATA_UNIFY: the label column 'cell_type_unknown' already holds 'unknown' values; they stay 'unknown', together with the unknown label 'Unassigned'.") },
+                // 'unknown' and the unknown label 'Unassigned' both become 'unknown' (with the warning)
+                { assert adata.obs.get('label').unique().toSorted() == ['B_cell', 'Monocyte', 'T_cell', 'unknown'] },
+                { assert adata.obs.get('label').data.findAll { label -> label == 'unknown' }.size() == 24 },
+                // mean aggregation: DUPGENE x3 -> 1
+                { assert adata.n_vars == 198 },
+                { assert 'DUPGENE' in adata.var.rownames }
+            )
+        }
+    }
+
+    test("duplicate symbols from a var column made unique") {
+
+        // A symbol column read from an h5ad is categorical; the fork failed in var_names_make_unique
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true),
+                    'batch', '', 'unknown', 'gene_symbol', 'X'
+                ])
+                input[1] = 'make_unique'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert adata.n_vars == 200 },
+                { assert adata.var.rownames[0..2] == ['DUPGENE', 'DUPGENE-1', 'DUPGENE-2'] },
+                { assert 'gene_symbol' in adata.var.colnames },
+                { assert 'original_index' in adata.var.colnames }
+            )
+        }
+    }
+
+    test("isoforms aggregated, symbols from a var column") {
+
+        // The index no longer equals var['gene_symbol'], whose name it had; the fork failed writing it
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true),
+                    'batch', '', 'unknown', 'gene_symbol', 'X'
+                ])
+                input[1] = 'max'
+                input[2] = true
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                // DUPGENE x3 -> 1, ISO / ISO.1 / ISO.2 -> ISO
+                { assert adata.n_vars == 196 },
+                { assert 'ISO' in adata.var.rownames },
+                { assert !('ISO.1' in adata.var.rownames) },
+                { assert 'gene_symbol' in adata.var.colnames }
+            )
+        }
+    }
+
+    test("fails on a label column that does not exist") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/SRR28679759_small.h5ad", checkIfExists: true),
+                    'batch', 'not_a_column', 'unknown', 'index', 'X'
+                ])
+                input[1] = 'sum'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains('ValueError: The specified label column does not exist in the dataset.') } }
+            )
+        }
+    }
+
+    test("symbols in the index - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true),
+                    'synthetic_donor', 'cell_type', 'Unassigned', 'index', 'counts'
+                ])
+                input[1] = 'sum'
+                input[2] = true
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

@@ -1,8 +1,9 @@
 # ukdri/sc-analysis-nf: Usage
 
 > [!WARNING]
-> This is a development version. `--stage qc_clustering` runs loading and per-sample quality
-> control and stops there: integration and clustering are not ported yet. The other stages stop
+> This is a development version. `--stage qc_clustering` runs loading, per-sample quality
+> control, CellTypist annotation and the merge of all samples, and stops there: normalisation,
+> integration and clustering are not ported yet. The other stages stop
 > with `Stage '<stage>' is not yet ported` (exit code 1). The stage sections below are filled in
 > as the stages are ported.
 
@@ -110,7 +111,10 @@ S3,data/S3.h5ad,,library,
 | `filtered`                      | yes      | Matrix of called cells (see [input formats](#input-formats))                                                                     |
 | `unfiltered`                    | no       | Raw matrix including empty droplets; used only as the decontX background                                                         |
 | `batch_col`                     | no       | `obs` column with batches within the sample (e.g. libraries); scrublet and decontX run per batch when it has more than one value |
-| `counts_layer`                  | no       | Layer with the raw counts that decontX corrects (default `X`)                                                                    |
+| `counts_layer`                  | no       | Layer with the raw counts (default `X`); decontX corrects it, and gene harmonisation moves it to `X`                             |
+| `symbol_col`                    | no       | `var` column with the gene symbols used as gene names for CellTypist and the merge (default `index`: the current gene names)     |
+| `label_col`                     | no       | `obs` column with known cell type labels, moved to `obs["label"]`; empty: every cell is `unknown`                                |
+| `unknown_label`                 | no       | Value of `label_col` that means "no label"; it becomes `unknown` (default `unknown`)                                             |
 | `ambient_correction`            | no       | `none` or `decontx` for this sample; empty → `--ambient_correction`                                                              |
 | `ambient_corrected_integration` | no       | `true` / `false` for this sample; empty → `--ambient_corrected_integration`                                                      |
 | `automatic_cell_filtering`      | no       | `true` / `false` for this sample; empty → `--automatic_cell_filtering`                                                           |
@@ -196,6 +200,46 @@ notes this, and `uns["cell_filtering"]["skipped_criteria"]` records it.
 
 `--filtering_keep_outliers` keeps the cells that fail and marks them in `obs["outlier"]` instead.
 
+### Cell type annotation
+
+`--celltypist_model` runs [CellTypist](https://www.celltypist.org/) on each sample after
+filtering. It takes a comma-separated list of built-in model names (e.g. `Adult_COVID19_PBMC`,
+downloaded at run time, so the run needs internet access) and/or local `.pkl` model files. Each
+model adds `obs["celltypist:<model>"]` (the predicted cell type) and
+`obs["celltypist:<model>:conf"]` (its confidence); for a file, `<model>` is the file name without
+`.pkl`. CellTypist uses the counts in a layer named `counts`, or `X` when there is none (not the
+samplesheet's `counts_layer`), normalised to 10,000 counts per cell and log-transformed, and the
+gene names from the samplesheet's `symbol_col`. Without `--celltypist_model` the step is skipped.
+
+### Gene harmonisation and merge
+
+Each sample is then brought into a common form:
+
+- the counts in `counts_layer` become `X`. With decontX and `ambient_corrected_integration`, the
+  corrected counts replace `X` and are used from then on, even when `counts_layer` names another
+  layer (the fork silently fell back to that layer's raw counts). Other layers, `obsm`, `varm` and `uns` are removed, except the
+  decontX layer `ambient_corrected_decontx`;
+- the gene names are taken from `symbol_col`; with `--aggregate_isoforms`, every `.<digits>`
+  isoform suffix (`GENE.1`, `GENE.2`) is then removed;
+- genes that end up with the same name are combined by `--duplicate_var_resolution`: `sum`
+  (default), `mean` or `max` of their counts, or `make_unique` to keep them as `GENE`, `GENE-1`, …
+  (names that were already duplicated in the input were made unique by the QC metrics step);
+- cell names become `<sample>_<barcode>`;
+- `obs["batch"]` is `<batch>_<sample>`, where `<batch>` is the `batch_col` value (empty
+  `batch_col`: an existing `obs["batch"]`, else the sample id; a `batch_col` the object does not
+  have also gives the sample id);
+- `obs["label"]` holds the `label_col` values in a normalised spelling (e.g. `B-cells` →
+  `B_cell`), with `unknown_label` mapped to `unknown`. An input that already has an
+  `obs["label"]` column other than `label_col` stops the run.
+
+The samples are then merged into one object with all cells and the genes that every sample has.
+`obs` keeps the columns that every sample has, plus `sample`, the `--metadata` columns and the
+columns named in `--force_obs_cols` (comma-separated); a forced column missing in some samples is
+filled with `unknown` (NaN for a numeric column), and a forced column that no sample has stops the
+run. Columns with values of mixed types become text. A layer is kept only when every sample has it (e.g. decontX on for every
+sample); otherwise it is dropped with a warning. An UpSet plot shows how many genes the samples
+share.
+
 ### Changes from the UKDRI/scdownstream fork
 
 - The samplesheet column `min_counts_cell` is now `min_counts`.
@@ -211,6 +255,17 @@ notes this, and `uns["cell_filtering"]["skipped_criteria"]` records it.
 - With an empty `batch_col`, decontX still uses an `obs["batch"]` column if the input has one;
   scrublet does not (as in the fork).
 - Matrix Market directories are accepted as input.
+- `symbol_col` `none` (gene symbols looked up with MyGene) is not supported; the HUGO symbol
+  unifier (`--unify_gene_symbols`) is removed.
+- Gene harmonisation keeps the decontX layer `ambient_corrected_decontx`; the merged object keeps
+  it when every sample has it.
+- With decontX and `ambient_corrected_integration`, a `counts_layer` other than `X` no longer
+  replaces the corrected counts with the raw ones.
+- `--duplicate_var_resolution make_unique` and `--aggregate_isoforms` work with a `symbol_col`
+  column (both failed in the fork).
+- A `label_col` that already contains `unknown` next to a different `unknown_label` gives a
+  warning (both become `unknown`, as before).
+- The merge no longer writes the outer-join object (all genes), which nothing used.
 
 ## Profiles
 

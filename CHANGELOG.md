@@ -23,8 +23,11 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 - `qc_clustering`, first part: samplesheet input; readers for h5ad, 10x `.h5`, Matrix Market
   directories (new), `.rds` and `.csv`; sample id and `--metadata`; QC metrics and plots; scrublet
   doublet detection and `--doublet_removal`; decontX ambient RNA correction; cell and gene
-  filtering with per-sample overrides from the samplesheet; a cell-count table per QC step. The
-  stage publishes the per-sample filtered h5ad files and stops before integration and clustering.
+  filtering with per-sample overrides from the samplesheet; a cell-count table per QC step.
+- `qc_clustering`, second part: CellTypist annotation (`--celltypist_model`), gene harmonisation
+  (samplesheet `symbol_col`, `label_col`, `unknown_label`; `--duplicate_var_resolution`,
+  `--aggregate_isoforms`), the gene UpSet plot and the merge of all samples (`--force_obs_cols`).
+  The stage publishes the merged h5ad and stops before normalisation, integration and clustering.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
@@ -46,8 +49,18 @@ Compared with the fork (details in `DESIGN.md` §5.3):
 - Only scrublet (doublets) and decontX (ambient RNA) are ported; `--doublet_detection_threshold`
   is removed. `--doublet_removal` without doublet detection stops the run.
 - The QC plots and the cell-count table are published without `--save_intermediates`; per-step
-  cell counts and MultiQC files are no longer published. Until integration is ported, the stage
-  also publishes the per-sample filtered h5ad files.
+  cell counts and MultiQC files are no longer published. Until clustering is ported, the stage
+  also publishes the per-sample filtered h5ad files and the merged h5ad.
+- `symbol_col` `none` (MyGene) and `--unify_gene_symbols` (HUGO) are not ported.
+- Gene harmonisation keeps the decontX layer; the merge keeps a layer only when every sample has
+  it, and no longer writes the unused outer-join object.
+- With decontX and `ambient_corrected_integration`, the corrected counts are kept even when the
+  samplesheet's `counts_layer` names another layer (the fork replaced them with the raw counts).
+- `--duplicate_var_resolution make_unique` and `--aggregate_isoforms` work with a `symbol_col`
+  column (both failed in the fork). A `label_col` holding `unknown` next to a different
+  `unknown_label` gives a warning.
+- CellTypist predictions are added to the per-sample objects once, from an h5ad (the fork merged
+  them from a `.pkl`).
 - `--max_mito_percentage` accepts decimals.
 - The automatic-filtering N-MAD multipliers are parameters (`--filtering_nmads_*`, fork defaults);
   plot size, DPI and font size are common parameters (`--figure_width`, `--figure_height`,

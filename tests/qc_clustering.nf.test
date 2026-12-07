@@ -9,7 +9,9 @@ nextflow_pipeline {
     // test-datasets) with --metadata and --doublet_removal. Each test adds a Matrix Market row
     // (tests/data/mtx/v3, committed): a samplesheet path is resolved against the launch
     // directory, so the row needs an absolute path and is written here.
-    // Integration and clustering are not ported yet: the stage ends after quality control.
+    // The test profile also runs CellTypist with the built-in model Adult_COVID19_PBMC (downloaded:
+    // the real test needs internet). Normalisation, integration and clustering are not ported yet:
+    // the stage ends after merging the samples, and publishes the merged h5ad.
     // The h5 row sets automatic_cell_filtering per sample (N-MAD thresholds). The test samples
     // have no MT- genes, so SCANPY_FILTER skips the mitochondrial criterion there.
     // Conda on Apple Silicon: celda (decontX) and the R readers have no osx-arm64 build, so their
@@ -65,6 +67,16 @@ nextflow_pipeline {
                 hdf.getDatasetByPath('uns/n_mads_obs_thresholds/criteria_n_mads/n_genes_by_counts/upper').getData()
             }
             def png_size = { png -> javax.imageio.ImageIO.read(new File("$outputDir/${png}")).with { image -> [image.width, image.height] } }
+            // the merged object and the unified samples it is made of
+            def samples = ['SRR28679756', 'SRR28679759', 'h5', 'mtx']
+            def unified = samples.collectEntries { sample -> [sample, anndata("$outputDir/unify/${sample}_unified.h5ad")] }
+            def merged = anndata("$outputDir/combine/merge/merged.h5ad")
+            def merged_sample = merged.obs.get('sample').data.collect { value -> value.toString() }
+            def merged_batch = merged.obs.get('batch').data.collect { value -> value.toString() }
+            def merged_cells = merged.obs.rownames as List
+            def shared_genes = samples.collect { sample -> unified[sample].var.rownames as Set }.inject { a, b -> a.intersect(b) }
+            def celltypist_cols = ['celltypist:Adult_COVID19_PBMC', 'celltypist:Adult_COVID19_PBMC:conf']
+            def upset_png = new File("$outputDir/combine/merge").list().findAll { name -> name.endsWith('.png') }
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
@@ -103,7 +115,32 @@ nextflow_pipeline {
                 { assert h5_nmads_genes_upper as double == 1.0d },
                 // the plot size: 8 x 5 inches at 100 dpi
                 { assert png_size('quality_control/qc_raw/SRR28679756_raw_qc_violin_plots.png') == [800, 500] },
-                { assert png_size('quality_control/doublet_detection/scrublet/SRR28679756_scrublet_distributions.png') == [800, 500] }
+                { assert png_size('quality_control/doublet_detection/scrublet/SRR28679756_scrublet_distributions.png') == [800, 500] },
+                // CellTypist's predictions in every sample (the intermediates of --save_intermediates)
+                { assert samples.every { sample ->
+                    def obs = anndata("$outputDir/celltypes/celltypist/${sample}_celltypes.h5ad").obs.colnames
+                    celltypist_cols.every { col -> col in obs }
+                } },
+                // the decontX layer survives ADATA_UNIFY; the merge drops it, since not every
+                // sample has it
+                { assert 'ambient_corrected_decontx' in unified['SRR28679756'].layers },
+                { assert !('ambient_corrected_decontx' in merged.layers) },
+                // the merged object: every cell of every sample, on the genes all samples share
+                { assert merged.n_obs == samples.collect { sample -> unified[sample].n_obs }.inject(0) { a, b -> a + b } },
+                { assert shared_genes.size() > 0 },
+                { assert merged.n_vars == shared_genes.size() },
+                { assert (merged.var.rownames as Set) == shared_genes },
+                // obs: the sample, its --metadata column, batch and label, CellTypist's columns
+                { assert (['sample', 'condition', 'batch', 'label'] + celltypist_cols).every { col -> col in merged.obs.colnames } },
+                { assert (merged_sample as Set) == (samples as Set) },
+                // no batch column in the samplesheet (or batch_col sample): batch <sample>_<sample>
+                { assert merged_sample.indices.every { i -> merged_batch[i] == "${merged_sample[i]}_${merged_sample[i]}".toString() } },
+                { assert merged.obs.get('label').data.every { value -> value.toString() == 'unknown' } },
+                // cell names prefixed with the sample
+                { assert merged_sample.indices.every { i -> merged_cells[i].startsWith("${merged_sample[i]}_") } },
+                // the UpSet plot of the genes: 8 x 5 inches at 100 dpi
+                { assert upset_png.size() == 1 },
+                { assert png_size("combine/merge/${upset_png[0]}") == [800, 500] }
             )
         }
     }
@@ -205,6 +242,30 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 { assert workflow.stderr.any { line -> line.contains('Detected duplicate entries: [sample:SRR28679756]') } }
+            )
+        }
+    }
+
+    test("symbol_col none (MyGene) fails validation") {
+
+        options "-stub"
+
+        when {
+            params {
+                input  = new File("$outputDir/..").with { dir ->
+                    def rows = new File("${baseDir}/tests/data/samplesheet.csv").readLines()
+                    def sheet = new File(dir, 'samplesheet_symbol_none.csv')
+                    sheet.text = ([rows[0] + ',symbol_col', rows[1] + ',none']).join('\n') + '\n'
+                    sheet.canonicalPath
+                }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("'none' (gene symbols from MyGene.info) is not supported") } }
             )
         }
     }

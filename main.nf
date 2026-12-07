@@ -59,6 +59,14 @@ params {
     filtering_nmads_counts_upper: Float
     filtering_nmads_mito_upper: Float
 
+    // Gene harmonisation and merge options
+    duplicate_var_resolution: String
+    aggregate_isoforms: Boolean
+    force_obs_cols: String?
+
+    // Cell type annotation options
+    celltypist_model: String?
+
     // Plot options
     figure_width: Float?
     figure_height: Float?
@@ -150,6 +158,10 @@ workflow {
     ch_decontx_h5ad     = channel.empty()
     ch_qc_h5ad          = channel.empty()
     ch_sizes            = channel.empty()
+    ch_celltypist_h5ad  = channel.empty()
+    ch_unified_h5ad     = channel.empty()
+    ch_upset_plots      = channel.empty()
+    ch_merged_h5ad      = channel.empty()
     ch_versions         = channel.empty()
 
     if (params.stage == 'qc_clustering') {
@@ -177,6 +189,10 @@ workflow {
                 counts_upper: params.filtering_nmads_counts_upper,
                 mito_upper: params.filtering_nmads_mito_upper,
             ],
+            params.celltypist_model,
+            params.duplicate_var_resolution,
+            params.aggregate_isoforms,
+            params.force_obs_cols,
             figure,
         )
         ch_converted_h5ad   = qc_clustering.converted_h5ad
@@ -190,8 +206,12 @@ workflow {
         ch_decontx_h5ad     = qc_clustering.decontx_h5ad
         ch_qc_h5ad          = qc_clustering.qc_h5ad
         ch_sizes            = qc_clustering.sizes
+        ch_celltypist_h5ad  = qc_clustering.celltypist_h5ad
+        ch_unified_h5ad     = qc_clustering.unified_h5ad
+        ch_upset_plots      = qc_clustering.upset_plots
+        ch_merged_h5ad      = qc_clustering.merged_h5ad
         ch_versions         = qc_clustering.versions
-        log.warn("--stage qc_clustering: integration and clustering are not yet ported; the stage ends after quality control")
+        log.warn("--stage qc_clustering: normalisation, integration and clustering are not yet ported; the stage ends after merging")
     }
     else if (params.stage == 'downstream') {
         error("Stage 'downstream' is not yet ported")
@@ -236,6 +256,10 @@ workflow {
     decontx_h5ad     = ch_decontx_h5ad
     qc_h5ad          = ch_qc_h5ad
     sizes            = ch_sizes
+    celltypist_h5ad  = ch_celltypist_h5ad
+    unified_h5ad     = ch_unified_h5ad
+    upset_plots      = ch_upset_plots
+    merged_h5ad      = ch_merged_h5ad
     versions         = ch_versions
     params_dump      = params_dump.file
 }
@@ -276,6 +300,14 @@ output {
         path 'quality_control/ambient_rna_removal'
         enabled params.save_intermediates
     }
+    celltypist_h5ad {
+        path 'celltypes/celltypist'
+        enabled params.save_intermediates
+    }
+    unified_h5ad {
+        path 'unify'
+        enabled params.save_intermediates
+    }
 
     // qc_clustering: results
     qc_raw_plots {
@@ -289,6 +321,13 @@ output {
     }
     sizes {
         path 'quality_control/sizes'
+    }
+    upset_plots {
+        path 'combine/merge'
+    }
+    // until normalisation and clustering are ported, the stage's result
+    merged_h5ad {
+        path 'combine/merge'
     }
 
     // every stage

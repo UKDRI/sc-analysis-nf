@@ -1,7 +1,7 @@
 {
     "-profile test": {
         "content": [
-            47,
+            61,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "0.12.2",
@@ -13,15 +13,46 @@
                     "pandas": "2.3.2",
                     "python": "3.11.11"
                 },
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_MERGE": {
+                    "anndata": "0.12.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scipy": "1.16.1"
+                },
                 "ADATA_REMOVEDOUBLETS": {
                     "anndata": "0.12.2",
                     "pandas": "2.3.2",
                     "python": "3.11.11"
                 },
+                "ADATA_UNIFY": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "python": "3.11.11",
+                    "scipy": "1.16.1"
+                },
+                "ADATA_UPSETGENES": {
+                    "matplotlib": "3.10.5",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "upsetplot": "0.9.0"
+                },
                 "CELDA_DECONTX": {
                     "anndataR": "1.2.1",
                     "celda": "1.26.0",
                     "r": "4.5.3"
+                },
+                "CELLTYPES_CELLTYPIST": {
+                    "anndata": "0.12.2",
+                    "celltypist": "1.6.3",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
                 },
                 "COLLECT_SIZES": {
                     "pandas": "2.3.2",
@@ -77,6 +108,16 @@
                 }
             },
             [
+                "celltypes",
+                "celltypes/celltypist",
+                "celltypes/celltypist/SRR28679756_celltypes.h5ad",
+                "celltypes/celltypist/SRR28679759_celltypes.h5ad",
+                "celltypes/celltypist/h5_celltypes.h5ad",
+                "celltypes/celltypist/mtx_celltypes.h5ad",
+                "combine",
+                "combine/merge",
+                "combine/merge/merged.h5ad",
+                "combine/merge/upset_genes.png",
                 "load",
                 "load/SRR28679756_metadata.h5ad",
                 "load/SRR28679756_sample.h5ad",
@@ -127,7 +168,12 @@
                 "quality_control/qc_raw/mtx_raw_qc_violin_plots.png",
                 "quality_control/qc_raw/mtx_raw_total_counts_vs_n_genes_by_counts.png",
                 "quality_control/sizes",
-                "quality_control/sizes/sizes.tsv"
+                "quality_control/sizes/sizes.tsv",
+                "unify",
+                "unify/SRR28679756_unified.h5ad",
+                "unify/SRR28679759_unified.h5ad",
+                "unify/h5_unified.h5ad",
+                "unify/mtx_unified.h5ad"
             ],
             [
                 "state\tSRR28679756\tSRR28679759\th5\tmtx\ttotal",
@@ -135,15 +181,15 @@
                 "filtered\t384\t384\t384\t384\t1536"
             ]
         ],
-        "timestamp": "2026-12-03T00:21:36.862868",
+        "timestamp": "2026-12-07T14:26:16.00016",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.10.7"
+            "nextflow": "26.10.3"
         }
     },
     "-profile test -stub": {
         "content": [
-            47,
+            61,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "stub",
@@ -155,15 +201,46 @@
                     "pandas": "stub",
                     "python": "stub"
                 },
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_MERGE": {
+                    "anndata": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "scipy": "stub"
+                },
                 "ADATA_REMOVEDOUBLETS": {
                     "anndata": "stub",
                     "pandas": "stub",
                     "python": "stub"
                 },
+                "ADATA_UNIFY": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "python": "stub",
+                    "scipy": "stub"
+                },
+                "ADATA_UPSETGENES": {
+                    "matplotlib": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "upsetplot": "stub"
+                },
                 "CELDA_DECONTX": {
                     "anndataR": "stub",
                     "celda": "stub",
                     "r": "stub"
+                },
+                "CELLTYPES_CELLTYPIST": {
+                    "anndata": "stub",
+                    "celltypist": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
                 },
                 "COLLECT_SIZES": {
                     "pandas": "stub",
@@ -219,6 +296,10 @@
                 }
             },
             [
+                "combine",
+                "combine/merge",
+                "combine/merge/merged.h5ad",
+                "combine/merge/upset_genes.png",
                 "pipeline_info",
                 "pipeline_info/qc_clustering_software_mqc_versions.yml",
                 "quality_control",
@@ -246,10 +327,10 @@
                 "quality_control/sizes/sizes.tsv"
             ]
         ],
-        "timestamp": "2026-12-03T00:22:02.5993",
+        "timestamp": "2026-12-07T14:26:55.821165",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.10.7"
+            "nextflow": "26.10.3"
         }
     }
 }

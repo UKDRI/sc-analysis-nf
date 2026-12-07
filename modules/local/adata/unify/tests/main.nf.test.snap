@@ -1,0 +1,62 @@
+{
+    "symbols in the index, isoforms and duplicates summed, counts from a layer, custom unknown label": {
+        "content": [
+            "test_unified.h5ad",
+            [
+                "sample",
+                "synthetic_condition",
+                "cell_type_unknown",
+                "synthetic_label",
+                "batch",
+                "label",
+                "sample_original"
+            ],
+            {
+                "ADATA_UNIFY": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "python": "3.11.11",
+                    "scipy": "1.16.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-07T15:15:21.218619",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "symbols in the index - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_unified.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,1298f16d447bd516a7cb370aedbd5dca"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_unified.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,1298f16d447bd516a7cb370aedbd5dca"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-07T14:05:11.865973",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

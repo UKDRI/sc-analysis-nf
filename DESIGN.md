@@ -153,7 +153,10 @@ with `.csv` accepted in place of `.tsv`. The Matrix Market reader (`SCANPY_READM
 - never makes names unique, like the other readers. As in the fork, `QC_RAW` (`scanpy/qc`)
   then makes the gene names unique (`var_names_make_unique`, `GENE-1`, …) before passing the object
   on, so reader duplicates reach `ADATA_UNIFY` already renamed and `--duplicate_var_resolution`
-  does not see them (fork PLAN #48's open question; revisited with unify in step 4).
+  does not see them (the open decision in the fork's PLAN feature "gene symbols from a GTF";
+  revisited with unify in step 4a). `--duplicate_var_resolution` acts on the duplicates that
+  appear in `ADATA_UNIFY`: when it sets the gene index from a `symbol_col` column, or when
+  `--aggregate_isoforms` strips the isoform suffixes.
 
 The samplesheet schema and the reader branch in `LOAD_H5AD` accept a directory for
 `filtered` / `unfiltered`.
@@ -555,7 +558,10 @@ AN = `annotate`.
   - `scanpy-ukdri-suite:1.11.4-1` (FROM the base): CellTypist, COSG, LIANA+, g:Profiler,
     PyDESeq2, Quarto with papermill and nbconvert (needed by `quarto render -P`), upsetplot.
   - `scanpy-ukdri-suite:1.11.4-2` (FROM the base, pinned by digest): `1.11.4-1` plus
-    `scikit-image==0.25.2` for scrublet (see below); used by scrublet from step 3 on.
+    `scikit-image==0.25.2` for scrublet (see below); used by scrublet from step 3 on, and by
+    every module on the suite image from step 4a on (user decision 2026-12-07: one suite image;
+    celltypist 1.6.3 and upsetplot 0.9.0 are the same in both tags, and the `pip list` diff
+    shows only scikit-image with its dependencies and httpx 0.28.1 → 0.29.0).
   - The existing tags are used unchanged where possible (parity with the fork).
     Removing the packages of not-ported tools (harmonypy, mygene, hugo-unifier; scds, SoupX,
     Seurat, glmGamPoi) is a later rebuild with a new tag, and a renamed R image if Seurat leaves it.
@@ -584,7 +590,8 @@ AN = `annotate`.
   the nearest release with the same code and says so in a comment, the difference is listed in
   `containers/README.md`, and test snapshots leave that version out. Current cases: anndata2ri
   `2.1.dev4` (image, pip from git) vs `2.0` (conda) in `adata/readrds`; MKL (images) vs OpenBLAS
-  (conda), which can change scrublet's doublet calls, so tests do not assert on them.
+  (conda), which can change scrublet's doublet calls and the last digits of CellTypist's confidence
+  scores, so tests do not assert on them.
 - **Container check** (fork A7.5): `tests/containers/check_containers.sh` resolves every
   `container` reference against its registry and fails on any miss, on
   `CONTAINER_REGISTRY_MISSING`, on Docker Hub references pinned by a mutable tag only, and on a
@@ -803,6 +810,11 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | collated versions read with SnakeYAML turned `1.10` into `1.1` | `CUSTOM_COLLATEVERSIONS` loads the files as strings (`yaml.BaseLoader`), so versions stay as written |
 | one short process name with differing versions of a tool: duplicate YAML keys (the last wins) | `CUSTOM_COLLATEVERSIONS` writes `"a, b"` (sorted) and prints a warning |
 | nf-core template: `--plaintext_email` never took effect (the exception was created, not thrown); the sendmail logo block produced an empty mail; `-stub` puts `true` into `args` (a "positional argument" warning on every stub run); the template has no `imNotification` for `--hook_url` | fixed in the local utils copies; `imNotification` taken from the fork's copy, with its doubled "vv" version fixed |
+| `ADATA_UNIFY` with a `symbol_col` column (not `index`): `--duplicate_var_resolution make_unique` fails on duplicate symbols (the symbol column read from an h5ad is categorical, and a categorical index cannot take `var_names_make_unique`'s new names); `--aggregate_isoforms` fails when writing (the index keeps the column's name but no longer equals it, which anndata refuses) | before `var_names_make_unique`, an index with duplicates becomes plain strings; before writing, the index name is dropped when anndata's own equality test with that column fails. Both steps do nothing on inputs that worked in the fork (checked against the fork's template on the test fixtures) |
+| `ADATA_UNIFY`: the check that a label column holds no `unknown` values before a custom `unknown_label` is mapped to `unknown` tested the cell names (`"unknown" in adata.obs["label"]`), so it never fired (fork PLAN #37); the replace used `inplace=True` on a column taken from `obs`, which stops working under pandas copy-on-write | the values are checked; when the column already holds `unknown`, both values become `unknown` as in the fork, now with a warning (user decision 2026-12-07). The replace is an assignment (same result with pandas 2.3). No effect on results. #37's label collisions (`to_Florent_case` turns "CD4+ T cells" and "CD4- T cells" both into `Cd4_t_cell`) are kept for parity |
+| `counts_layer` other than `X` with `ambient_corrected_integration` and decontX: decontX writes the corrected counts to `X`, and `ADATA_UNIFY` then sets `X = layers[counts_layer]`, silently replacing them with the raw counts | `AMBIENT_CORRECTION` sets `meta.counts_layer = 'X'` for the samples whose corrected counts replace `X`, so unify keeps them; samples without decontX, or with the corrected counts in the `ambient_corrected_decontx` layer, are unchanged (user decision 2026-12-07). Changes results only for samples with both settings (the fork silently ignored the correction there) |
+| `ADATA_MERGE` with the `ambient_corrected_decontx` layer kept by `ADATA_UNIFY` (row above): anndata's outer join fills a layer that some samples lack with zeros for the others (decontX off, or writing to `X`, for single samples) | a layer is kept only when every sample has it; otherwise it is dropped with a warning naming the samples without it (user decision 2026-12-07). Does not arise in the fork (its unify removed every layer) |
+| `ADATA_MERGE` writes an outer-join object (all genes) and a gene-intersection `.pkl` that nothing reads, and an `integrate` output that, without `--base_adata` (not ported), is a symlink to the inner object, read by `INTEGRATE` | only the inner (gene intersection) merge is written; `INTEGRATE` (step 4c) reads it directly. No effect on results |
 | scVI/scANVI findings #28–#39 | re-checked against `bb5dd9f` when `INTEGRATE` is ported; still-open ones are fixed then or listed here |
 
 ## 10. Tests and CI
@@ -822,6 +834,10 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
     the annotate fixtures include a CellTypist `.pkl` and a scANVI `model.pt` (committed, or from
     the train_models test);
   - `train_models` from a small annotated h5ad.
+- **Small fixtures** (decision 2026-12-07): from step 4a on, new module and subworkflow tests use
+  small committed fixtures (a few hundred cells, made by a committed script from the pinned
+  nf-core test files), not full samples. The step-3 tests are cut down later on their own fix
+  branch.
 - **Parameter tests**: `--stage downstream --min_genes 200` fails naming `qc_clustering`; the same
   with the foreign param in a `-params-file`; `--flag false` on the command line is `false`;
   `--input x.h5ad` in downstream is not parsed as a samplesheet; `scripts/sync_params.py --check`
@@ -903,8 +919,14 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
      decontX, filtering, sizes. Until step 4, `qc_clustering` stops after QC: it publishes the
      per-sample filtered h5ads, the QC plots and the cell-count table, logs that integration and
      clustering are not ported yet, and succeeds.
-  4. `feature/integrate-and-cluster`: celltypist (QC), unify, merge, normalisation, HVGs, PCA,
-     scVI/scANVI, neighbours, UMAP, Leiden, publish; fills in the AnnData contract (§2).
+  4. Integration and clustering, split into three branches (decision 2026-12-07); together they
+     fill in the AnnData contract (§2):
+     - 4a `feature/unify-and-merge`: CellTypist (QC), `ADATA_ADD_OBS_OBSM`, unify, the gene
+       upset plot, merge. Until 4b the stage ends after merging and publishes the merged h5ad.
+     - 4b `feature/cluster-and-publish`: log-normalisation, HVGs, PCA, neighbours, UMAP, Leiden,
+       publish (`[<project_name>_]qc_clustering.h5ad`); the PCA-only contract is complete.
+     - 4c `feature/scvi-scanvi`: `INTEGRATE` with scVI/scANVI, reference mapping, GPU; clustering
+       on `neighbors_scvi` by default, as in the fork.
   5. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
   6. `feature/downstream`.
   7. `feature/differential-genes`.

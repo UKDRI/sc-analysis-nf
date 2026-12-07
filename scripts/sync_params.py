@@ -350,7 +350,9 @@ def check_defaults(schema, spec, params):
     return errors
 
 
-SKIP_DIRS = {".git", ".nf-test", ".nextflow", "work", "results", "null"}
+SKIP_DIRS = {".git", ".nextflow", "work", "results", "null"}
+# nf-test directories: .nf-test and the NFT_WORKDIR of parallel runs (e.g. .nf-test-md)
+SKIP_DIR_PREFIX = ".nf-test"
 # nf-test's wrapper scripts, written into the repository root during a module test and left
 # behind after an interrupted run
 SKIP_FILES = ".nf-test-*.nf"
@@ -360,7 +362,7 @@ def code_files():
     """nextflow.config, conf/*.config, tests/*.config and every *.nf, without run directories."""
     files = []
     for dirpath, dirnames, filenames in os.walk(ROOT):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith(SKIP_DIR_PREFIX))
         for name in sorted(filenames):
             if fnmatch.fnmatch(name, SKIP_FILES):
                 continue

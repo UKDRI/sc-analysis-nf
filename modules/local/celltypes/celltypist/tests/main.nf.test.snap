@@ -1,0 +1,55 @@
+{
+    "local model file, gene symbols in the index": {
+        "content": [
+            "test_celltypist.h5ad",
+            300,
+            {
+                "CELLTYPES_CELLTYPIST": {
+                    "anndata": "0.12.2",
+                    "celltypist": "1.6.3",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                }
+            }
+        ],
+        "timestamp": "2026-12-07T13:58:59.132465",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "local model file - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_celltypist.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,2d6acb9e19a99bd11d23a7e53756a191"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_celltypist.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,2d6acb9e19a99bd11d23a7e53756a191"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-07T13:59:54.051039",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

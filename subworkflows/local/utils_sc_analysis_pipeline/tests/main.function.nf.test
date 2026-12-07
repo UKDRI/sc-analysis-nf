@@ -189,4 +189,114 @@ nextflow_function {
             )
         }
     }
+
+    test("splitCelltypistModels: built-in names and local model files") {
+
+        // an entry ending in .pkl or containing a '/' is a file; the others are built-in names
+        function "splitCelltypistModels"
+
+        when {
+            function {
+                """
+                input[0] = 'Adult_COVID19_PBMC, ${baseDir}/tests/data/celltypist/small_model.pkl,,Immune_All_Low'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result.names == ['Adult_COVID19_PBMC', 'Immune_All_Low'] },
+                { assert function.result.files.collect { f -> f.toString() } == ["${baseDir}/tests/data/celltypist/small_model.pkl".toString()] }
+            )
+        }
+    }
+
+    test("splitCelltypistModels: null gives no models") {
+
+        function "splitCelltypistModels"
+
+        when {
+            function {
+                """
+                input[0] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == [names: [], files: []] }
+            )
+        }
+    }
+
+    test("splitCelltypistModels: a missing model file fails") {
+
+        function "splitCelltypistModels"
+
+        when {
+            function {
+                """
+                input[0] = 'models/missing.pkl'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains('missing.pkl') } }
+            )
+        }
+    }
+
+    test("mergeForceObsCols: --force_obs_cols, sample and the --metadata columns but its sample column") {
+
+        // a header with a byte order mark and spaces around a name, as ADATA_ADDMETADATA accepts it
+        function "mergeForceObsCols"
+
+        when {
+            function {
+                def metadata = new File("${outputDir}/metadata_bom.tsv")
+                metadata.parentFile.mkdirs()
+                metadata.text = '\uFEFFdonor\t condition \tsample\tage\nd1\tcontrol\ts1\t3\n'
+                """
+                input[0] = 'tissue, condition,,sample'
+                input[1] = '${metadata.canonicalPath}'
+                input[2] = 'donor'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'tissue,condition,sample,age' }
+            )
+        }
+    }
+
+    test("mergeForceObsCols: without --force_obs_cols and --metadata only sample") {
+
+        function "mergeForceObsCols"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = null
+                input[2] = 'sample'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'sample' }
+            )
+        }
+    }
 }

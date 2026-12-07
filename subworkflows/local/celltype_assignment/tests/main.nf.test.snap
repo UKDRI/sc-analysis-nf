@@ -1,0 +1,100 @@
+{
+    "a local model: the predictions added to every sample": {
+        "content": [
+            [
+                "SRR28679756_celltypes.h5ad",
+                "SRR28679759_celltypes.h5ad"
+            ],
+            [
+                {
+                    "CELLTYPE_ASSIGNMENT:ADATA_ADD_OBS_OBSM": {
+                        "anndata": "0.12.2",
+                        "numpy": "2.2.6",
+                        "pandas": "2.3.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "CELLTYPE_ASSIGNMENT:ADATA_ADD_OBS_OBSM": {
+                        "anndata": "0.12.2",
+                        "numpy": "2.2.6",
+                        "pandas": "2.3.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "CELLTYPE_ASSIGNMENT:CELLTYPES_CELLTYPIST": {
+                        "anndata": "0.12.2",
+                        "celltypist": "1.6.3",
+                        "pandas": "2.3.2",
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                },
+                {
+                    "CELLTYPE_ASSIGNMENT:CELLTYPES_CELLTYPIST": {
+                        "anndata": "0.12.2",
+                        "celltypist": "1.6.3",
+                        "pandas": "2.3.2",
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-07T15:14:17.991269",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "a local model - stub": {
+        "content": [
+            [
+                "SRR28679756_celltypes.h5ad",
+                "SRR28679759_celltypes.h5ad"
+            ],
+            [
+                {
+                    "CELLTYPE_ASSIGNMENT:ADATA_ADD_OBS_OBSM": {
+                        "python": "stub",
+                        "anndata": "stub",
+                        "pandas": "stub",
+                        "numpy": "stub"
+                    }
+                },
+                {
+                    "CELLTYPE_ASSIGNMENT:ADATA_ADD_OBS_OBSM": {
+                        "python": "stub",
+                        "anndata": "stub",
+                        "pandas": "stub",
+                        "numpy": "stub"
+                    }
+                },
+                {
+                    "CELLTYPE_ASSIGNMENT:CELLTYPES_CELLTYPIST": {
+                        "python": "stub",
+                        "pandas": "stub",
+                        "scanpy": "stub",
+                        "anndata": "stub",
+                        "celltypist": "stub"
+                    }
+                },
+                {
+                    "CELLTYPE_ASSIGNMENT:CELLTYPES_CELLTYPIST": {
+                        "python": "stub",
+                        "pandas": "stub",
+                        "scanpy": "stub",
+                        "anndata": "stub",
+                        "celltypist": "stub"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-07T15:14:35.169745",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

@@ -28,6 +28,23 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
 
 </details>
 
+### Merge
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `combine/merge/`
+  - `merged.h5ad`: all samples in one object, with the genes every sample has. Counts in `X`
+    (raw, or decontX-corrected with `ambient_corrected_integration`), and the layer
+    `ambient_corrected_decontx` when every sample has it; `obs` holds `sample`, `batch`, `label`, the CellTypist predictions
+    (`celltypist:<model>`, `celltypist:<model>:conf`), the `--metadata` and `--force_obs_cols`
+    columns and the QC columns every sample has. Cell names are `<sample>_<barcode>`. Until
+    normalisation and clustering are ported, this is the stage's result.
+  - `upset_genes.png`: UpSet plot of the genes shared between the samples (only with two or
+    more samples).
+
+</details>
+
 ### Intermediate files
 
 <details markdown="1">
@@ -41,6 +58,9 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
 - `quality_control/doublet_detection/scrublet/<sample>_scrublet.h5ad`: with the scrublet calls.
 - `quality_control/doublet_detection/<sample>_dedoubleted.h5ad`: after `--doublet_removal`.
 - `quality_control/ambient_rna_removal/<sample>_decontx.h5ad`: after decontX.
+- `celltypes/celltypist/<sample>_celltypes.h5ad`: with the CellTypist predictions (only with
+  `--celltypist_model`).
+- `unify/<sample>_unified.h5ad`: after gene harmonisation.
 
 </details>
 

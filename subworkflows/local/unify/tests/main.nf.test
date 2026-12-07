@@ -1,0 +1,88 @@
+nextflow_workflow {
+
+    name "Test Workflow UNIFY"
+    script "../main.nf"
+    workflow "UNIFY"
+
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "unify"
+
+    // inputs: ch_h5ad [meta, h5ad] (meta: batch_col, label_col, unknown_label, symbol_col,
+    // counts_layer from the samplesheet; an empty cell arrives as []), duplicate_var_resolution,
+    // aggregate_isoforms, figure [width:, height:, dpi:, fontsize:].
+    // Small committed fixtures (tests/data/h5ad).
+
+    test("two samples: sample, batch and label in obs, cells named after the sample, the UpSet plot") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of(
+                    // empty samplesheet cells: batch_col 'batch', no label column
+                    [[id: 'SRR28679756', batch_col: [], label_col: [], unknown_label: 'unknown', symbol_col: 'index', counts_layer: 'X'], file('${baseDir}/tests/data/h5ad/SRR28679756_small.h5ad', checkIfExists: true)],
+                    // a key missing from meta falls back the same way
+                    [[id: 'SRR28679759'], file('${baseDir}/tests/data/h5ad/SRR28679759_small.h5ad', checkIfExists: true)],
+                )
+                input[1] = 'sum'
+                input[2] = false
+                input[3] = [width: 8.0, height: 5.0, dpi: 100, fontsize: 18]
+                """
+            }
+        }
+
+        then {
+            def unified = workflow.out.h5ad.collectEntries { row -> [row[0].id, anndata(row[1])] }
+            def png = workflow.out.plots.collect { row -> row[1] }
+            def png_size = { f -> javax.imageio.ImageIO.read(new File(f.toString())).with { image -> [image.width, image.height] } }
+            assertAll(
+                { assert workflow.success },
+                { assert unified.keySet() == ['SRR28679756', 'SRR28679759'] as Set },
+                { assert unified.every { _id, adata -> ['sample', 'batch', 'label'].every { col -> col in adata.obs.colnames } } },
+                { assert unified.every { id, adata -> adata.obs.get('sample').data.every { value -> value == id } } },
+                // no batch column in the input: the sample id, made unique with the sample
+                { assert unified.every { id, adata -> adata.obs.get('batch').data.every { value -> value == "${id}_${id}".toString() } } },
+                { assert unified.every { _id, adata -> adata.obs.get('label').data.every { value -> value == 'unknown' } } },
+                { assert unified.every { id, adata -> adata.obs.rownames.every { name -> name.startsWith("${id}_") } } },
+                // one plot, 8 x 5 inches at 100 dpi
+                { assert png.size() == 1 },
+                { assert png_size(png[0]) == [800, 500] },
+                { assert snapshot(
+                    workflow.out.h5ad.collect { row -> [row[0].id, file(row[1]).name, anndata(row[1]).n_obs, anndata(row[1]).n_vars] }.toSorted { row -> row[0] },
+                    png.collect { f -> file(f.toString()).name },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("two samples - stub") {
+
+        options "-stub"
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of(
+                    [[id: 'SRR28679756'], file('${baseDir}/tests/data/h5ad/SRR28679756_small.h5ad', checkIfExists: true)],
+                    [[id: 'SRR28679759'], file('${baseDir}/tests/data/h5ad/SRR28679759_small.h5ad', checkIfExists: true)],
+                )
+                input[1] = 'sum'
+                input[2] = false
+                input[3] = [width: '', height: '', dpi: 120, fontsize: 18]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.out.h5ad.collect { row -> [row[0].id, file(row[1]).name] }.toSorted { row -> row[0] },
+                    workflow.out.plots.collect { row -> [row[0], file(row[1].toString()).name] },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+}

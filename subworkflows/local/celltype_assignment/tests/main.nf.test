@@ -1,0 +1,118 @@
+nextflow_workflow {
+
+    name "Test Workflow CELLTYPE_ASSIGNMENT"
+    script "../main.nf"
+    workflow "CELLTYPE_ASSIGNMENT"
+
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "celltype_assignment"
+
+    // inputs: ch_h5ad [meta, h5ad] (meta.symbol_col: the var column with the gene symbols),
+    // celltypist_model (built-in names and/or .pkl files, comma-separated, or null).
+    // Small committed fixtures (tests/data/h5ad, tests/data/celltypist); the local model needs no
+    // internet.
+
+    test("without a model the input passes through") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([[id: 'SRR28679756', symbol_col: 'index'], file('${baseDir}/tests/data/h5ad/SRR28679756_small.h5ad', checkIfExists: true)])
+                input[1] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert file(workflow.out.h5ad[0][1]).name == 'SRR28679756_small.h5ad' },
+                { assert workflow.out.annotated.size() == 0 },
+                { assert workflow.out.versions.size() == 0 }
+            )
+        }
+    }
+
+    test("a local model: the predictions added to every sample") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of(
+                    // an empty samplesheet cell arrives as []: symbol_col 'index'
+                    [[id: 'SRR28679756', symbol_col: []], file('${baseDir}/tests/data/h5ad/SRR28679756_small.h5ad', checkIfExists: true)],
+                    [[id: 'SRR28679759', symbol_col: 'index'], file('${baseDir}/tests/data/h5ad/SRR28679759_small.h5ad', checkIfExists: true)],
+                )
+                input[1] = '${baseDir}/tests/data/celltypist/small_model.pkl'
+                """
+            }
+        }
+
+        then {
+            def annotated = workflow.out.annotated.collectEntries { row -> [row[0].id, anndata(row[1])] }
+            def inputs = ['SRR28679756', 'SRR28679759'].collectEntries { id -> [id, anndata("${baseDir}/tests/data/h5ad/${id}_small.h5ad")] }
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.out.h5ad.size() == 2 },
+                { assert annotated.keySet() == ['SRR28679756', 'SRR28679759'] as Set },
+                // the h5ad emit is the annotated object
+                { assert workflow.out.h5ad.collect { row -> file(row[1]).name }.toSorted() == workflow.out.annotated.collect { row -> file(row[1]).name }.toSorted() },
+                // CellTypist's columns (named after the model file), on every cell of the input
+                { assert annotated.every { _id, adata -> ['celltypist:small_model', 'celltypist:small_model:conf'].every { col -> col in adata.obs.colnames } } },
+                { assert annotated.every { id, adata -> adata.n_obs == inputs[id].n_obs && adata.n_vars == inputs[id].n_vars } },
+                { assert snapshot(
+                    workflow.out.annotated.collect { row -> file(row[1]).name }.toSorted(),
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("a missing model file fails") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([[id: 'SRR28679756', symbol_col: 'index'], file('${baseDir}/tests/data/h5ad/SRR28679756_small.h5ad', checkIfExists: true)])
+                input[1] = 'models/missing_model.pkl'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains('missing_model.pkl') } }
+            )
+        }
+    }
+
+    test("a local model - stub") {
+
+        options "-stub"
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of(
+                    [[id: 'SRR28679756', symbol_col: 'index'], file('${baseDir}/tests/data/h5ad/SRR28679756_small.h5ad', checkIfExists: true)],
+                    [[id: 'SRR28679759', symbol_col: 'index'], file('${baseDir}/tests/data/h5ad/SRR28679759_small.h5ad', checkIfExists: true)],
+                )
+                input[1] = '${baseDir}/tests/data/celltypist/small_model.pkl'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.out.annotated.collect { row -> file(row[1]).name }.toSorted(),
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+}
