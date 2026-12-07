@@ -1,0 +1,12 @@
+{
+    "the small layouts give the same counts per cell": {
+        "content": [
+            16506.0
+        ],
+        "timestamp": "2026-12-03T00:13:09.532647",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

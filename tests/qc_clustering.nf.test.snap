@@ -1,0 +1,255 @@
+{
+    "-profile test": {
+        "content": [
+            47,
+            {
+                "ADATA_ADDMETADATA": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_ADDSAMPLE": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_REMOVEDOUBLETS": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "CELDA_DECONTX": {
+                    "anndataR": "1.2.1",
+                    "celda": "1.26.0",
+                    "r": "4.5.3"
+                },
+                "COLLECT_SIZES": {
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "GET_DEDOUBLETED_SIZE": {
+                    "anndata": "0.12.2",
+                    "python": "3.11.11"
+                },
+                "GET_FILTERED_SIZE": {
+                    "anndata": "0.12.2",
+                    "python": "3.11.11"
+                },
+                "GET_THRESHOLDED_SIZE": {
+                    "anndata": "0.12.2",
+                    "python": "3.11.11"
+                },
+                "GET_UNFILTERED_SIZE": {
+                    "anndata": "0.12.2",
+                    "python": "3.11.11"
+                },
+                "QC_RAW": {
+                    "matplotlib": "3.10.5",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "SCANPY_FILTER": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "SCANPY_READH5": {
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "SCANPY_READMTX": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "SCANPY_SCRUBLET": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scikit-image": "0.25.2"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "load",
+                "load/SRR28679756_metadata.h5ad",
+                "load/SRR28679756_sample.h5ad",
+                "load/SRR28679759_metadata.h5ad",
+                "load/SRR28679759_sample.h5ad",
+                "load/h5_metadata.h5ad",
+                "load/h5_sample.h5ad",
+                "load/mtx_metadata.h5ad",
+                "load/mtx_sample.h5ad",
+                "load_h5ad",
+                "load_h5ad/h5_converted_filtered.h5ad",
+                "load_h5ad/mtx_converted_filtered.h5ad",
+                "pipeline_info",
+                "pipeline_info/qc_clustering_software_mqc_versions.yml",
+                "quality_control",
+                "quality_control/ambient_rna_removal",
+                "quality_control/ambient_rna_removal/SRR28679756_decontx.h5ad",
+                "quality_control/custom_thresholds",
+                "quality_control/custom_thresholds/SRR28679756_filtered.h5ad",
+                "quality_control/custom_thresholds/SRR28679759_filtered.h5ad",
+                "quality_control/custom_thresholds/h5_filtered.h5ad",
+                "quality_control/custom_thresholds/mtx_filtered.h5ad",
+                "quality_control/doublet_detection",
+                "quality_control/doublet_detection/SRR28679756_dedoubleted.h5ad",
+                "quality_control/doublet_detection/SRR28679759_dedoubleted.h5ad",
+                "quality_control/doublet_detection/h5_dedoubleted.h5ad",
+                "quality_control/doublet_detection/mtx_dedoubleted.h5ad",
+                "quality_control/doublet_detection/scrublet",
+                "quality_control/doublet_detection/scrublet/SRR28679756_scrublet.h5ad",
+                "quality_control/doublet_detection/scrublet/SRR28679756_scrublet_distributions.png",
+                "quality_control/doublet_detection/scrublet/SRR28679759_scrublet.h5ad",
+                "quality_control/doublet_detection/scrublet/SRR28679759_scrublet_distributions.png",
+                "quality_control/doublet_detection/scrublet/h5_scrublet.h5ad",
+                "quality_control/doublet_detection/scrublet/h5_scrublet_distributions.png",
+                "quality_control/doublet_detection/scrublet/mtx_scrublet.h5ad",
+                "quality_control/doublet_detection/scrublet/mtx_scrublet_distributions.png",
+                "quality_control/qc_raw",
+                "quality_control/qc_raw/SRR28679756_raw.h5ad",
+                "quality_control/qc_raw/SRR28679756_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/SRR28679756_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/qc_raw/SRR28679759_raw.h5ad",
+                "quality_control/qc_raw/SRR28679759_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/SRR28679759_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/qc_raw/h5_raw.h5ad",
+                "quality_control/qc_raw/h5_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/h5_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/qc_raw/mtx_raw.h5ad",
+                "quality_control/qc_raw/mtx_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/mtx_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/sizes",
+                "quality_control/sizes/sizes.tsv"
+            ],
+            [
+                "state\tSRR28679756\tSRR28679759\th5\tmtx\ttotal",
+                "unfiltered\t896\t384\t384\t384\t2048",
+                "filtered\t384\t384\t384\t384\t1536"
+            ]
+        ],
+        "timestamp": "2026-12-03T00:21:36.862868",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "-profile test -stub": {
+        "content": [
+            47,
+            {
+                "ADATA_ADDMETADATA": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_ADDSAMPLE": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_REMOVEDOUBLETS": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "CELDA_DECONTX": {
+                    "anndataR": "stub",
+                    "celda": "stub",
+                    "r": "stub"
+                },
+                "COLLECT_SIZES": {
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "GET_DEDOUBLETED_SIZE": {
+                    "anndata": "stub",
+                    "python": "stub"
+                },
+                "GET_FILTERED_SIZE": {
+                    "anndata": "stub",
+                    "python": "stub"
+                },
+                "GET_THRESHOLDED_SIZE": {
+                    "anndata": "stub",
+                    "python": "stub"
+                },
+                "GET_UNFILTERED_SIZE": {
+                    "anndata": "stub",
+                    "python": "stub"
+                },
+                "QC_RAW": {
+                    "matplotlib": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_FILTER": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_READH5": {
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_READMTX": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_SCRUBLET": {
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "scikit-image": "stub"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "pipeline_info",
+                "pipeline_info/qc_clustering_software_mqc_versions.yml",
+                "quality_control",
+                "quality_control/custom_thresholds",
+                "quality_control/custom_thresholds/SRR28679756_filtered.h5ad",
+                "quality_control/custom_thresholds/SRR28679759_filtered.h5ad",
+                "quality_control/custom_thresholds/h5_filtered.h5ad",
+                "quality_control/custom_thresholds/mtx_filtered.h5ad",
+                "quality_control/doublet_detection",
+                "quality_control/doublet_detection/scrublet",
+                "quality_control/doublet_detection/scrublet/SRR28679756_scrublet_distributions.png",
+                "quality_control/doublet_detection/scrublet/SRR28679759_scrublet_distributions.png",
+                "quality_control/doublet_detection/scrublet/h5_scrublet_distributions.png",
+                "quality_control/doublet_detection/scrublet/mtx_scrublet_distributions.png",
+                "quality_control/qc_raw",
+                "quality_control/qc_raw/SRR28679756_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/SRR28679756_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/qc_raw/SRR28679759_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/SRR28679759_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/qc_raw/h5_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/h5_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/qc_raw/mtx_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/mtx_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/sizes",
+                "quality_control/sizes/sizes.tsv"
+            ]
+        ],
+        "timestamp": "2026-12-03T00:22:02.5993",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

@@ -1,0 +1,147 @@
+nextflow_process {
+
+    name "Test Process SCANPY_SCRUBLET"
+    script "../main.nf"
+    process "SCANPY_SCRUBLET"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scanpy"
+    tag "scanpy/scrublet"
+
+    // Scores and calls are not snapshotted: they may differ slightly between platforms
+
+    test("detects doublets with a single-batch batch column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                    'sample'
+                ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            // PNG width and height in pixels (IHDR, bytes 16-23)
+            def pngSize = { byte[] bytes -> [16, 20].collect { start -> (0..3).inject(0) { value, i -> (value << 8) | (bytes[start + i] & 0xff) } } }
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert 'doublet_score' in adata.obs.colnames },
+                { assert 'predicted_doublet' in adata.obs.colnames },
+                { assert adata.n_obs == 7373 },
+                // figure size unset: scanpy's 8 x 3 inches, at 120 dpi
+                { assert pngSize(file(process.out.plots[0][1]).bytes) == [960, 360] },
+                { assert path(process.out.multiqc_files[0]).json.parent_name == 'Scrublet' },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    file(process.out.plots[0][1]).name,
+                    file(process.out.multiqc_files[0]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("detects doublets without a batch column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                    ''
+                ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert 'predicted_doublet' in adata.obs.colnames },
+                { assert file(process.out.plots[0][1]).name == 'test_scrublet_distributions.png' }
+            )
+        }
+    }
+
+    test("fails on a batch column that does not exist") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                    'non_existing_col'
+                ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            // The traceback's last line (pandas' KeyError) goes to stderr; the rendered script in
+            // Nextflow's error report holds the column only as batch_col = "non_existing_col"
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("KeyError: 'non_existing_col'") } }
+            )
+        }
+    }
+
+    test("figure size and dpi set") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true), '' ])
+                input[1] = [ width: 6.0, height: 4.0, dpi: 50, fontsize: 10 ]
+                """
+            }
+        }
+
+        then {
+            // PNG width and height in pixels (IHDR, bytes 16-23)
+            def pngSize = { byte[] bytes -> [16, 20].collect { start -> (0..3).inject(0) { value, i -> (value << 8) | (bytes[start + i] & 0xff) } } }
+            assertAll(
+                { assert process.success },
+                // 6 x 4 inches at 50 dpi (not matplotlib's default 100)
+                { assert pngSize(file(process.out.plots[0][1]).bytes) == [300, 200] }
+            )
+        }
+    }
+
+    test("detects doublets - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                    'sample'
+                ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

@@ -114,7 +114,7 @@ test, through a normal feature branch.
 |---|---|---|---|
 | Input | h5ad, 10x `.h5`, **Matrix Market** (new), `.rds`, `.csv` | `scanpy/readh5`, new `scanpy/readmtx`, `adata/readrds`, `adata/readcsv` | chosen by file type; see below |
 | Per-sample prep | sample id, sample metadata | `adata/addsample`, `adata/addmetadata` (`--metadata`) | |
-| QC metrics and plots | scanpy | `scanpy/plotqc` (`QC_RAW`), `anndata/getsize` → local, `custom/collectsizes` | |
+| QC metrics and plots | scanpy | `scanpy/plotqc` → `scanpy/qc` (`QC_RAW`), `anndata/getsize` → local, `custom/collectsizes` | |
 | Doublet detection | **scrublet** | nf-core `scanpy/scrublet` → local; `doublet_detection/doublet_removal` → `adata/removedoublets` | `--doublet_detection none\|scrublet`; `--doublet_removal` |
 | Ambient RNA | **none** (default) or **decontX** | `celda/decontx` | `unfiltered` used as background when given |
 | Filtering | scanpy thresholds, optional automatic thresholds | `scanpy/filter` | global params with per-sample overrides |
@@ -150,8 +150,10 @@ with `.csv` accepted in place of `.tsv`. The Matrix Market reader (`SCANPY_READM
 - checks the matrix shape against the feature and barcode counts, keeps only Gene Expression
   features when `feature_types` exists (as scanpy does), and gives the same `var` layout as
   `SCANPY_READH5` (index = symbols, `gene_ids`, `feature_types`), `X` as CSR;
-- never makes names unique: duplicates are resolved by `ADATA_UNIFY` per
-  `--duplicate_var_resolution`, as for the other readers.
+- never makes names unique, like the other readers. As in the fork, `QC_RAW` (`scanpy/qc`)
+  then makes the gene names unique (`var_names_make_unique`, `GENE-1`, …) before passing the object
+  on, so reader duplicates reach `ADATA_UNIFY` already renamed and `--duplicate_var_resolution`
+  does not see them (fork PLAN #48's open question; revisited with unify in step 4).
 
 The samplesheet schema and the reader branch in `LOAD_H5AD` accept a directory for
 `filtered` / `unfiltered`.
@@ -462,6 +464,8 @@ Renamed or changed:
 | `pca_n_comps` / `neighbors_n_pcs` checked in every stage | `qc_clustering` only | only used there |
 | `scvi_*` architecture params in `annotate` (`n_hidden`, `n_layers`, `n_latent`, `dispersion`, `gene_likelihood`, `max_epochs`, covariates) | not in the `annotate` schema; **`scvi_query_max_epochs` stays** | query mode takes the architecture from the model, but uses the query epochs |
 | missing schema bounds | `hvg_span` / `train_hvg_span` minimum, `train_test_fraction` exclusive 0–1, `integration_hvgs`, `scvi_n_*` minimums | checked by the schema instead of Groovy |
+| automatic-filtering N-MAD multipliers hard-coded in `scanpy/filter` (2.5 below / 5 above the median for genes, counts and mito %) | `--filtering_nmads_{genes,counts}_{lower,upper}`, `--filtering_nmads_mito_upper` (defaults as in the fork); no mito lower multiplier, since the mito lower bound was never applied | user decision 2026-12-04 |
+| figure size, DPI and font size hard-coded per template | common `--figure_width` / `--figure_height` (unset: each plot keeps its own size), `--figure_dpi` (120), `--figure_fontsize` (18), passed to every process that saves a matplotlib plot | user decision 2026-12-04; one setting for all plots |
 
 **Checks ported from the fork** (with typed params, the `paramAsBoolean` / `as Integer` helpers
 go):
@@ -479,6 +483,8 @@ go):
 **New checks** (deviation from the fork, which had none): `--input` and `--outdir` in every
 stage; `--diffgenes_contrasts`, `--diffgenes_group_col` and `--diffgenes_sample_col` in
 `differential_genes`. The contrasts file is read by column name, not by position.
+`--doublet_removal` with `--doublet_detection none` fails at start-up in `qc_clustering` (the fork
+ran without removing anything). `--figure_width` and `--figure_height` are set together or not at all.
 
 The docs get a **migration note** from the fork: `--base_adata` / `--train_adata` → `--input`,
 `--name` → `--project_name`, `--train_name` → `--train_model_name`, `--multiqc_title` → the title
@@ -494,7 +500,7 @@ AN = `annotate`.
 
 | Parameters | Stages |
 |---|---|
-| `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
+| `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `figure_width`, `figure_height`, `figure_dpi`, `figure_fontsize`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
 | `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
 | `celltypist_model`, `scanvi_model` | QC, AN |
 | `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs` | QC, TR |
@@ -548,8 +554,9 @@ AN = `annotate`.
   `containers/README.md`, ported from the fork):
   - `scanpy-ukdri-suite:1.11.4-1` (FROM the base): CellTypist, COSG, LIANA+, g:Profiler,
     PyDESeq2, Quarto with papermill and nbconvert (needed by `quarto render -P`), upsetplot.
-  - The existing tags are used unchanged where possible (parity with the fork). The first new tag
-    is likely `scanpy-ukdri-suite:1.11.4-2` with `scikit-image==0.25.2` for scrublet (see below).
+  - `scanpy-ukdri-suite:1.11.4-2` (FROM the base, pinned by digest): `1.11.4-1` plus
+    `scikit-image==0.25.2` for scrublet (see below); used by scrublet from step 3 on.
+  - The existing tags are used unchanged where possible (parity with the fork).
     Removing the packages of not-ported tools (harmonypy, mygene, hugo-unifier; scds, SoupX,
     Seurat, glmGamPoi) is a later rebuild with a new tag, and a renamed R image if Seurat leaves it.
 - **Exceptions** to "built FROM the base":
@@ -565,14 +572,24 @@ AN = `annotate`.
   `custom/collectsizes` (TSV, Wave pandas 2.2.3) move to the base or the suite image.
   `sc.pp.scrublet` without a threshold imports `skimage.filters.threshold_minimum` (scanpy 1.11.4
   `_scrublet/core.py`), and the base has no scikit-image as far as its build history shows:
-  check inside the image; if missing, add `scikit-image==0.25.2` (the fork's Wave pin) to
-  `scanpy-ukdri-suite` as `1.11.4-2` and run scrublet there.
-- **Rules**: pin every tool version; pin images by digest; a changed image gets a new tag; each
-  module's `environment.yml` matches its image; images are `linux/amd64`.
+  the base has none, so scrublet runs on `scanpy-ukdri-suite:1.11.4-2`, which adds
+  `scikit-image==0.25.2` (the fork's Wave pin).
+- **Rules**: pin every tool version; pin images by digest, written digest-only
+  (`<image>@sha256:<digest>`) with the tag in a `// <image>:<tag>` comment directly above, because
+  Singularity/Apptainer reject a reference with both a tag and a digest; a changed image gets a
+  new tag; each module's `environment.yml` matches its image; images are `linux/amd64`.
+- **Accepted differences between images and conda** (user decision 2026-12-04): a version the
+  image has but neither conda nor PyPI provides (or a build conda cannot provide on every
+  platform, such as MKL) is not hidden: the module's `environment.yml` pins
+  the nearest release with the same code and says so in a comment, the difference is listed in
+  `containers/README.md`, and test snapshots leave that version out. Current cases: anndata2ri
+  `2.1.dev4` (image, pip from git) vs `2.0` (conda) in `adata/readrds`; MKL (images) vs OpenBLAS
+  (conda), which can change scrublet's doublet calls, so tests do not assert on them.
 - **Container check** (fork A7.5): `tests/containers/check_containers.sh` resolves every
   `container` reference against its registry and fails on any miss, on
-  `CONTAINER_REGISTRY_MISSING`, and on Docker Hub references pinned by a mutable tag only. Run per
-  PR and nightly.
+  `CONTAINER_REGISTRY_MISSING`, on Docker Hub references pinned by a mutable tag only, and on a
+  reference with both a tag and a digest or without a matching tag comment; a tag that no longer
+  points at the pinned digest is a warning. Run per PR and nightly.
 
 ## 8. Nextflow, module and subworkflow standards
 
@@ -725,8 +742,9 @@ The agent files hold the details; these are the rules a review checks.
   `versions.yml` rule; `custom/writefile` is also exempt from the template, stub, container and
   `environment.yml` rules (below). `custom/collateversions`' stub runs its template (an exception
   to "a stub never calls the template"), so stub pipeline tests show a missing
-  `ch_versions.mix(...)` as a missing key; stub runs therefore need a container or conda
-  profile (CI uses `-profile test,docker -stub`).
+  `ch_versions.mix(...)` as a missing key; stub runs therefore need `python3` with PyYAML: a
+  container or conda profile, or installed on the runner (CI's selector check runs
+  `-profile test -stub` without containers, since the images would fill the runner's disk).
 - **`exec:` exception, `custom/writefile` only**: input `tuple val(name), val(text)`, output
   `path(name), emit: file`; the `exec:` block writes `task.workDir.resolve(name).text = text`, with
   `executor 'local'` (otherwise grid executors log a fallback warning for every process) and fixed
@@ -768,12 +786,17 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | #22 no post-filter QC / MultiQC in later stages | `QC_FILTERED` not ported; reports documented as the view |
 | #23 `.pkl` hand-offs | h5ad fragments (§6) |
 | #25 `GET_.*_SIZE` publishDir without path | no `publishDir`; every workflow output has a `path` in the `output {}` block (§8) |
-| #26 empty `versions.yml` in stubs, `ADATA_EXTEND` without stub | real versions in every stub; `-profile test,docker -stub` runs end to end |
+| #26 empty `versions.yml` in stubs, `ADATA_EXTEND` without stub | real versions in every stub; `-profile test -stub` runs end to end |
 | #53 command-line params are Strings | typed params block; explicit coercion in config code outside closures |
 | #12 scrublet edited in place | local module (§4); `${prefix}_distributions.png` declared as an output and the stub touches the same name |
 | scrublet, getsize, collectsizes leave their Wave images | run on the base/suite image (§7); scrublet scores may differ slightly from the fork (scanpy 1.11.2/python 3.12 → 1.11.4/python 3.11), so doublet calls and cell counts with `--doublet_removal` are compared with a tolerance in the parity check |
 | decontX layer dropped by `ADATA_UNIFY` unless `counts_layer` points at it | the `ambient_corrected_decontx` layer survives unify. This changes the output object only: corrected counts reach `X` only with `ambient_corrected_integration`, as in the fork |
 | `AMBIENT_RNA_REMOVAL` selectors match nothing | config selectors match the real names |
+| automatic cell filtering removes every cell when `pct_counts_mt` has median and MAD 0 (no `MT-` genes, or mostly zero MT counts as in single-nucleus data): the N-MAD upper bound is 0 and the test is `pct < 0` (fork PLAN #48 says it removes nothing) | `SCANPY_FILTER`: without MT genes, the mito criterion is skipped with a warning (recorded in `uns` and the MultiQC text); in automatic mode an N-MAD mito upper bound ≤ 0 falls back to `--max_mito_percentage`. Changes results only for samples the fork emptied (bookkeeping aside: without MT genes, zero-count cells no longer fail the mito test but are still removed as empty cells, so `n_outliers` / `obs["outlier"]` can differ) |
+| `SCANPY_FILTER` read `max_mito_percentage` with `int()` (a decimal crashed) | read with `float()`; the parameter is a `Float` |
+| unused process inputs (`SCANPY_FILTER` `symbol_col`, `ANNDATA_GETSIZE` `size_type`, always `"cells"`) | dropped |
+| `CELDA_DECONTX`: an `unfiltered` file named like the QC'd input (e.g. `<id>_raw.h5ad` with `--doublet_detection none`) collides when staged | the background is staged as `background/*`. No effect on results |
+| unsupported samplesheet file types: rejected by the schema pattern (no directories possible); duplicated sample ids: not checked | file type checked when the run starts (a directory is Matrix Market); duplicated sample ids rejected by the samplesheet schema |
 | `SCANPY_EXPORT_MARKERS` emits no versions; finalize subworkflows emit none | all emit versions |
 | contrasts unpacked by position | read by column name |
 | legacy operators on the kept path (`collectFile` ×13, `toList` ×5, `multiMap` ×4, `groupTuple` ×3 (plus the six in `FINALIZE_QC_ANNDATAS`, replaced by the fragment merge, §6), `branch` ×2 (the third, in quality_control, goes with CellBender), `transpose`, `ifEmpty`, `set`, `combine(by:)`) | core operators (§8); `collectFile` → `custom/collateversions` / `custom/writefile`; `multiMap` → extra tuple elements in 4 module signatures, with `''` instead of the `"false"` sentinel for unset upper thresholds; `combine(by:)` → `combine` + `filter`; `ADATA_SPLITCOL` output `arity: '1..*'`. No effect on results |
@@ -810,7 +833,8 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 - **CI** (GitHub Actions, kept from the template): `nf-test.yml` (nf-test ≥ 0.9.4, the first release
   with strict-syntax support; `nf-test.config` sets `requires`) and `linting.yml` (incl.
   `sync_params.py --check` and `scripts/check_nextflow.sh`) on pushes to `feature/**` and `fix/**`
-  and on PRs into `main`, with `-profile test,docker` (a push plus a PR runs CI twice; accepted);
+  and on PRs into `main`; nf-test with `-profile test,docker` (also conda and singularity on PRs
+  into `main`), the selector check without containers (a push plus a PR runs CI twice; accepted);
   the container check per PR and nightly. The nf-core-only workflows are removed (`awstest.yml`,
   `awsfulltest.yml`, `branch.yml`, `release-announcements.yml`, `template-version-comment.yml`,
   `fix_linting.yml` / `fix-linting.yml`, `pr-comment.yml` (the template's PR-comment poster with
@@ -836,7 +860,7 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
   still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` wrappers into the launch directory,
   which `.gitignore`, `check_nextflow.sh` and `sync_params.py` skip.
 - **Selector check** (in `linting.yml`, from §11 step 3 on, when the first stage runs): a
-  `-profile test,docker -stub` run of one stage fails if
+  `-profile test -stub` run of one stage, without containers, fails if
   `.nextflow.log` contains "There's no process matching config selector". `main.nf` includes
   every stage's workflows, and selectors of included processes that a stage doesn't call do not
   warn, so one stage's run checks all selectors. nf-test does not surface this warning. The check
@@ -876,7 +900,9 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
      its consumer: `custom/collateversions`, the container check and the CI selector check come
      with step 3, MultiQC with step 5.
   3. `feature/load-and-qc`: readers (incl. Matrix Market), sample prep, QC metrics, scrublet,
-     decontX, filtering, sizes.
+     decontX, filtering, sizes. Until step 4, `qc_clustering` stops after QC: it publishes the
+     per-sample filtered h5ads, the QC plots and the cell-count table, logs that integration and
+     clustering are not ported yet, and succeeds.
   4. `feature/integrate-and-cluster`: celltypist (QC), unify, merge, normalisation, HVGs, PCA,
      scVI/scANVI, neighbours, UMAP, Leiden, publish; fills in the AnnData contract (§2).
   5. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.

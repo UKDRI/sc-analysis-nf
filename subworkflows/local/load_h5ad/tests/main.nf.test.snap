@@ -1,0 +1,272 @@
+{
+    "every input type": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "csv",
+                        "type": "filtered"
+                    },
+                    "csv_converted_filtered.h5ad"
+                ],
+                [
+                    {
+                        "id": "h5",
+                        "type": "filtered"
+                    },
+                    "h5_converted_filtered.h5ad"
+                ],
+                [
+                    {
+                        "id": "mtx",
+                        "type": "filtered"
+                    },
+                    "mtx_converted_filtered.h5ad"
+                ],
+                [
+                    {
+                        "id": "sce",
+                        "type": "filtered"
+                    },
+                    "sce_converted_filtered.h5ad"
+                ],
+                [
+                    {
+                        "id": "sce",
+                        "type": "unfiltered"
+                    },
+                    "sce_converted_unfiltered.h5ad"
+                ],
+                [
+                    {
+                        "id": "seurat",
+                        "type": "filtered"
+                    },
+                    "seurat_converted_filtered.h5ad"
+                ]
+            ],
+            [
+                [
+                    "csv",
+                    "filtered",
+                    100,
+                    100
+                ],
+                [
+                    "h5",
+                    "filtered",
+                    384,
+                    3000
+                ],
+                [
+                    "mtx",
+                    "filtered",
+                    384,
+                    3000
+                ],
+                [
+                    "sce",
+                    "filtered",
+                    12634,
+                    9887
+                ],
+                [
+                    "sce",
+                    "unfiltered",
+                    737280,
+                    9887
+                ],
+                [
+                    "seurat",
+                    "filtered",
+                    12650,
+                    9887
+                ]
+            ],
+            [
+                {
+                    "LOAD_H5AD:ADATA_READCSV": {
+                        "anndata": "0.12.2",
+                        "pandas": "2.3.2",
+                        "python": "3.11.11"
+                    }
+                },
+                {
+                    "LOAD_H5AD:ADATA_READRDS": {
+                        "anndata": "0.12.2",
+                        "pandas": "2.3.2",
+                        "rpy2": "3.6.2",
+                        "seurat": "5.1.0"
+                    }
+                },
+                {
+                    "LOAD_H5AD:ADATA_READRDS": {
+                        "anndata": "0.12.2",
+                        "pandas": "2.3.2",
+                        "rpy2": "3.6.2",
+                        "seurat": "5.1.0"
+                    }
+                },
+                {
+                    "LOAD_H5AD:ADATA_READRDS": {
+                        "anndata": "0.12.2",
+                        "pandas": "2.3.2",
+                        "rpy2": "3.6.2",
+                        "seurat": "5.1.0"
+                    }
+                },
+                {
+                    "LOAD_H5AD:SCANPY_READH5": {
+                        "pandas": "2.3.2",
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                },
+                {
+                    "LOAD_H5AD:SCANPY_READMTX": {
+                        "anndata": "0.12.2",
+                        "pandas": "2.3.2",
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-04T16:16:44.633788",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "every input type - stub": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "csv"
+                    },
+                    "csv_converted_filtered.h5ad",
+                    [
+                        
+                    ]
+                ],
+                [
+                    {
+                        "id": "h5"
+                    },
+                    "h5_converted_filtered.h5ad",
+                    [
+                        
+                    ]
+                ],
+                [
+                    {
+                        "id": "h5ad"
+                    },
+                    "SRR28679756_filtered_matrix.h5ad",
+                    "SRR28679756_raw_matrix.h5ad"
+                ],
+                [
+                    {
+                        "id": "mtx"
+                    },
+                    "mtx_converted_filtered.h5ad",
+                    [
+                        
+                    ]
+                ],
+                [
+                    {
+                        "id": "sce"
+                    },
+                    "sce_converted_filtered.h5ad",
+                    "sce_converted_unfiltered.h5ad"
+                ]
+            ],
+            [
+                [
+                    {
+                        "id": "csv",
+                        "type": "filtered"
+                    },
+                    "csv_converted_filtered.h5ad"
+                ],
+                [
+                    {
+                        "id": "h5",
+                        "type": "filtered"
+                    },
+                    "h5_converted_filtered.h5ad"
+                ],
+                [
+                    {
+                        "id": "mtx",
+                        "type": "filtered"
+                    },
+                    "mtx_converted_filtered.h5ad"
+                ],
+                [
+                    {
+                        "id": "sce",
+                        "type": "filtered"
+                    },
+                    "sce_converted_filtered.h5ad"
+                ],
+                [
+                    {
+                        "id": "sce",
+                        "type": "unfiltered"
+                    },
+                    "sce_converted_unfiltered.h5ad"
+                ]
+            ],
+            [
+                {
+                    "LOAD_H5AD:ADATA_READCSV": {
+                        "python": "stub",
+                        "anndata": "stub",
+                        "pandas": "stub"
+                    }
+                },
+                {
+                    "LOAD_H5AD:ADATA_READRDS": {
+                        "anndata": "stub",
+                        "anndata2ri": "stub",
+                        "rpy2": "stub",
+                        "pandas": "stub",
+                        "seurat": "stub"
+                    }
+                },
+                {
+                    "LOAD_H5AD:ADATA_READRDS": {
+                        "anndata": "stub",
+                        "anndata2ri": "stub",
+                        "rpy2": "stub",
+                        "pandas": "stub",
+                        "seurat": "stub"
+                    }
+                },
+                {
+                    "LOAD_H5AD:SCANPY_READH5": {
+                        "python": "stub",
+                        "scanpy": "stub",
+                        "pandas": "stub"
+                    }
+                },
+                {
+                    "LOAD_H5AD:SCANPY_READMTX": {
+                        "python": "stub",
+                        "scanpy": "stub",
+                        "anndata": "stub",
+                        "pandas": "stub"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:27:22.932464",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

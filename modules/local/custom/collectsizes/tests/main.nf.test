@@ -1,0 +1,67 @@
+nextflow_process {
+
+    name "Test Process CUSTOM_COLLECTSIZES"
+    script "../main.nf"
+    process "CUSTOM_COLLECTSIZES"
+
+    tag "modules"
+    tag "modules_local"
+    tag "custom"
+    tag "custom/collectsizes"
+
+    test("tabulates the cells per sample and state") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'sizes' ],
+                    file("${moduleDir}/tests/size_list.tsv", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            def rows = path(process.out.tsv[0][1]).readLines()
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.tsv[0][1]).name == 'sizes.tsv' },
+                // states in pipeline order, whatever the input order
+                { assert rows.collect { row -> row.tokenize('\t')[0] } == [ 'state', 'unfiltered', 'filtered', 'dedoubleted', 'thresholded' ] },
+                { assert path(process.out.multiqc_files[0]).json.section_name == 'Number of cells' },
+                { assert snapshot(
+                    process.out.tsv,
+                    process.out.multiqc_files,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("tabulates the cells - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'sizes' ],
+                    file("${moduleDir}/tests/size_list.tsv", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                // the same file names as the real run
+                { assert file(process.out.tsv[0][1]).name == 'sizes.tsv' },
+                { assert file(process.out.multiqc_files[0]).name == 'sizes_mqc.json' },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

@@ -1,0 +1,57 @@
+{
+    "per sample: a 'none' row with the global 'decontx' - stub": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "corrected",
+                        "ambient_correction": [
+                            
+                        ]
+                    },
+                    "corrected_decontx.h5ad"
+                ],
+                [
+                    {
+                        "id": "skipped",
+                        "ambient_correction": "none"
+                    },
+                    "SRR28679759_filtered_matrix.h5ad"
+                ]
+            ],
+            [
+                {
+                    "AMBIENT_CORRECTION:CELDA_DECONTX": {
+                        "r": "stub",
+                        "anndataR": "stub",
+                        "celda": "stub"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:38:43.942152",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "per sample: a 'decontx' row with the global 'none' to its own layer, and a 'none' row": {
+        "content": [
+            "corrected_decontx.h5ad",
+            [
+                {
+                    "AMBIENT_CORRECTION:CELDA_DECONTX": {
+                        "r": "4.5.3",
+                        "anndataR": "1.2.1",
+                        "celda": "1.26.0"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-02T22:37:45.764213",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

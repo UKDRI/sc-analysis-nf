@@ -12,9 +12,7 @@ control, doublet detection, optional ambient RNA correction, integration and clu
 genes, enrichment and cell–cell communication, pseudobulk differential expression, and training and
 applying cell type models.
 
-It is a cleaned-up port of the UK DRI fork of
-[nf-core/scdownstream](https://github.com/nf-core/scdownstream). The pipeline runs as stages, chosen
-with `--stage`:
+The pipeline runs as stages, chosen with `--stage`:
 
 | Stage                | Input                                    | Does                                               |
 | -------------------- | ---------------------------------------- | -------------------------------------------------- |
@@ -25,10 +23,10 @@ with `--stage`:
 | `annotate`           | processed h5ad, CellTypist/scANVI models | add cell type predictions                          |
 
 > [!WARNING]
-> **Under development.** This version is the pipeline skeleton: stage selection, parameter
-> validation and help work, but every stage stops with "not yet ported" (exit code 1). The
-> completion summary, email and webhook are wired and run once a stage is ported. The stages are
-> added one by one; see [`CHANGELOG.md`](CHANGELOG.md).
+> **Under development.** `qc_clustering` runs loading and per-sample quality control (QC
+> metrics, doublets, ambient RNA, filtering) and stops before integration and clustering. The
+> other stages stop with "not yet ported" (exit code 1). The stages are added one by one; see
+> [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Requirements
 

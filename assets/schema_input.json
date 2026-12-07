@@ -1,0 +1,106 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/ukdri/sc-analysis-nf/main/assets/schema_input.json",
+    "title": "ukdri/sc-analysis-nf pipeline - samplesheet schema (--stage qc_clustering)",
+    "description": "Schema for the samplesheet given with --input in the qc_clustering stage",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "sample": {
+                "type": "string",
+                "pattern": "^\\S+$",
+                "errorMessage": "Sample name must be provided and cannot contain spaces",
+                "meta": ["id"]
+            },
+            "filtered": {
+                "type": "string",
+                "format": "path",
+                "exists": true,
+                "pattern": "^\\S+$",
+                "errorMessage": "Filtered must be an existing path without spaces: an .h5ad, .h5, .rds or .csv file or a Matrix Market directory (the file type is checked at the start of the run)"
+            },
+            "unfiltered": {
+                "type": "string",
+                "format": "path",
+                "exists": true,
+                "pattern": "^\\S+$",
+                "errorMessage": "Unfiltered must be an existing path without spaces: an .h5ad, .h5, .rds or .csv file or a Matrix Market directory (the file type is checked at the start of the run)"
+            },
+            "batch_col": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                "errorMessage": "Batch column needs to start with a letter and can contain letters, numbers, underlines and dashes.",
+                "meta": ["batch_col"]
+            },
+            "counts_layer": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+                "default": "X",
+                "errorMessage": "Counts layer needs to start with a letter and can contain letters, numbers, underlines and dashes.",
+                "meta": ["counts_layer"]
+            },
+            "ambient_correction": {
+                "type": "string",
+                "enum": ["none", "decontx"],
+                "errorMessage": "'ambient_correction' must be 'none' or 'decontx' (empty: --ambient_correction).",
+                "meta": ["ambient_correction"]
+            },
+            "ambient_corrected_integration": {
+                "type": "boolean",
+                "errorMessage": "'ambient_corrected_integration' must be a boolean.",
+                "meta": ["ambient_corrected_integration"]
+            },
+            "automatic_cell_filtering": {
+                "type": "boolean",
+                "errorMessage": "'automatic_cell_filtering' must be a boolean.",
+                "meta": ["automatic_cell_filtering"]
+            },
+            "min_genes": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "Minimum number of genes must be an integer of 0 or more.",
+                "meta": ["min_genes"]
+            },
+            "max_genes": {
+                "type": "integer",
+                "minimum": 1,
+                "errorMessage": "Maximum number of genes must be an integer of 1 or more.",
+                "meta": ["max_genes"]
+            },
+            "min_cells": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "Minimum number of cells must be an integer of 0 or more.",
+                "meta": ["min_cells"]
+            },
+            "min_counts": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "Minimum number of counts per cell must be an integer of 0 or more.",
+                "meta": ["min_counts"]
+            },
+            "max_counts": {
+                "type": "integer",
+                "minimum": 1,
+                "errorMessage": "Maximum number of counts per cell must be an integer of 1 or more.",
+                "meta": ["max_counts"]
+            },
+            "min_counts_gene": {
+                "type": "integer",
+                "minimum": 0,
+                "errorMessage": "Minimum number of counts per gene must be an integer of 0 or more.",
+                "meta": ["min_counts_gene"]
+            },
+            "max_mito_percentage": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "errorMessage": "Max mitochondrial percentage must be a number between 0 and 100.",
+                "meta": ["max_mito_percentage"]
+            }
+        },
+        "required": ["sample", "filtered"]
+    },
+    "uniqueEntries": ["sample"]
+}

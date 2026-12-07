@@ -1,0 +1,54 @@
+{
+    "reads a csv count table - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test",
+                            "type": "filtered"
+                        },
+                        "test_converted_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,eff6e9fbb513712e706a5123058caa38"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test",
+                            "type": "filtered"
+                        },
+                        "test_converted_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,eff6e9fbb513712e706a5123058caa38"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T22:24:37.64586",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "reads a csv count table": {
+        "content": [
+            "test_converted_filtered.h5ad",
+            {
+                "ADATA_READCSV": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:24:32.363988",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

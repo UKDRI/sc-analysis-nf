@@ -1,0 +1,25 @@
+name: Container check
+# Every container reference resolves in its registry and Docker Hub images are pinned by
+# digest (tests/containers/check_containers.sh, DESIGN.md §7): on pull requests into main and
+# nightly, since a registry can drop an image at any time.
+on:
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  containers:
+    name: Container references resolve
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out pipeline code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check container references
+        run: tests/containers/check_containers.sh

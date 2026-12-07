@@ -1,0 +1,94 @@
+nextflow_process {
+
+    name "Test Process ADATA_READRDS"
+    script "../main.nf"
+    process "ADATA_READRDS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/readrds"
+
+    // Only the tool names of versions.yml are snapshotted: anndata2ri reports 2.0 under conda and
+    // 2.1.dev4 in the image (pip from git, same source; an accepted drift, see environment.yml and
+    // containers/README.md). The other versions match the image
+
+    test("reads a Seurat object") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test', type: 'filtered' ],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/rds/SRR28679758_filtered_matrix.seurat.rds', checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs > 0 },
+                { assert adata.n_vars > 0 },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    adata.n_obs,
+                    adata.n_vars,
+                    path(process.out.versions[0]).yaml['ADATA_READRDS'].keySet()
+                ).match() }
+            )
+        }
+    }
+
+    test("reads a SingleCellExperiment object") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test', type: 'unfiltered' ],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/rds/SRR28679757_filtered_matrix.sce.rds', checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    adata.n_obs,
+                    adata.n_vars,
+                    path(process.out.versions[0]).yaml['ADATA_READRDS'].keySet()
+                ).match() }
+            )
+        }
+    }
+
+    test("reads a Seurat object - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test', type: 'filtered' ],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/rds/SRR28679758_filtered_matrix.seurat.rds', checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

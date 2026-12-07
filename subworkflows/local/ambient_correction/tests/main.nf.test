@@ -1,0 +1,186 @@
+nextflow_workflow {
+
+    name "Test Workflow AMBIENT_CORRECTION"
+    script "../main.nf"
+    workflow "AMBIENT_CORRECTION"
+
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "ambient_correction"
+
+    // inputs: ch_pairing [meta, h5ad, unfiltered or []], method ('none' or 'decontx'),
+    // ambient_corrected_integration. meta.ambient_correction and
+    // meta.ambient_corrected_integration override the global values per sample.
+
+    test("none passes the input through") {
+
+        when {
+            workflow {
+                """
+                def data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/'
+                input[0] = channel.of([
+                    [id: 'test'],
+                    file(data + 'SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                    file(data + 'SRR28679759_raw_matrix.h5ad', checkIfExists: true),
+                ])
+                input[1] = 'none'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert file(workflow.out.h5ad[0][1]).name == 'SRR28679759_filtered_matrix.h5ad' },
+                { assert workflow.out.decontx.size() == 0 }
+            )
+        }
+    }
+
+    test("per sample: a 'decontx' row with the global 'none' to its own layer, and a 'none' row") {
+
+        when {
+            workflow {
+                """
+                def data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/'
+                input[0] = channel.of(
+                    [
+                        // empty samplesheet cells arrive as []
+                        [id: 'corrected', batch_col: 'sample', counts_layer: 'X', ambient_correction: 'decontx', ambient_corrected_integration: []],
+                        file(data + 'SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                        file(data + 'SRR28679759_raw_matrix.h5ad', checkIfExists: true),
+                    ],
+                    [
+                        [id: 'skipped', batch_col: 'sample', counts_layer: 'X', ambient_correction: 'none'],
+                        file(data + 'SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                        file(data + 'SRR28679759_raw_matrix.h5ad', checkIfExists: true),
+                    ],
+                )
+                input[1] = 'none'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            def corrected = workflow.out.h5ad.find { row -> row[0].id == 'corrected' }
+            def skipped = workflow.out.h5ad.find { row -> row[0].id == 'skipped' }
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.out.h5ad.size() == 2 },
+                { assert workflow.out.decontx.size() == 1 },
+                { assert 'ambient_corrected_decontx' in anndata(corrected[1]).layers },
+                { assert file(skipped[1]).name == 'SRR28679759_filtered_matrix.h5ad' },
+                // anndataR output cannot be hashed (scverse/anndataR#272)
+                { assert snapshot(
+                    file(corrected[1]).name,
+                    workflow.out.versions.collect { versions -> path(versions).yaml },
+                ).match() }
+            )
+        }
+    }
+
+    test("decontx to X with ambient_corrected_integration, without an unfiltered matrix") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([
+                    [id: 'test', counts_layer: 'X'],
+                    file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                    [],
+                ])
+                input[1] = 'decontx'
+                input[2] = true
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert !('ambient_corrected_decontx' in anndata(workflow.out.h5ad[0][1]).layers) },
+                { assert workflow.out.decontx.size() == 1 }
+            )
+        }
+    }
+
+    test("an unknown global method fails") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([[id: 'test'], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true), []])
+                input[1] = 'soupx'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("AMBIENT_CORRECTION: Unexpected method for ambient RNA correction: 'soupx'") } }
+            )
+        }
+    }
+
+    test("an unknown per-sample method fails") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([[id: 'test', ambient_correction: 'soupx'], file('https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/SRR28679759_filtered_matrix.h5ad', checkIfExists: true), []])
+                input[1] = 'none'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("AMBIENT_CORRECTION: Unexpected method for ambient RNA correction of sample test: 'soupx'") } }
+            )
+        }
+    }
+
+    test("per sample: a 'none' row with the global 'decontx' - stub") {
+
+        options '-stub'
+
+        when {
+            workflow {
+                """
+                def data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/'
+                input[0] = channel.of(
+                    [
+                        [id: 'corrected', ambient_correction: []],
+                        file(data + 'SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                        file(data + 'SRR28679759_raw_matrix.h5ad', checkIfExists: true),
+                    ],
+                    [
+                        [id: 'skipped', ambient_correction: 'none'],
+                        file(data + 'SRR28679759_filtered_matrix.h5ad', checkIfExists: true),
+                        [],
+                    ],
+                )
+                input[1] = 'decontx'
+                input[2] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.out.h5ad.collect { row -> [row[0], file(row[1]).name] }.toSorted { row -> row[0].id },
+                    workflow.out.versions.collect { versions -> path(versions).yaml },
+                ).match() }
+            )
+        }
+    }
+}

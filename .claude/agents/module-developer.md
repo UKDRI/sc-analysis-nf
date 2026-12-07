@@ -428,7 +428,8 @@ process SCANPY_LEIDEN {
     label 'process_medium'
 
     conda "${moduleDir}/environment.yml"
-    container "docker.io/gcfntnu/scanpy:1.11.4@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44"
+    // docker.io/gcfntnu/scanpy:1.11.4
+    container "docker.io/gcfntnu/scanpy@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44"
 
     input:
     tuple val(meta), path(h5ad, arity: 1)
@@ -465,6 +466,21 @@ When nf-test runs in parallel (another agent, CI shards), set your own `NFT_WORK
 still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` into the launch directory. Clean them
 up when you're done.
 
+Run locally only the nf-test tests of what you changed (real and stub), plus the pipeline
+tests' stub variants; the real pipeline test only when the workflow wiring changed. CI runs the
+full suite on the push. Local runs are slow (conda, Rosetta for decontX, the 2-CPU cap): don't
+rerun whole suites to confirm a small change, except after a change to shared test config
+(`conf/test.config`, `nf-test.config`).
+
+Run Nextflow and nf-test with `NXF_AGENT_MODE=false`. Nextflow detects AI agents (e.g. Claude
+Code's `CLAUDECODE`) and switches to an agent output mode that prints errors, warnings and
+`log.info` to stdout; normally (CI, users) they go to stderr. Tests check messages in
+`process.stderr` / `workflow.stderr`, never `stdout`; a test that passes only in agent mode fails
+on CI. A failure test asserts the error message in `process.stderr`, not only `process.failed` (a
+refused task fails too), using text that only the runtime message contains: the error report also
+prints the rendered script. The CI runners have 2 CPUs and 7.7 GB; `conf/test.config` caps the
+test profile at 2 CPUs / 7 GB, so a module test must not need more.
+
 ## Containers
 
 h5ad files pass from process to process, so every image that reads or writes an h5ad uses the
@@ -479,6 +495,10 @@ built `FROM` it. See `DESIGN.md` (Containers) and `containers/README.md`.
   as pip constraints, ending in an import/version check, with a **new tag**. The user builds and
   pushes it; say so in your summary, with the build command.
 - Pin images by digest once the digest is known; keep `environment.yml` in line with the image.
+  The `container` reference is **digest only** (`<image>@sha256:<digest>`), with the tag in a
+  `// <image>:<tag>` comment on the line above: Singularity/Apptainer (containers/image) reject a
+  reference with both a tag and a digest ("Docker references with both a tag and digest are
+  currently not supported"), while Docker accepts both forms.
 - Exceptions are named in `DESIGN.md` (scvi-tools image, R image for decontX, MultiQC).
 
 ## conf/modules.config

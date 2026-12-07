@@ -46,10 +46,16 @@ definition file changed in the meantime, include the new rule in the message.
    `task.ext.*` keys, `withName:` selectors).
 2. Send the findings to the owning agent in implementation mode to fix.
 3. Repeat until there are no `blocking` or `should-fix` findings left (or the user accepts them).
-4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`, a stub run with
-   `-profile test,docker` or `test,conda`,
-   nf-test as far as the machine allows) and update `README.md`, `docs/usage.md`,
-   `docs/output.md` and `CHANGELOG.md`.
+4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`,
+   `prek run --all-files` (the CI pre-commit hooks), a stub run with `-profile test,docker` or
+   `test,conda`, and the nf-test tests of what changed, all with `NXF_AGENT_MODE=false`) and
+   update `README.md`, `docs/usage.md`, `docs/output.md` and `CHANGELOG.md`.
+   **Local nf-test runs cover only what changed**: the real and stub tests of the changed modules
+   and subworkflows, plus the pipeline tests' stub variants; the real pipeline test only when the
+   workflow wiring changed. CI runs the full suite on the push (7 shards, about 10 min). Local runs
+   are slow (conda, Rosetta for decontX, the 2-CPU cap), so don't rerun whole suites to confirm a
+   small change; a change to shared test config (`conf/test.config`, `nf-test.config`) is the
+   exception.
 5. Commit on the branch, push the branch, and tell the user it is ready for a PR, with the review
    outcome and anything not tested.
 
@@ -80,5 +86,13 @@ definition file changed in the meantime, include the new rule in the message.
 - **Tools**: Nextflow ≥ 26.10, nf-core tools ≥ 4.2.2, nf-test ≥ 0.9.4, nf-schema 3.1.0. When
   agents run nf-test in parallel, each uses its own `NFT_WORKDIR`, and leftovers (`.nf-test*`,
   `work/`, `.nextflow*`) are removed from the repo root.
+- **Run Nextflow and nf-test with `NXF_AGENT_MODE=false`.** Nextflow detects AI agents (e.g.
+  Claude Code's `CLAUDECODE`) and switches to an agent output mode that prints errors, warnings
+  and `log.info` to stdout; normally (CI, users) they go to stderr. Tests check messages in
+  `stderr`, never `stdout`. Without the variable a test can pass locally and fail on CI. A
+  failure test asserts its error message, not only that the run failed: a refused task fails
+  too.
+- **CI runners have 2 CPUs and 7.7 GB of memory** (GitHub-hosted, private repository);
+  `conf/test.config` caps the test profile at 2 CPUs / 7 GB.
 - The images are `linux/amd64` only. On Apple Silicon, Quarto and numba need a full x86_64 VM (see
   the fork's PLAN.md, Appendix A).

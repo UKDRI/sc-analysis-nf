@@ -13,6 +13,7 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
+include { QC_CLUSTERING           } from './workflows/qc_clustering'
 include { CUSTOM_WRITEFILE        } from './modules/local/custom/writefile'
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_sc_analysis_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_sc_analysis_pipeline'
@@ -32,6 +33,37 @@ params {
     input: String?
     outdir: String?
     email: String?
+    save_intermediates: Boolean
+
+    // Sample metadata options
+    metadata: String?
+    metadata_sample_col: String
+
+    // Quality control options
+    doublet_detection: String
+    doublet_removal: Boolean
+    ambient_correction: String
+    ambient_corrected_integration: Boolean
+    automatic_cell_filtering: Boolean
+    filtering_keep_outliers: Boolean
+    min_cells: Integer
+    min_counts_gene: Integer
+    min_genes: Integer
+    max_genes: Integer?
+    min_counts: Integer
+    max_counts: Integer?
+    max_mito_percentage: Float
+    filtering_nmads_genes_lower: Float
+    filtering_nmads_genes_upper: Float
+    filtering_nmads_counts_lower: Float
+    filtering_nmads_counts_upper: Float
+    filtering_nmads_mito_upper: Float
+
+    // Plot options
+    figure_width: Float?
+    figure_height: Float?
+    figure_dpi: Integer
+    figure_fontsize: Integer
 
     // Generic options
     publish_dir_mode: String
@@ -62,9 +94,15 @@ workflow {
 
     main:
     //
-    // SUBWORKFLOW: version, help, stage and foreign-parameter checks, validation
+    // SUBWORKFLOW: version, help, stage and foreign-parameter checks, validation, and the
+    // samplesheet (qc_clustering). stage_checks: the values the cross-parameter checks of every
+    // stage (plot size) and of the selected stage read
     //
-    PIPELINE_INITIALISATION(
+    def qc_checks = params.stage == 'qc_clustering'
+        ? [doublet_detection: params.doublet_detection, doublet_removal: params.doublet_removal]
+        : [:]
+    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks
+    init = PIPELINE_INITIALISATION(
         params.version,
         params.validate_params,
         args,
@@ -73,10 +111,20 @@ workflow {
         params.show_hidden,
         params.stage,
         workflow.session.cliParams.keySet() as List,
+        params.input,
+        stage_checks,
     )
 
     // Parameter summary with the stage's schema (validation.parametersSchema)
     def summary_params = paramsSummaryMap()
+
+    // Plot settings of every stage: an unset width / height ('') keeps each plot's own size
+    def figure = [
+        width: params.figure_width != null ? params.figure_width : '',
+        height: params.figure_height != null ? params.figure_height : '',
+        dpi: params.figure_dpi,
+        fontsize: params.figure_fontsize,
+    ]
 
     //
     // MODULE: parameter dump (the one place where params is used whole)
@@ -86,12 +134,64 @@ workflow {
 
     //
     // WORKFLOW: the selected stage (PIPELINE_INITIALISATION has rejected a missing or unknown
-    // one). A ported stage calls its workflow here and assigns the channels it publishes.
-    // No stage is ported yet: each stops here, before any task runs, so an unported stage
-    // publishes nothing (not even params.json)
+    // one). A ported stage calls its workflow here and assigns the channels it publishes; every
+    // published channel starts empty, so a stage publishes only its own outputs. A stage that is
+    // not ported yet stops here, before any task runs, so it publishes nothing (not even
+    // params.json)
     //
+    ch_converted_h5ad   = channel.empty()
+    ch_sample_h5ad      = channel.empty()
+    ch_metadata_h5ad    = channel.empty()
+    ch_qc_raw_h5ad      = channel.empty()
+    ch_qc_raw_plots     = channel.empty()
+    ch_scrublet_h5ad    = channel.empty()
+    ch_scrublet_plots   = channel.empty()
+    ch_dedoubleted_h5ad = channel.empty()
+    ch_decontx_h5ad     = channel.empty()
+    ch_qc_h5ad          = channel.empty()
+    ch_sizes            = channel.empty()
+    ch_versions         = channel.empty()
+
     if (params.stage == 'qc_clustering') {
-        error("Stage 'qc_clustering' is not yet ported")
+        qc_clustering = QC_CLUSTERING(
+            init.samplesheet,
+            params.metadata,
+            params.metadata_sample_col,
+            params.doublet_detection,
+            params.doublet_removal,
+            params.ambient_correction,
+            params.ambient_corrected_integration,
+            params.min_cells,
+            params.min_genes,
+            params.max_genes,
+            params.min_counts,
+            params.max_counts,
+            params.min_counts_gene,
+            params.max_mito_percentage,
+            params.automatic_cell_filtering,
+            params.filtering_keep_outliers,
+            [
+                genes_lower: params.filtering_nmads_genes_lower,
+                genes_upper: params.filtering_nmads_genes_upper,
+                counts_lower: params.filtering_nmads_counts_lower,
+                counts_upper: params.filtering_nmads_counts_upper,
+                mito_upper: params.filtering_nmads_mito_upper,
+            ],
+            figure,
+        )
+        ch_converted_h5ad   = qc_clustering.converted_h5ad
+        ch_sample_h5ad      = qc_clustering.sample_h5ad
+        ch_metadata_h5ad    = qc_clustering.metadata_h5ad
+        ch_qc_raw_h5ad      = qc_clustering.qc_raw_h5ad
+        ch_qc_raw_plots     = qc_clustering.qc_raw_plots
+        ch_scrublet_h5ad    = qc_clustering.scrublet_h5ad
+        ch_scrublet_plots   = qc_clustering.scrublet_plots
+        ch_dedoubleted_h5ad = qc_clustering.dedoubleted_h5ad
+        ch_decontx_h5ad     = qc_clustering.decontx_h5ad
+        ch_qc_h5ad          = qc_clustering.qc_h5ad
+        ch_sizes            = qc_clustering.sizes
+        ch_versions         = qc_clustering.versions
+        log.warn("--stage qc_clustering: integration and clustering are not yet ported; the stage ends after quality control")
     }
     else if (params.stage == 'downstream') {
         error("Stage 'downstream' is not yet ported")
@@ -125,7 +225,19 @@ workflow {
     )
 
     publish:
-    params_dump = params_dump.file
+    converted_h5ad   = ch_converted_h5ad
+    sample_h5ad      = ch_sample_h5ad
+    metadata_h5ad    = ch_metadata_h5ad
+    qc_raw_h5ad      = ch_qc_raw_h5ad
+    qc_raw_plots     = ch_qc_raw_plots
+    scrublet_h5ad    = ch_scrublet_h5ad
+    scrublet_plots   = ch_scrublet_plots
+    dedoubleted_h5ad = ch_dedoubleted_h5ad
+    decontx_h5ad     = ch_decontx_h5ad
+    qc_h5ad          = ch_qc_h5ad
+    sizes            = ch_sizes
+    versions         = ch_versions
+    params_dump      = params_dump.file
 }
 
 /*
@@ -135,6 +247,54 @@ workflow {
 */
 
 output {
+    // qc_clustering: intermediates (--save_intermediates)
+    converted_h5ad {
+        path 'load_h5ad'
+        enabled params.save_intermediates
+    }
+    sample_h5ad {
+        path 'load'
+        enabled params.save_intermediates
+    }
+    metadata_h5ad {
+        path 'load'
+        enabled params.save_intermediates
+    }
+    qc_raw_h5ad {
+        path 'quality_control/qc_raw'
+        enabled params.save_intermediates
+    }
+    scrublet_h5ad {
+        path 'quality_control/doublet_detection/scrublet'
+        enabled params.save_intermediates
+    }
+    dedoubleted_h5ad {
+        path 'quality_control/doublet_detection'
+        enabled params.save_intermediates
+    }
+    decontx_h5ad {
+        path 'quality_control/ambient_rna_removal'
+        enabled params.save_intermediates
+    }
+
+    // qc_clustering: results
+    qc_raw_plots {
+        path 'quality_control/qc_raw'
+    }
+    scrublet_plots {
+        path 'quality_control/doublet_detection/scrublet'
+    }
+    qc_h5ad {
+        path 'quality_control/custom_thresholds'
+    }
+    sizes {
+        path 'quality_control/sizes'
+    }
+
+    // every stage
+    versions {
+        path 'pipeline_info'
+    }
     params_dump {
         path 'pipeline_info'
     }

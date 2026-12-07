@@ -1,0 +1,57 @@
+{
+    "sets obs sample - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_sample.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,98764ebc71472b6caa99b4777db383f4"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_sample.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,98764ebc71472b6caa99b4777db383f4"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T22:24:15.426333",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "sets obs sample and keeps a differing one as sample_original": {
+        "content": [
+            "test_sample.h5ad",
+            7373,
+            [
+                "sample",
+                "sample_original"
+            ],
+            {
+                "ADATA_ADDSAMPLE": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:24:11.011349",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

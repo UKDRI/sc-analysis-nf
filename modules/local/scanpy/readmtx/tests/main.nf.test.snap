@@ -1,0 +1,100 @@
+{
+    "reads every fixture layout": {
+        "content": [
+            {
+                "csv": "csv_converted_filtered.h5ad",
+                "legacy": "legacy_converted_filtered.h5ad",
+                "legacy_gz": "legacy_gz_converted_filtered.h5ad",
+                "mixed": "mixed_converted_filtered.h5ad",
+                "v3": "v3_converted_filtered.h5ad"
+            },
+            {
+                "csv": [
+                    "gene_ids",
+                    "feature_types"
+                ],
+                "legacy": [
+                    "gene_ids"
+                ],
+                "legacy_gz": [
+                    "gene_ids"
+                ],
+                "mixed": [
+                    
+                ],
+                "v3": [
+                    "gene_ids",
+                    "feature_types"
+                ]
+            },
+            [
+                "SRR28679759::ACGGGCTCAACGATCT",
+                "SRR28679759::AGCTCTCCAAGTCTAC",
+                "SRR28679759::TGCTGCTGTTTGACTG"
+            ],
+            [
+                "FAM177A1P1",
+                "POMP",
+                "DLG2"
+            ],
+            [
+                "SRR28679759::ACGGGCTCAACGATCT",
+                "SRR28679759::AGCTCTCCAAGTCTAC",
+                "SRR28679759::TGCTGCTGTTTGACTG"
+            ],
+            [
+                "YWHAQ",
+                "SPTAN1",
+                "TLN1"
+            ],
+            {
+                "SCANPY_READMTX": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                }
+            }
+        ],
+        "timestamp": "2026-12-03T00:13:42.01234",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "reads a v3 directory - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test",
+                            "type": "filtered"
+                        },
+                        "test_converted_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,57fa43a880c94423cbe1ca39df0a6883"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test",
+                            "type": "filtered"
+                        },
+                        "test_converted_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,57fa43a880c94423cbe1ca39df0a6883"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-03T00:14:04.849552",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

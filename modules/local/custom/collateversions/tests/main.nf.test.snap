@@ -1,0 +1,52 @@
+{
+    "collates, merges identical entries and keeps versions as written": {
+        "content": [
+            {
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "MULTIQC": {
+                    "multiqc": "1.30"
+                },
+                "SCANPY_LEIDEN": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "TOOL_TRAILING_ZERO": {
+                    "tool": "1.10"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:39:20.609705",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "collates - stub": {
+        "content": [
+            {
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "SCANPY_LEIDEN": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:39:31.872874",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

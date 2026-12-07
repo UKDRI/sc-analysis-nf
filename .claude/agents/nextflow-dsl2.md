@@ -614,20 +614,35 @@ every `params.<name>` use, and report any drift you find rather than inheriting 
 Subworkflow tests live in `subworkflows/local/<name>/tests/main.nf.test`; pipeline tests in
 `tests/` (one per stage, each with its own `--stage` and only that stage's params). They run with
 the `test` profile, load the `nft-utils` (1.3.0, as tested in the spike) and `nft-anndata`
-plugins, and include a `-stub` variant (run with `-profile test,docker` or `test,conda`, since the
-`CUSTOM_COLLATEVERSIONS` stub runs Python).
+plugins, and include a `-stub` variant (run with `-profile test,docker` or `test,conda`, or with
+`python3` and PyYAML on the PATH, since the `CUSTOM_COLLATEVERSIONS` stub runs Python).
 nf-test supports the strict syntax from 0.9.4: `nf-test.config` sets
 `config { requires ("nf-test": "0.9.4") }` (or later).
 
 nf-test does not surface Nextflow's "There's no process matching config selector" warning, so
-`linting.yml` also runs one stage with `-profile test,docker -stub` (the `CUSTOM_COLLATEVERSIONS`
-stub runs its Python template) and fails if `.nextflow.log` contains
+`linting.yml` also runs one stage with `-profile test -stub`, without containers (the images
+would fill the runner's disk; the job installs Python and PyYAML on the runner because the
+`CUSTOM_COLLATEVERSIONS` stub runs its Python template) and fails if `.nextflow.log` contains
 it (`DESIGN.md` §10). `main.nf` includes every stage's workflows, so one stage checks all
 selectors.
 
 When nf-test runs in parallel (another agent, CI shards), set your own `NFT_WORKDIR`; nf-test
 still writes `.nf-test/`, `.nf-test.log` and `.nf-test-*.nf` into the launch directory, which the
 gates skip and `.gitignore` covers. Clean them up when you're done.
+
+Run locally only the nf-test tests of what you changed (real and stub), plus the pipeline
+tests' stub variants; the real pipeline test only when the workflow wiring changed. CI runs the
+full suite on the push. Local runs are slow (conda, Rosetta for decontX, the 2-CPU cap): don't
+rerun whole suites to confirm a small change, except after a change to shared test config
+(`conf/test.config`, `nf-test.config`).
+
+Run Nextflow and nf-test with `NXF_AGENT_MODE=false`. Nextflow detects AI agents (e.g. Claude
+Code's `CLAUDECODE`) and switches to an agent output mode that prints errors, warnings and
+`log.info` to stdout; normally (CI, users) they go to stderr. Tests check messages in
+`workflow.stderr` / `function.stderr`, never `stdout` (`scripts/check_nextflow.sh` fails on it);
+a test that passes only in agent mode fails on CI. A failure test asserts its error message, not
+only `workflow.failed` (a refused task fails too). The CI runners have 2 CPUs and 7.7 GB;
+`conf/test.config` caps the test profile at 2 CPUs / 7 GB, and CI sets `NXF_AGENT_MODE=false`.
 
 The repo commits an empty `modules.json` and a `.nf-core.yml` with the lint ignores of
 `DESIGN.md` §10.

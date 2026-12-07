@@ -1,0 +1,67 @@
+{
+    "tabulates the cells per sample and state": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "sizes"
+                    },
+                    "sizes.tsv:md5,6e0734d1bd722d98c05a8900cbc75c47"
+                ]
+            ],
+            [
+                "sizes_mqc.json:md5,4186a8c66b7deb51831b2b6fc4264f12"
+            ],
+            {
+                "CUSTOM_COLLECTSIZES": {
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:39:56.361815",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "tabulates the cells - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "sizes"
+                        },
+                        "sizes.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "sizes_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "2": [
+                    "versions.yml:md5,c7bd07a5819afd7724e6dd542d9d810b"
+                ],
+                "multiqc_files": [
+                    "sizes_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "tsv": [
+                    [
+                        {
+                            "id": "sizes"
+                        },
+                        "sizes.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,c7bd07a5819afd7724e6dd542d9d810b"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T22:40:00.224183",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

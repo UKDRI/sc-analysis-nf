@@ -1,0 +1,210 @@
+nextflow_workflow {
+
+    name "Test Workflow QUALITY_CONTROL"
+    script "../main.nf"
+    workflow "QUALITY_CONTROL"
+
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "quality_control"
+
+    // inputs: ch_h5ad [meta, filtered, unfiltered or []], doublet_detection, doublet_removal,
+    // ambient_correction, ambient_corrected_integration, min_cells, min_genes, max_genes,
+    // min_counts, max_counts, min_counts_gene, max_mito_percentage, automatic_cell_filtering,
+    // filtering_keep_outliers, nmads, figure. The test data is heavily subsampled: min_genes 10, min_cells 3.
+
+    test("without doublet detection and ambient correction") {
+
+        when {
+            workflow {
+                """
+                def data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/'
+                input[0] = channel.of([
+                    [id: 'test', batch_col: 'sample', counts_layer: 'X'],
+                    file(data + 'SRR28679756_filtered_matrix.h5ad', checkIfExists: true),
+                    file(data + 'SRR28679756_raw_matrix.h5ad', checkIfExists: true),
+                ])
+                input[1] = 'none'
+                input[2] = false
+                input[3] = 'none'
+                input[4] = false
+                input[5] = 3
+                input[6] = 10
+                input[7] = null
+                input[8] = 0
+                input[9] = null
+                input[10] = 0
+                input[11] = 25.0
+                input[12] = false
+                input[13] = false
+                input[14] = [genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0]
+                input[15] = [width: '', height: '', dpi: 120, fontsize: 18]
+                """
+            }
+        }
+
+        then {
+            def sizes = path(workflow.out.sizes[0][1]).readLines()
+            assertAll(
+                { assert workflow.success },
+                // no dedoubleted row without doublet removal
+                { assert sizes.collect { line -> line.split('\t')[0] }.drop(1) == ['unfiltered', 'filtered', 'thresholded'] },
+                { assert workflow.out.scrublet_h5ad.size() == 0 },
+                { assert workflow.out.decontx_h5ad.size() == 0 },
+                { assert snapshot(
+                    sizes,
+                    anndata(workflow.out.h5ad[0][1]).n_obs,
+                    anndata(workflow.out.h5ad[0][1]).n_vars,
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("with scrublet, doublet removal and decontX") {
+
+        when {
+            workflow {
+                """
+                def data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/'
+                input[0] = channel.of([
+                    [id: 'test', batch_col: 'sample', counts_layer: 'X'],
+                    file(data + 'SRR28679756_filtered_matrix.h5ad', checkIfExists: true),
+                    file(data + 'SRR28679756_raw_matrix.h5ad', checkIfExists: true),
+                ])
+                input[1] = 'scrublet'
+                input[2] = true
+                input[3] = 'decontx'
+                input[4] = false
+                input[5] = 3
+                input[6] = 10
+                input[7] = null
+                input[8] = 0
+                input[9] = null
+                input[10] = 0
+                input[11] = 25.0
+                input[12] = false
+                input[13] = false
+                input[14] = [genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0]
+                input[15] = [width: '', height: '', dpi: 120, fontsize: 18]
+                """
+            }
+        }
+
+        then {
+            def sizes = path(workflow.out.sizes[0][1]).readLines()
+            def adata = anndata(workflow.out.h5ad[0][1])
+            assertAll(
+                { assert workflow.success },
+                { assert sizes.collect { line -> line.split('\t')[0] }.drop(1) == ['unfiltered', 'filtered', 'dedoubleted', 'thresholded'] },
+                { assert 'doublet_score' in adata.obs.colnames },
+                // doublet removal leaves no predicted doublet
+                // nft-anndata returns the boolean column as strings
+                { assert adata.obs.get('predicted_doublet').unique().collect { value -> value.toString().toLowerCase() } == ['false'] },
+                { assert 'ambient_corrected_decontx' in adata.layers },
+                { assert workflow.out.scrublet_h5ad.size() == 1 },
+                { assert workflow.out.dedoubleted_h5ad.size() == 1 },
+                { assert workflow.out.decontx_h5ad.size() == 1 },
+                // scrublet's calls depend on the platform: versions only
+                { assert snapshot(
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("per-sample thresholds from meta") {
+
+        when {
+            workflow {
+                """
+                def data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/'
+                input[0] = channel.of(
+                    [
+                        [id: 'loose', counts_layer: 'X', min_genes: 0, automatic_cell_filtering: false],
+                        file(data + 'SRR28679756_filtered_matrix.h5ad', checkIfExists: true),
+                        [],
+                    ],
+                    [
+                        // empty samplesheet cells arrive as [] and use the global value
+                        [id: 'strict', counts_layer: 'X', min_genes: 20, max_genes: [], max_counts: []],
+                        file(data + 'SRR28679756_filtered_matrix.h5ad', checkIfExists: true),
+                        [],
+                    ],
+                )
+                input[1] = 'none'
+                input[2] = false
+                input[3] = 'none'
+                input[4] = false
+                input[5] = 3
+                input[6] = 10
+                input[7] = null
+                input[8] = 0
+                input[9] = null
+                input[10] = 0
+                input[11] = 25.0
+                input[12] = false
+                input[13] = false
+                input[14] = [genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0]
+                input[15] = [width: '', height: '', dpi: 120, fontsize: 18]
+                """
+            }
+        }
+
+        then {
+            def loose  = anndata(workflow.out.h5ad.find { row -> row[0].id == 'loose' }[1])
+            def strict = anndata(workflow.out.h5ad.find { row -> row[0].id == 'strict' }[1])
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.out.h5ad.size() == 2 },
+                // same input: min_genes 0 keeps a superset of the cells of min_genes 20
+                { assert loose.n_obs > strict.n_obs },
+                { assert strict.n_obs > 0 }
+            )
+        }
+    }
+
+    test("with scrublet, doublet removal and decontX - stub") {
+
+        options '-stub'
+
+        when {
+            workflow {
+                """
+                def data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/h5ad/'
+                input[0] = channel.of([
+                    [id: 'test', batch_col: 'sample', counts_layer: 'X'],
+                    file(data + 'SRR28679756_filtered_matrix.h5ad', checkIfExists: true),
+                    file(data + 'SRR28679756_raw_matrix.h5ad', checkIfExists: true),
+                ])
+                input[1] = 'scrublet'
+                input[2] = true
+                input[3] = 'decontx'
+                input[4] = false
+                input[5] = 3
+                input[6] = 10
+                input[7] = null
+                input[8] = 0
+                input[9] = null
+                input[10] = 0
+                input[11] = 25.0
+                input[12] = false
+                input[13] = false
+                input[14] = [genes_lower: 2.5, genes_upper: 5.0, counts_lower: 2.5, counts_upper: 5.0, mito_upper: 5.0]
+                input[15] = [width: '', height: '', dpi: 120, fontsize: 18]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.out.h5ad.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.sizes.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+}

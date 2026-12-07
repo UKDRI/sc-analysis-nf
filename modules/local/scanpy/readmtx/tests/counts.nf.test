@@ -1,0 +1,54 @@
+nextflow_process {
+
+    name "Test Process SCANPY_READMTX - equal counts across layouts"
+    script "../../qc/main.nf"
+    process "SCANPY_QC"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scanpy"
+    tag "scanpy/readmtx"
+
+    // nft-anndata cannot read X, so the counts are compared through SCANPY_QC's per-cell
+    // total_counts and n_genes_by_counts: the small fixture layouts must give the same matrix
+
+    setup {
+        run("SCANPY_READMTX") {
+            script "../main.nf"
+            process {
+                """
+                input[0] = channel.of('legacy', 'legacy_gz', 'csv', 'mixed').map { variant ->
+                    [ [ id: variant, type: 'filtered' ], file("${projectDir}/tests/data/mtx/" + variant, checkIfExists: true) ]
+                }
+                """
+            }
+        }
+    }
+
+    test("the small layouts give the same counts per cell") {
+
+        when {
+            process {
+                """
+                input[0] = SCANPY_READMTX.out.h5ad
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            def adatas = process.out.h5ad.collectEntries { meta, h5ad -> [ (meta.id): anndata(h5ad) ] }
+            def legacy = adatas['legacy']
+            assertAll(
+                { assert process.success },
+                { assert adatas.keySet() == [ 'legacy', 'legacy_gz', 'csv', 'mixed' ] as Set },
+                { assert adatas.every { id, adata -> adata.obs.rownames == legacy.obs.rownames } },
+                { assert adatas.every { id, adata -> adata.var.rownames == legacy.var.rownames } },
+                { assert adatas.every { id, adata -> adata.obs.get('total_counts').data == legacy.obs.get('total_counts').data } },
+                { assert adatas.every { id, adata -> adata.obs.get('n_genes_by_counts').data == legacy.obs.get('n_genes_by_counts').data } },
+                { assert legacy.obs.get('pct_counts_mt').data.any { pct -> pct > 0 } },
+                { assert snapshot(legacy.obs.get('total_counts').data.inject(0) { sum, count -> sum + count }).match() }
+            )
+        }
+    }
+}

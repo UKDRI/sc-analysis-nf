@@ -16,6 +16,40 @@ list as the pipeline stages are ported.
 
   > Ewels PA, Peltzer A, Fillinger S, Patel H, Alneberg J, Wilm A, Garcia MU, Di Tommaso P, Nahnsen S. The nf-core framework for community-curated bioinformatics pipelines. Nat Biotechnol. 2020 Mar;38(3):276-278. doi: 10.1038/s41587-020-0439-x. PubMed PMID: 32055031.
 
+## Tools
+
+### Data handling and QC
+
+- [Scanpy](https://pubmed.ncbi.nlm.nih.gov/29409532/)
+
+  > Wolf FA, Angerer P, Theis FJ. SCANPY: large-scale single-cell gene expression data analysis. Genome Biol. 2018 Feb 6;19(1):15. doi: 10.1186/s13059-017-1382-0. PubMed PMID: 29409532; PubMed Central PMCID: PMC5802054.
+
+- [anndata](https://doi.org/10.21105/joss.04371)
+
+  > Virshup I, Rybakov S, Theis FJ, Angerer P, Wolf FA. anndata: Access and store annotated data matrices. Journal of Open Source Software. 2024;9(101):4371. doi: 10.21105/joss.04371.
+
+- [anndataR](https://github.com/scverse/anndataR): used by decontX to read and write h5ad files
+
+  > Cannoodt R, Zappia L, Morgan M, Deconinck L. anndataR: AnnData interoperability in R. R package.
+
+- [Seurat](https://pubmed.ncbi.nlm.nih.gov/29608179/), with
+  [rpy2](https://rpy2.github.io/) and [anndata2ri](https://github.com/scverse/anndata2ri): used
+  to convert `.rds` input
+
+  > Butler A, Hoffman P, Smibert P, Papalexi E, Satija R. Integrating single-cell transcriptomic data across different conditions, technologies, and species. Nat Biotechnol. 2018 Jun;36(5):411-420. doi: 10.1038/nbt.4096. PubMed PMID: 29608179; PubMed Central PMCID: PMC6700744.
+
+### Doublet detection
+
+- [Scrublet](https://pubmed.ncbi.nlm.nih.gov/30954476/)
+
+  > Wolock SL, Lopez R, Klein AM. Scrublet: Computational Identification of Cell Doublets in Single-Cell Transcriptomic Data. Cell Syst. 2019 Apr 24;8(4):281-291.e9. doi: 10.1016/j.cels.2018.11.005. PubMed PMID: 30954476; PubMed Central PMCID: PMC6625319.
+
+### Ambient RNA correction
+
+- [decontX](https://pubmed.ncbi.nlm.nih.gov/32138770/) (R package celda)
+
+  > Yang S, Corbett SE, Koga Y, Wang Z, Johnson WE, Yajima M, Campbell JD. Decontamination of ambient RNA in single-cell RNA-seq with DecontX. Genome Biol. 2020 Mar 5;21(1):57. doi: 10.1186/s13059-020-1950-6. PubMed PMID: 32138770; PubMed Central PMCID: PMC7059395.
+
 ## Base pipelines
 
 nf-core/scdownstream, from which this pipeline is derived, drew on the learnings and

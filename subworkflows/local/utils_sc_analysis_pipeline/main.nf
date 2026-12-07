@@ -14,6 +14,7 @@ include { completionSummary       } from '../utils_nfcore_pipeline'
 include { imNotification          } from '../utils_nfcore_pipeline'
 include { UTILS_NFCORE_PIPELINE   } from '../utils_nfcore_pipeline'
 include { UTILS_NEXTFLOW_PIPELINE } from '../utils_nextflow_pipeline'
+include { samplesheetToList       } from 'plugin/nf-schema'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -32,6 +33,8 @@ workflow PIPELINE_INITIALISATION {
     show_hidden       // boolean: show hidden parameters in the help message
     stage             //  string: the stage to run, or null
     supplied_params   //    list: names of the parameters given on the command line or in -params-file
+    input             //  string: --input (the samplesheet in qc_clustering), or null
+    stage_checks      //     map: the values the cross-parameter checks of every stage and of the selected stage read
 
     main:
 
@@ -65,11 +68,34 @@ workflow PIPELINE_INITIALISATION {
     )
 
     //
+    // Check parameter combinations the schema cannot express
+    //
+    checkFigureParameters(stage_checks)
+    if (stage == 'qc_clustering') {
+        checkQcClusteringParameters(stage_checks)
+    }
+
+    //
     // Check config provided to the pipeline
     //
     UTILS_NFCORE_PIPELINE(
         nextflow_cli_args
     )
+
+    //
+    // The samplesheet (qc_clustering only; the other stages pass --input on as a path)
+    //
+    ch_samplesheet = channel.empty()
+    if (stage == 'qc_clustering') {
+        // the schema requires --input, but not with --validate_params false
+        if (!input) {
+            error("--stage qc_clustering needs --input, the samplesheet (.csv)")
+        }
+        ch_samplesheet = channel.fromList(samplesheetToList(input, "${projectDir}/assets/schema_input.json"))
+    }
+
+    emit:
+    samplesheet = ch_samplesheet // channel: [ val(meta), path(filtered), path(unfiltered) or [] ]; empty outside qc_clustering
 }
 
 /*
@@ -131,6 +157,45 @@ workflow PIPELINE_COMPLETION {
     FUNCTIONS
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
+
+//
+// Cross-parameter checks of every stage: the plot size is given in full or not at all
+// (checks: a map of the values they read)
+//
+def checkFigureParameters(checks) {
+    if ((checks.figure_width == null) != (checks.figure_height == null)) {
+        error("--figure_width and --figure_height go together: set both, or neither to keep each plot's own size")
+    }
+}
+
+//
+// Cross-parameter checks of --stage qc_clustering (checks: a map of the values they read)
+//
+def checkQcClusteringParameters(checks) {
+    if (checks.doublet_removal && checks.doublet_detection == 'none') {
+        error("--doublet_removal needs a doublet detection method: set --doublet_detection scrublet, or leave out --doublet_removal")
+    }
+}
+
+//
+// The per-sample value meta[key] from the samplesheet, or `global` where the samplesheet cell
+// was left empty (null, '' or []). Explicit 0 and false are kept.
+//
+def sampleOrGlobal(meta, key, global) {
+    def value = meta[key]
+    if (value == null || value == '' || value == []) {
+        return global
+    }
+    return value
+}
+
+//
+// '' for an unset (null) value, which a process input renders as the text 'null' otherwise.
+// Only null: 0 and false are kept (unlike `?:`).
+//
+def orEmpty(value) {
+    return value != null ? value : ''
+}
 
 //
 // Fail on a missing or unknown stage, and on parameters that belong to other stages

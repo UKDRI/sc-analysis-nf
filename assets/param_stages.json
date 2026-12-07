@@ -36,6 +36,101 @@
             "train_models",
             "annotate"
         ],
+        "save_intermediates": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
+        "metadata": [
+            "qc_clustering"
+        ],
+        "metadata_sample_col": [
+            "qc_clustering"
+        ],
+        "doublet_detection": [
+            "qc_clustering"
+        ],
+        "doublet_removal": [
+            "qc_clustering"
+        ],
+        "ambient_correction": [
+            "qc_clustering"
+        ],
+        "ambient_corrected_integration": [
+            "qc_clustering"
+        ],
+        "automatic_cell_filtering": [
+            "qc_clustering"
+        ],
+        "filtering_keep_outliers": [
+            "qc_clustering"
+        ],
+        "min_cells": [
+            "qc_clustering"
+        ],
+        "min_counts_gene": [
+            "qc_clustering"
+        ],
+        "min_genes": [
+            "qc_clustering"
+        ],
+        "max_genes": [
+            "qc_clustering"
+        ],
+        "min_counts": [
+            "qc_clustering"
+        ],
+        "max_counts": [
+            "qc_clustering"
+        ],
+        "max_mito_percentage": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_genes_lower": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_genes_upper": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_counts_lower": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_counts_upper": [
+            "qc_clustering"
+        ],
+        "filtering_nmads_mito_upper": [
+            "qc_clustering"
+        ],
+        "figure_width": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
+        "figure_height": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
+        "figure_dpi": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
+        "figure_fontsize": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
         "publish_dir_mode": [
             "qc_clustering",
             "downstream",

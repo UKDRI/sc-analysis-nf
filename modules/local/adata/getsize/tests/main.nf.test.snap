@@ -1,0 +1,58 @@
+{
+    "counts the cells - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test.txt:md5,cfcd208495d565ef66e7dff9f98764da"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,0c56cd9f91249f77a29b5de45f7c79af"
+                ],
+                "size": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test.txt:md5,cfcd208495d565ef66e7dff9f98764da"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,0c56cd9f91249f77a29b5de45f7c79af"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T22:24:26.859276",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "counts the cells": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "test"
+                    },
+                    "test.txt:md5,23a6de9d1b696e1e7ddd06bb056745a2"
+                ]
+            ],
+            {
+                "ADATA_GETSIZE": {
+                    "anndata": "0.12.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:24:21.447372",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

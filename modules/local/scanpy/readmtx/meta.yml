@@ -1,0 +1,64 @@
+name: "scanpy_readmtx"
+description: |
+  Read a 10x Matrix Market directory into an h5ad. The directory holds matrix.mtx[.gz]
+  (features x barcodes), barcodes.{tsv,csv}[.gz] and features.{tsv,csv}[.gz] (or, older 10x,
+  genes.{tsv,csv}[.gz]). The two layouts scanpy reads itself ({matrix.mtx.gz, features.tsv.gz
+  with >= 3 columns, barcodes.tsv.gz} and {matrix.mtx, genes.tsv with >= 2 columns,
+  barcodes.tsv}, without header rows) are read with sc.read_10x_mtx; every other layout with
+  anndata's read_mtx and pandas (separator from the extension, a header row detected from the
+  row count). Both give var index = gene symbols (column 2, or column 1 if it is the only one),
+  var gene_ids (column 1) and feature_types (column 3) where given, only the Gene Expression
+  features when feature types are given, X float32 CSR. Names are not made unique (QC_RAW does
+  that later). A gene named e.g. "NA" becomes "nan" in the two scanpy layouts (pandas' defaults) and
+  stays "NA" in the fallback.
+keywords:
+  - single-cell
+  - 10x
+  - matrix market
+  - mtx
+  - anndata
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io/en/stable/generated/scanpy.read_10x_mtx.html
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+  - anndata:
+      description: Annotated data matrices in memory and on disk
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:anndata
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information; meta.type ('filtered' or 'unfiltered')
+          is part of the default prefix
+          e.g. `[ id:'sample1', type:'filtered' ]`
+    - mtx_dir:
+        type: directory
+        description: Matrix Market directory (10x layout)
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object (default name `<id>_converted_<type>.h5ad`)
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

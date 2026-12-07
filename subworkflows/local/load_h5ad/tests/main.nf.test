@@ -1,0 +1,121 @@
+nextflow_workflow {
+
+    name "Test Workflow LOAD_H5AD"
+    script "../main.nf"
+    workflow "LOAD_H5AD"
+
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "load_h5ad"
+
+    // Inputs as PIPELINE_INITIALISATION gives them: [meta, filtered, unfiltered or []]
+
+    test("every input type") {
+
+        when {
+            workflow {
+                """
+                def modules_data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/'
+                def pipeline_data = 'https://raw.githubusercontent.com/nf-core/test-datasets/4d8b9974c14cf11280d29bfe16f94e284793e499/'
+                input[0] = channel.fromList([
+                    [[id: 'h5ad'], file(modules_data + 'h5ad/SRR28679756_filtered_matrix.h5ad', checkIfExists: true), file(modules_data + 'h5ad/SRR28679756_raw_matrix.h5ad', checkIfExists: true)],
+                    [[id: 'sce'], file(modules_data + 'rds/SRR28679757_filtered_matrix.sce.rds', checkIfExists: true), file(modules_data + 'rds/SRR28679757_raw_matrix.sce.rds', checkIfExists: true)],
+                    [[id: 'seurat'], file(modules_data + 'rds/SRR28679758_filtered_matrix.seurat.rds', checkIfExists: true), []],
+                    [[id: 'h5'], file(pipeline_data + 'misc/filtered_feature_bc_matrix.h5', checkIfExists: true), []],
+                    [[id: 'csv'], file(modules_data + 'csv/SRR28679756_filtered_matrix.csv', checkIfExists: true), []],
+                    [[id: 'mtx'], file('${baseDir}/tests/data/mtx/v3', checkIfExists: true), []],
+                ])
+                """
+            }
+        }
+
+        then {
+            def samples = workflow.out.h5ad.collectEntries { row -> [row[0].id, row] }
+            // anndata2ri reports 2.0 with conda and 2.1.dev4 in the image (installed from git; the
+            // same code): an accepted difference, see containers/README.md ("Known differences") and
+            // modules/local/adata/readrds/environment.yml. It is checked against the two accepted
+            // values (conda 2.0, image 2.1.dev4), and left out of the snapshot, which must match on
+            // every profile.
+            def versions = workflow.out.versions.collect { versions_yml -> path(versions_yml).yaml }
+            def readrds = versions.findAll { yaml -> yaml.containsKey('LOAD_H5AD:ADATA_READRDS') }
+            def portable_versions = versions.collect { yaml ->
+                yaml.collectEntries { process, tools ->
+                    [process, process == 'LOAD_H5AD:ADATA_READRDS' ? tools.findAll { tool, _version -> tool != 'anndata2ri' } : tools]
+                }
+            }
+            assertAll(
+                { assert workflow.success },
+                // one item per sample, with the original meta (no type) and the unfiltered slot
+                { assert samples.keySet() == ['h5ad', 'sce', 'seurat', 'h5', 'csv', 'mtx'] as Set },
+                { assert samples.values().every { row -> row[0].keySet() == ['id'] as Set } },
+                { assert samples.values().every { row -> file(row[1]).name.endsWith('.h5ad') } },
+                { assert file(samples.h5ad[2]).name == 'SRR28679756_raw_matrix.h5ad' },
+                { assert file(samples.sce[2]).name.endsWith('.h5ad') },
+                { assert ['seurat', 'h5', 'csv', 'mtx'].every { id -> samples[id][2] == [] } },
+                // the converted files only: 5 filtered (all but the h5ad) and 1 unfiltered
+                { assert workflow.out.converted.size() == 6 },
+                { assert workflow.out.converted.collect { row -> "${row[0].id}:${row[0].type}" }.toSorted() == ['csv:filtered', 'h5:filtered', 'mtx:filtered', 'sce:filtered', 'sce:unfiltered', 'seurat:filtered'] },
+                // sce filtered and unfiltered, seurat filtered
+                { assert readrds.size() == 3 },
+                { assert readrds.every { yaml -> yaml['LOAD_H5AD:ADATA_READRDS'].anndata2ri.toString() in ['2.0', '2.1.dev4'] } },
+                { assert snapshot(
+                    workflow.out.converted.collect { row -> [row[0], file(row[1]).name] }.toSorted { row -> "${row[0].id}:${row[0].type}" },
+                    workflow.out.converted.collect { row -> [row[0].id, row[0].type, anndata(row[1]).n_obs, anndata(row[1]).n_vars] }.toSorted { row -> "${row[0]}:${row[1]}" },
+                    portable_versions.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("an unsupported input type fails") {
+
+        when {
+            workflow {
+                """
+                def txt = file("\${workDir}/matrix.txt")
+                txt.text = ''
+                input[0] = channel.of([[id: 's1'], txt, []])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains('Unsupported filtered input for sample s1: matrix.txt') } }
+            )
+        }
+    }
+
+    test("every input type - stub") {
+
+        options '-stub'
+
+        when {
+            workflow {
+                """
+                def modules_data = 'https://raw.githubusercontent.com/nf-core/test-datasets/02669d583d9495a3188ed966d9b0422391804b71/data/genomics/homo_sapiens/scrnaseq/'
+                def pipeline_data = 'https://raw.githubusercontent.com/nf-core/test-datasets/4d8b9974c14cf11280d29bfe16f94e284793e499/'
+                input[0] = channel.fromList([
+                    [[id: 'h5ad'], file(modules_data + 'h5ad/SRR28679756_filtered_matrix.h5ad', checkIfExists: true), file(modules_data + 'h5ad/SRR28679756_raw_matrix.h5ad', checkIfExists: true)],
+                    [[id: 'sce'], file(modules_data + 'rds/SRR28679757_filtered_matrix.sce.rds', checkIfExists: true), file(modules_data + 'rds/SRR28679757_raw_matrix.sce.rds', checkIfExists: true)],
+                    [[id: 'h5'], file(pipeline_data + 'misc/filtered_feature_bc_matrix.h5', checkIfExists: true), []],
+                    [[id: 'csv'], file(modules_data + 'csv/SRR28679756_filtered_matrix.csv', checkIfExists: true), []],
+                    [[id: 'mtx'], file('${baseDir}/tests/data/mtx/v3', checkIfExists: true), []],
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.out.h5ad.collect { row -> [row[0], file(row[1]).name, row[2] == [] ? [] : file(row[2]).name] }.toSorted { row -> row[0].id },
+                    workflow.out.converted.collect { row -> [row[0], file(row[1]).name] }.toSorted { row -> "${row[0].id}:${row[0].type}" },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+}

@@ -1,0 +1,68 @@
+{
+    "writes a layer with the unfiltered matrix as background": {
+        "content": [
+            "test_decontx.h5ad",
+            [
+                "ambient_corrected_decontx"
+            ]
+        ],
+        "timestamp": "2026-12-03T00:16:32.579473",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "corrects X without a background, single batch": {
+        "content": [
+            "test_decontx.h5ad",
+            [
+                
+            ],
+            {
+                "CELDA_DECONTX": {
+                    "r": "4.5.3",
+                    "anndataR": "1.2.1",
+                    "celda": "1.26.0"
+                }
+            }
+        ],
+        "timestamp": "2026-12-03T00:16:17.203132",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "corrects X - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_decontx.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,61bc1ac077539247b651c01d42d6ac81"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_decontx.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,61bc1ac077539247b651c01d42d6ac81"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-03T00:17:14.840823",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

@@ -33,7 +33,7 @@ workflow UTILS_NFSCHEMA_PLUGIN {
     }
 
     //
-    // Print parameter summary to stdout. This will display the parameters
+    // Log the parameter summary. This will display the parameters
     // that differ from the default given in the JSON schema
     //
     log.info(paramsSummaryLog())

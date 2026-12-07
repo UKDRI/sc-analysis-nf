@@ -20,8 +20,20 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 - `--help` per stage and `--help <parameter>`; help and version write no files.
 - Completion summary by email and webhook (`--hook_url`, hidden from the parameter summary) and
   `pipeline_info/params.json`: wired, and run once a stage is ported.
+- `qc_clustering`, first part: samplesheet input; readers for h5ad, 10x `.h5`, Matrix Market
+  directories (new), `.rds` and `.csv`; sample id and `--metadata`; QC metrics and plots; scrublet
+  doublet detection and `--doublet_removal`; decontX ambient RNA correction; cell and gene
+  filtering with per-sample overrides from the samplesheet; a cell-count table per QC step. The
+  stage publishes the per-sample filtered h5ad files and stops before integration and clustering.
+- Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
+- Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
+  scrublet) and a registry check for every container reference (`tests/containers/`). Every image
+  is pinned by digest; references are digest-only so that Singularity/Apptainer can pull them.
+  Each module's conda environment matches its image; the known differences (anndata2ri in the
+  `.rds` reader, MKL vs OpenBLAS) are listed in `containers/README.md`.
 - Checks: `scripts/check_nextflow.sh` (Nextflow lint plus checks for deprecated and discouraged
-  constructs), `scripts/sync_params.py --check`, nf-test tests, CI on GitHub Actions.
+  constructs), `scripts/sync_params.py --check`, nf-test tests, CI on GitHub Actions. The `test`
+  profile caps every task at 2 CPUs and 7 GB, the size of the GitHub-hosted runners.
 
 ### `Changed`
 
@@ -29,6 +41,30 @@ Compared with the fork (details in `DESIGN.md` §5.3):
 
 - `--base_adata` / `--train_adata` → `--input`.
 - One parameter file per stage: parameters of other stages are no longer silently ignored.
+- Samplesheet: `min_counts_cell` → `min_counts`; `ambient_correction` is the method (`none` /
+  `decontx`) instead of `true` / `false`; `filtered` is required.
+- Only scrublet (doublets) and decontX (ambient RNA) are ported; `--doublet_detection_threshold`
+  is removed. `--doublet_removal` without doublet detection stops the run.
+- The QC plots and the cell-count table are published without `--save_intermediates`; per-step
+  cell counts and MultiQC files are no longer published. Until integration is ported, the stage
+  also publishes the per-sample filtered h5ad files.
+- `--max_mito_percentage` accepts decimals.
+- The automatic-filtering N-MAD multipliers are parameters (`--filtering_nmads_*`, fork defaults);
+  plot size, DPI and font size are common parameters (`--figure_width`, `--figure_height`,
+  `--figure_dpi`, `--figure_fontsize`) instead of being fixed in each step.
+- The `scanpy/plotqc` module is now `scanpy/qc`; its output file names are unchanged.
+- Automatic filtering records its N-MAD settings in `uns["n_mads_obs_thresholds"]` as
+  `{metric: {lower, upper}}` (was `[lower, upper]`); the mitochondrial percentage has only an upper
+  bound, so its lower threshold is recorded as 0 (the fork recorded an N-MAD lower bound it never
+  applied).
+- The scrublet score plot is written with `--figure_dpi` and the scanpy figure style (the fork
+  used matplotlib's defaults).
+- A duplicated sample id in the samplesheet stops the run at validation. The file type of
+  `filtered` / `unfiltered` is checked when the run starts, since a directory (Matrix Market) is
+  now accepted.
+- Automatic cell filtering: a sample without mitochondrial genes is no longer emptied (the
+  mitochondrial criterion is skipped with a warning), and a derived mitochondrial bound of 0
+  falls back to `--max_mito_percentage`.
 
 Planned renames, added with the stages that use them: `--name` → `--project_name`, `--train_name` →
 `--train_model_name`, `--multiqc_title` → a title derived from `--project_name`.

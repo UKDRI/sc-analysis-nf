@@ -1,0 +1,76 @@
+{
+    "detects doublets - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_scrublet.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_scrublet_distributions.png:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "2": [
+                    "test_scrublet_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "3": [
+                    "versions.yml:md5,152226196442b80f1ff569a5d981feb1"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_scrublet.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "multiqc_files": [
+                    "test_scrublet_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "plots": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_scrublet_distributions.png:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,152226196442b80f1ff569a5d981feb1"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-02T22:46:45.768823",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "detects doublets with a single-batch batch column": {
+        "content": [
+            "test_scrublet.h5ad",
+            "test_scrublet_distributions.png",
+            "test_scrublet_mqc.json",
+            {
+                "SCANPY_SCRUBLET": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scikit-image": "0.25.2"
+                }
+            }
+        ],
+        "timestamp": "2026-12-02T22:45:33.562675",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

@@ -1,0 +1,67 @@
+name: "scanpy_qc"
+description: |
+  QC metrics per cell and gene (sc.pp.calculate_qc_metrics with mitochondrial, ribosomal and
+  hemoglobin gene sets), written into the object, plus violin and scatter plots and a MultiQC
+  section. Gene names are taken from a symbol column (gene_name(s), gene_symbol(s)) if there is
+  one, and made unique. Plot size, dpi and font size come from the figure input.
+keywords:
+  - single-cell
+  - quality control
+  - plots
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+  - figure:
+      type: map
+      description: |
+        Figure settings: [width:, height:, dpi:, fontsize:]. width and height in inches
+        (Float), or '' for both to keep each plot's own size; dpi and fontsize (Integer) go to
+        sc.set_figure_params
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object with the QC metrics in obs and var
+          pattern: "*.h5ad"
+  plots:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}_*.png:
+          type: file
+          description: QC violin plots and total counts vs genes scatter plot
+          pattern: "*_{qc_violin_plots,total_counts_vs_n_genes_by_counts}.png"
+  multiqc_files:
+    - ${prefix}_mqc.json:
+        type: file
+        description: |
+          MultiQC custom-content section with the plots (section name from ext.section_name)
+        pattern: "*_mqc.json"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"
