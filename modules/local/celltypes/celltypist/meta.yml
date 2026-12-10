@@ -1,0 +1,70 @@
+name: "celltypes_celltypist"
+description: |
+  Cell type prediction with CellTypist, with one or more models: built-in models (downloaded
+  at run time, needs internet) and local model files (.pkl). The raw counts (layers["counts"],
+  else X) are normalised to 10,000 counts per cell and log-transformed; the gene names come from
+  the symbol column. Writes a fragment h5ad with obs celltypist:<model> (predicted label) and
+  celltypist:<model>:conf (confidence) for every model, on the input's cells and without genes;
+  ADATA_ADD_OBS_OBSM adds it to the object. A model file's column name is its file name without
+  .pkl. Warns when fewer than half of a model's genes are in the data.
+keywords:
+  - celltypist
+  - cell-type-annotation
+  - single-cell
+tools:
+  - celltypist:
+      description: Automated cell type annotation for scRNA-seq datasets
+      homepage: https://www.celltypist.org
+      documentation: https://celltypist.readthedocs.io
+      tool_dev_url: https://github.com/Teichlab/celltypist
+      doi: 10.1126/science.abl5197
+      licence: ["MIT"]
+      identifier: biotools:celltypist
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - h5ad:
+        type: file
+        description: AnnData object with raw counts in layers["counts"] or X
+        pattern: "*.h5ad"
+    - symbol_col:
+        type: string
+        description: var column with the gene symbols; 'index' or '' for the var_names
+  - models:
+      type: list
+      description: Built-in CellTypist model names (downloaded at run time); may be empty
+  - model_files:
+      type: file
+      description: Local CellTypist model files, staged as celltypist_models/*; [] for none
+      pattern: "*.pkl"
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: |
+            Fragment h5ad: obs celltypist:<model> and celltypist:<model>:conf, the input's
+            obs_names, no var and no X
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json
+# Same package versions as docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2 (containers/scanpy-ukdri-suite/Dockerfile):
+# the base docker.io/gcfntnu/scanpy:1.11.4 (its conda-meta) plus upsetplot
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.11.11
+  - conda-forge::numpy=2.2.6
+  - conda-forge::pandas=2.3.2
+  - conda-forge::scipy=1.16.1
+  - conda-forge::h5py=3.13.0
+  - conda-forge::anndata=0.12.2
+  - conda-forge::pyyaml=6.0.2
+  - conda-forge::scanpy=1.11.4
+  - conda-forge::numba=0.61.2
+  - conda-forge::matplotlib-base=3.10.5
+  - conda-forge::upsetplot=0.9.0

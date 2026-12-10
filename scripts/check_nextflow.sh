@@ -32,15 +32,15 @@ NF_NOT_MAIN=()
 while IFS= read -r f; do
     NF_FILES+=("${f}")
     [[ "${f}" != "./main.nf" ]] && NF_NOT_MAIN+=("${f}")
-done < <(find . \( -path ./.git -o -path ./.nf-test -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.nf' ! -name '.nf-test-*.nf' -print | sort)
+done < <(find . \( -path ./.git -o -path './.nf-test*' -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.nf' ! -name '.nf-test-*.nf' -print | sort)
 while IFS= read -r f; do
     CONFIG_FILES+=("${f}")
-done < <(find . \( -path ./.git -o -path ./.nf-test -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.config' ! -name 'nf-test.config' -print | sort)
+done < <(find . \( -path ./.git -o -path './.nf-test*' -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.config' ! -name 'nf-test.config' -print | sort)
 # The nf-test files, for the checks of step 3 only
 NFTEST_FILES=()
 while IFS= read -r f; do
     NFTEST_FILES+=("${f}")
-done < <(find . \( -path ./.git -o -path ./.nf-test -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.nf.test' -print | sort)
+done < <(find . \( -path ./.git -o -path './.nf-test*' -o -path ./.nextflow -o -path ./work -o -path ./results -o -path ./null \) -prune -o -type f -name '*.nf.test' -print | sort)
 
 #
 # 1. nextflow lint: no errors, no warnings
@@ -171,7 +171,8 @@ import sys
 from pathlib import Path
 
 root = Path(".").resolve()
-skip = {".git", ".nf-test", ".nextflow", "work", "results", "null"}
+# plus every .nf-test* directory (below): .nf-test and the NFT_WORKDIR of parallel runs (e.g. .nf-test-md)
+skip = {".git", ".nextflow", "work", "results", "null"}
 script_re = re.compile(r"""^\s*script\s*\(?\s*["']([^"']+)["']""", re.MULTILINE)
 errors = []
 
@@ -180,7 +181,7 @@ def candidates(base, p):
     return [target, Path(str(target) + ".nf"), target / "main.nf"]
 
 for dirpath, dirnames, filenames in os.walk(root):
-    dirnames[:] = [d for d in dirnames if d not in skip]
+    dirnames[:] = [d for d in dirnames if d not in skip and not d.startswith(".nf-test")]
     for name in filenames:
         if not name.endswith(".nf.test"):
             continue
@@ -196,7 +197,7 @@ for dirpath, dirnames, filenames in os.walk(root):
 modules = root / "modules" / "local"
 if modules.is_dir():
     for dirpath, dirnames, filenames in os.walk(modules):
-        dirnames[:] = [d for d in dirnames if d not in skip]
+        dirnames[:] = [d for d in dirnames if d not in skip and not d.startswith(".nf-test")]
         here = Path(dirpath)
         if here.name in ("tests", "templates") or "tests" in here.relative_to(modules).parts or "templates" in here.relative_to(modules).parts:
             continue

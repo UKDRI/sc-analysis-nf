@@ -103,6 +103,19 @@
         "filtering_nmads_mito_upper": [
             "qc_clustering"
         ],
+        "duplicate_var_resolution": [
+            "qc_clustering"
+        ],
+        "aggregate_isoforms": [
+            "qc_clustering"
+        ],
+        "force_obs_cols": [
+            "qc_clustering"
+        ],
+        "celltypist_model": [
+            "qc_clustering",
+            "annotate"
+        ],
         "figure_width": [
             "qc_clustering",
             "downstream",

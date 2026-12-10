@@ -1,0 +1,53 @@
+{
+    "two samples, a forced obs column": {
+        "content": [
+            "merged.h5ad",
+            {
+                "ADATA_MERGE": {
+                    "anndata": "0.12.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scipy": "1.16.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-07T14:04:23.169957",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "two samples - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "merged"
+                        },
+                        "merged.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,4091a3514c30e92ee4b508fb3539f293"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "merged"
+                        },
+                        "merged.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,4091a3514c30e92ee4b508fb3539f293"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-07T14:04:48.420337",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

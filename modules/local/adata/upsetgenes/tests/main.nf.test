@@ -1,0 +1,157 @@
+nextflow_process {
+
+    name "Test Process ADATA_UPSETGENES"
+    script "../main.nf"
+    process "ADATA_UPSETGENES"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/upsetgenes"
+
+    // Gene sets: SRR28679756_small (3000 genes) and unify_input (200 of them, with 6 renamed to
+    // DUPGENE / ISO / ISO.1 / ISO.2)
+
+    test("two samples, figure size and dpi set") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'upset' ],
+                    [ 'sample_a', 'sample_b' ],
+                    [
+                        file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true),
+                        file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true)
+                    ]
+                ])
+                input[1] = [ width: 6.0, height: 4.0, dpi: 50, fontsize: 10 ]
+                """
+            }
+        }
+
+        then {
+            // PNG width and height in pixels (IHDR, bytes 16-23)
+            def pngSize = { byte[] bytes -> [16, 20].collect { start -> (0..3).inject(0) { value, i -> (value << 8) | (bytes[start + i] & 0xff) } } }
+            def mqc = path(process.out.multiqc_files[0]).json
+            assertAll(
+                { assert process.success },
+                // 6 x 4 inches at 50 dpi
+                { assert pngSize(file(process.out.plot[0][1]).bytes) == [300, 200] },
+                { assert mqc.section_name == 'Genes upset: upset' },
+                { assert mqc.plot_type == 'image' },
+                { assert snapshot(
+                    file(process.out.plot[0][1]).name,
+                    file(process.out.multiqc_files[0]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("two samples, figure size unset") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'upset' ],
+                    [ 'sample_a', 'sample_b' ],
+                    [
+                        file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true),
+                        file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true)
+                    ]
+                ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.plot[0][1]).name == 'upset_genes.png' },
+                { assert process.out.multiqc_files.size() == 1 }
+            )
+        }
+    }
+
+    test("one sample: no plot") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'upset' ],
+                    [ 'sample_a' ],
+                    [ file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true) ]
+                ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert process.out.plot.size() == 0 },
+                { assert process.out.multiqc_files.size() == 0 },
+                { assert process.out.versions.size() == 1 }
+            )
+        }
+    }
+
+    test("two samples - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'upset' ],
+                    [ 'sample_a', 'sample_b' ],
+                    [
+                        file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true),
+                        file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true)
+                    ]
+                ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+
+    test("one sample - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'upset' ],
+                    [ 'sample_a' ],
+                    [ file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true) ]
+                ])
+                input[1] = [ width: '', height: '', dpi: 120, fontsize: 18 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert process.out.plot.size() == 0 },
+                { assert process.out.multiqc_files.size() == 0 }
+            )
+        }
+    }
+}

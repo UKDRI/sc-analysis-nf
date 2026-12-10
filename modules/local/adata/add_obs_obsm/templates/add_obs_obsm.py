@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Add the obs columns and obsm entries of fragment h5ad files to a base object, by cell name.
+
+Port of the fork's ADATA_ADD_OBS_OBSM with the same computation. Changes: the fragments' obs and
+obsm are read with anndata.io.read_elem instead of whole files; without fragments the base is
+passed through unchanged (the fork failed); the fork's ext.obs_prefixes, ext.obsm_keys and
+ext.remove_unused_categories (and the TSV of the copied columns), which only --stage annotate
+uses, are not ported yet: every obs column and obsm key is copied.
+"""
+
+import platform
+import shutil
+import sys
+from pathlib import Path
+
+import anndata as ad
+import h5py
+import numpy as np
+import pandas as pd
+import yaml
+from anndata.io import read_elem
+
+# The input is a symlink into the previous task's work directory; never write through it
+if "${base}" == "${prefix}.h5ad":
+    raise ValueError("ADATA_ADD_OBS_OBSM: input and output are both named ${prefix}.h5ad; set a different ext.prefix")
+
+prefix = "${prefix}"
+# Per-call setting (task.ext.overwrite): replace obs columns and obsm keys the base already has
+# (default: keep the base's)
+overwrite = "${task.ext.overwrite ?: false}" == "true"
+
+# Folder the process stages the fragments into (stageAs: 'add/*')
+add_dir = Path("add")
+
+
+def warn(message):
+    print(f"WARNING: ADATA_ADD_OBS_OBSM: {message}", file=sys.stderr)
+
+
+def write_versions():
+    versions = {
+        "${task.process}": {
+            "python": platform.python_version(),
+            "anndata": ad.__version__,
+            "pandas": pd.__version__,
+            "numpy": np.__version__,
+        }
+    }
+    with open("versions.yml", "w") as f:
+        yaml.dump(versions, f)
+
+
+# Sorted by staged name, so the first file wins the same way whatever the channel order
+add_files = sorted(str(path) for path in add_dir.iterdir() if path.is_file()) if add_dir.is_dir() else []
+if not add_files:
+    # Nothing to add (no tool produced a fragment for this object): the base as it is
+    print("No fragment to add; the base object is passed through unchanged.")
+    shutil.copyfile("${base}", f"{prefix}.h5ad")
+    write_versions()
+    sys.exit(0)
+
+adata = ad.read_h5ad("${base}")
+
+# obs columns and obsm entries to copy from each file, with its cell names; only obs and obsm are
+# read from the fragments
+to_add = []
+for add_file in add_files:
+    with h5py.File(add_file, "r") as f:
+        add_obs = read_elem(f["obs"])
+        add_obsm = read_elem(f["obsm"]) if "obsm" in f else {}
+    add_obsnames = [str(bc) for bc in add_obs.index]
+    to_add.append((add_file, add_obs, add_obsm, add_obsnames))
+
+# subset to the cells every file to add from has
+keep = np.ones(adata.n_obs, dtype=bool)
+for add_file, _, _, add_obsnames in to_add:
+    in_add = adata.obs_names.isin(add_obsnames)
+    if not in_add.all():
+        warn(f"{int((~in_add).sum())} of {adata.n_obs} cells are not in {add_file} and are removed.")
+    keep &= in_add
+adata = adata[keep].copy()
+
+# add to base adata; a column or key two files share is taken from the first file
+added_obs = {}
+added_obsm = {}
+replaced = []
+for add_file, add_obs, add_obsm, add_obsnames in to_add:
+    dict_idx = {bc: idx for idx, bc in enumerate(add_obsnames)}
+    order_add = [dict_idx[bc] for bc in adata.obs_names]
+
+    rows = add_obs.iloc[order_add, :]
+    for col in rows.columns:
+        if col in added_obs:
+            warn(f"obs column '{col}' is in {added_obs[col]} and {add_file}; keeping the one from {added_obs[col]}.")
+            continue
+        if col in adata.obs:
+            if not overwrite:
+                continue
+            replaced.append(f"obs['{col}']")
+        values = rows[col].copy()
+        values.index = adata.obs_names
+        adata.obs[col] = values
+        added_obs[col] = add_file
+
+    for emb, value in add_obsm.items():
+        if emb in added_obsm:
+            warn(f"obsm key '{emb}' is in {added_obsm[emb]} and {add_file}; keeping the one from {added_obsm[emb]}.")
+            continue
+        if emb in adata.obsm:
+            if not overwrite:
+                continue
+            replaced.append(f"obsm['{emb}']")
+        if isinstance(value, pd.DataFrame):
+            value = value.iloc[order_add].copy()
+            value.index = adata.obs_names
+        else:
+            value = value[order_add, :].copy()
+        adata.obsm[emb] = value
+        added_obsm[emb] = add_file
+
+if replaced:
+    warn(f"replaced {len(replaced)} existing entries of the base object: {', '.join(replaced)}")
+print(f"Added {len(added_obs)} obs columns and {len(added_obsm)} obsm keys to {adata.n_obs} cells.")
+
+adata.write_h5ad(f"{prefix}.h5ad")
+
+write_versions()

@@ -6,10 +6,10 @@ anndata 0.12.2, pandas 2.3.2, numpy 2.2.6). Most modules run on the base image i
 (`docker.io/gcfntnu/scanpy@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44`, tag `1.11.4`).
 The images here add the tools the base does not ship.
 
-| Image                                           | Dockerfile                                            | Modules           |
-| ----------------------------------------------- | ----------------------------------------------------- | ----------------- |
-| `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet` |
-| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`   |
+| Image                                           | Dockerfile                                            | Modules                                                       |
+| ----------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet`, `celltypes/celltypist`, `adata/upsetgenes` |
+| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`                                               |
 
 Pinned in the modules as `docker.io/nhecker/scanpy-ukdri-suite@sha256:4516240c15d5e8bf434497904741a6587d8327846f70ca7481843258abeab248`
 (tag `1.11.4-2`) and `docker.io/nhecker/seurat-ukdri-suite@sha256:3c60267acff7e270b9eb579f7c92aebbb55743b28608425efd3a16d0d6683eca`
@@ -38,7 +38,11 @@ diff suite-1.txt suite-2.txt
 ```
 
 The expected difference is scikit-image and its new dependencies only; any other change is reviewed before
-the image is used.
+the image is used. The comparison of the pushed `1.11.4-2` showed scikit-image with imageio, tifffile and
+lazy-loader, and httpx 0.28.1 → 0.29.0; celltypist 1.6.3, upsetplot 0.9.0 and the other tools are the same.
+So `1.11.4-2` is the one suite image: every module on `scanpy-ukdri-suite` uses it (DESIGN.md §7), including
+the fork's `1.11.4-1` modules (`celltypes/celltypist`, `adata/upsetgenes`, and the later ones); `1.11.4-1` is
+no longer used.
 
 `seurat-ukdri-suite` is not built on the base: anndataR 1.2.1 needs R >= 4.5 and rhdf5 >= 2.52.1, and the base has
 R 4.4.1. It is a micromamba image like the Wave images, with R 4.5.3, anndataR 1.2.1, celda 1.26.0,
@@ -61,7 +65,9 @@ Where it cannot, the difference is accepted and listed here:
   OpenBLAS (conda-forge has no MKL for osx-arm64). The package versions match, but floating-point
   results can differ in the last digits. scrublet's automatic threshold (skimage
   `threshold_minimum`) is sensitive to this, so its doublet calls can differ between conda and the
-  containers, and with the thread count. Tests do not assert on scrublet's calls.
+  containers, and with the thread count. Tests do not assert on scrublet's calls. CellTypist's
+  confidence scores (`celltypist:<model>:conf`) can differ in the last digits in the same way; tests
+  do not assert on the predictions.
 
 ## Build and push
 

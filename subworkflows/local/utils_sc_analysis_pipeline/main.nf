@@ -198,6 +198,43 @@ def orEmpty(value) {
 }
 
 //
+// The CellTypist models of --celltypist_model (comma-separated): an entry that ends in .pkl or
+// contains a '/' is a local model file (it must exist), any other entry the name of a built-in
+// model. Returns [names: [built-in names], files: [model files]]; both empty for null or ''.
+//
+def splitCelltypistModels(value) {
+    def entries = value
+        ? value.toString().tokenize(',').collect { entry -> entry.trim() }.findAll { entry -> entry }
+        : []
+    def names = entries.findAll { entry -> !(entry.endsWith('.pkl') || entry.contains('/')) }
+    def files = entries
+        .findAll { entry -> entry.endsWith('.pkl') || entry.contains('/') }
+        .collect { entry -> file(entry, checkIfExists: true) }
+    return [names: names, files: files]
+}
+
+//
+// The obs columns ADATA_MERGE keeps even if not every sample has them, comma-separated:
+// --force_obs_cols, 'sample', and the columns of the --metadata file (tab-separated, header
+// row, read as ADATA_ADDMETADATA reads it: byte order mark removed, names trimmed) except its
+// sample column. Unique, in that order; '' never occurs as a column.
+// (force_obs_cols: string or null; metadata: path string or null)
+//
+def mergeForceObsCols(force_obs_cols, metadata, metadata_sample_col) {
+    def metadata_cols = []
+    if (metadata) {
+        def header = file(metadata, checkIfExists: true).withReader { reader -> reader.readLine() } ?: ''
+        metadata_cols = header
+            .replace('\uFEFF', '')
+            .split('\t')
+            .collect { col -> col.trim() }
+            .findAll { col -> col != metadata_sample_col }
+    }
+    def cols = (force_obs_cols ?: '').tokenize(',').collect { col -> col.trim() } + ['sample'] + metadata_cols
+    return cols.findAll { col -> col }.unique().join(',')
+}
+
+//
 // Fail on a missing or unknown stage, and on parameters that belong to other stages
 // (param_stages: the parsed assets/param_stages.json)
 //

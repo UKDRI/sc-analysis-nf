@@ -1,0 +1,60 @@
+{
+    "two samples, figure size and dpi set": {
+        "content": [
+            "upset_genes.png",
+            "upset_mqc.json",
+            {
+                "ADATA_UPSETGENES": {
+                    "matplotlib": "3.10.5",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "upsetplot": "0.9.0"
+                }
+            }
+        ],
+        "timestamp": "2026-12-07T14:06:40.706631",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "two samples - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "upset"
+                        },
+                        "upset_genes.png:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "upset_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "2": [
+                    "versions.yml:md5,2b095b1e9f85a85e87ce4875ffb10d61"
+                ],
+                "multiqc_files": [
+                    "upset_mqc.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "plot": [
+                    [
+                        {
+                            "id": "upset"
+                        },
+                        "upset_genes.png:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,2b095b1e9f85a85e87ce4875ffb10d61"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-07T14:07:15.654035",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

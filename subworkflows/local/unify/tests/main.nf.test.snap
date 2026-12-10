@@ -1,0 +1,107 @@
+{
+    "two samples: sample, batch and label in obs, cells named after the sample, the UpSet plot": {
+        "content": [
+            [
+                [
+                    "SRR28679756",
+                    "SRR28679756_unified.h5ad",
+                    300,
+                    3000
+                ],
+                [
+                    "SRR28679759",
+                    "SRR28679759_unified.h5ad",
+                    300,
+                    3000
+                ]
+            ],
+            [
+                "upset_genes.png"
+            ],
+            [
+                {
+                    "UNIFY:ADATA_UNIFY": {
+                        "anndata": "0.12.2",
+                        "numpy": "2.2.6",
+                        "python": "3.11.11",
+                        "scipy": "1.16.1"
+                    }
+                },
+                {
+                    "UNIFY:ADATA_UNIFY": {
+                        "anndata": "0.12.2",
+                        "numpy": "2.2.6",
+                        "python": "3.11.11",
+                        "scipy": "1.16.1"
+                    }
+                },
+                {
+                    "UNIFY:ADATA_UPSETGENES": {
+                        "matplotlib": "3.10.5",
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4",
+                        "upsetplot": "0.9.0"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-07T14:00:46.969849",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "two samples - stub": {
+        "content": [
+            [
+                [
+                    "SRR28679756",
+                    "SRR28679756_unified.h5ad"
+                ],
+                [
+                    "SRR28679759",
+                    "SRR28679759_unified.h5ad"
+                ]
+            ],
+            [
+                [
+                    {
+                        "id": "upset"
+                    },
+                    "upset_genes.png"
+                ]
+            ],
+            [
+                {
+                    "UNIFY:ADATA_UNIFY": {
+                        "python": "stub",
+                        "anndata": "stub",
+                        "scipy": "stub",
+                        "numpy": "stub"
+                    }
+                },
+                {
+                    "UNIFY:ADATA_UNIFY": {
+                        "python": "stub",
+                        "anndata": "stub",
+                        "scipy": "stub",
+                        "numpy": "stub"
+                    }
+                },
+                {
+                    "UNIFY:ADATA_UPSETGENES": {
+                        "python": "stub",
+                        "scanpy": "stub",
+                        "matplotlib": "stub",
+                        "upsetplot": "stub"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-07T14:02:16.349316",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

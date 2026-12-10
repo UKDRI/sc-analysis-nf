@@ -1,0 +1,53 @@
+{
+    "two fragments, one with a subset of the cells": {
+        "content": [
+            "test_added.h5ad",
+            {
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-07T14:02:22.811464",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "two fragments - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_added.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,8f21edd4152bf1d26042bf80d9ba3c13"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_added.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,8f21edd4152bf1d26042bf80d9ba3c13"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-07T15:14:23.310182",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

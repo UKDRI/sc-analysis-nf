@@ -236,6 +236,56 @@
                 }
             }
         },
+        "gene_harmonisation_options": {
+            "title": "Gene harmonisation and merge options",
+            "type": "object",
+            "fa_icon": "fas fa-object-group",
+            "description": "Make the samples' genes and obs columns compatible and merge the samples.",
+            "help_text": "Each sample gets gene symbols as its var index (samplesheet column `symbol_col`), its duplicate genes resolved, and the obs columns `sample`, `batch` and `label`. The samples are then merged on the genes they all share.",
+            "properties": {
+                "duplicate_var_resolution": {
+                    "type": "string",
+                    "default": "sum",
+                    "enum": [
+                        "mean",
+                        "sum",
+                        "max",
+                        "make_unique"
+                    ],
+                    "description": "Method to aggregate the expression of genes with the same symbol",
+                    "help_text": "Genes whose symbols are not unique in a sample (e.g. after the var index is set from the samplesheet's `symbol_col`) are combined into one: `sum`, `mean` or `max` aggregate their counts; `make_unique` keeps them apart, with numbered names (`GENE-1`, ...).",
+                    "fa_icon": "fas fa-compress-alt"
+                },
+                "aggregate_isoforms": {
+                    "type": "boolean",
+                    "description": "Aggregate the isoforms of a gene",
+                    "help_text": "Removes every numeric suffix following a dot from the gene symbols (`SOD2.1` becomes `SOD2`) before `--duplicate_var_resolution` is applied.",
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "force_obs_cols": {
+                    "type": "string",
+                    "pattern": "^([a-zA-Z0-9_]*(,[a-zA-Z0-9_]*)*)?$",
+                    "description": "Obs columns to keep in the merged object even if not every sample has them",
+                    "help_text": "Comma-separated; `sample` and the `--metadata` columns are always kept. The merged object keeps the obs columns that every sample has, plus these; the cells of a sample without the column get `unknown` (NaN for a numeric column). A listed column that no sample has fails the run.",
+                    "fa_icon": "fas fa-columns"
+                }
+            }
+        },
+        "celltype_annotation_options": {
+            "title": "Cell type annotation options",
+            "type": "object",
+            "fa_icon": "fas fa-tags",
+            "description": "Models for automated cell type annotation.",
+            "properties": {
+                "celltypist_model": {
+                    "type": "string",
+                    "pattern": "^(([a-zA-Z0-9_]+|[^,\\s]+\\.pkl|[^,\\s]*/[^,\\s]*)(,([a-zA-Z0-9_]+|[^,\\s]+\\.pkl|[^,\\s]*/[^,\\s]*))*)?$",
+                    "description": "CellTypist models: built-in model names and/or local .pkl files",
+                    "help_text": "Separate multiple models with a comma, without spaces. An entry is either the name of a built-in model, which is downloaded (available models are listed [here](https://www.celltypist.org/models)), or a local model file: any entry that ends in `.pkl` or contains a `/`, e.g. a model written by `--stage train_models`. Names and files can be mixed, e.g. `Adult_Human_PrefrontalCortex,models/celltypist/my_ref.pkl`. The predictions are written to the obs columns `celltypist:<model>` and `celltypist:<model>:conf`, where `<model>` is the model name or the file name without `.pkl`. Unset, CellTypist does not run.",
+                    "fa_icon": "fas fa-tag"
+                }
+            }
+        },
         "plot_options": {
             "title": "Plot options",
             "type": "object",
@@ -371,6 +421,12 @@
         },
         {
             "$ref": "#/$defs/quality_control_options"
+        },
+        {
+            "$ref": "#/$defs/gene_harmonisation_options"
+        },
+        {
+            "$ref": "#/$defs/celltype_annotation_options"
         },
         {
             "$ref": "#/$defs/plot_options"

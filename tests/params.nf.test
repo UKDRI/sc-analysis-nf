@@ -183,6 +183,48 @@ nextflow_pipeline {
         }
     }
 
+    test("a parameter of two stages fails in a third, naming both: --stage downstream --celltypist_model") {
+
+        options "-stub --celltypist_model Immune_All_Low"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("--celltypist_model (stage: qc_clustering, annotate)") } }
+            )
+        }
+    }
+
+    test("a parameter of two stages is accepted by the second: --stage annotate --celltypist_model") {
+
+        options "-stub --celltypist_model Immune_All_Low"
+
+        when {
+            params {
+                stage  = 'annotate'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                // past validation and the foreign-parameter check, to the stage dispatch
+                { assert workflow.stderr.any { line -> line.contains("Stage 'annotate' is not yet ported") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
+            )
+        }
+    }
+
     test("a common parameter is accepted by another stage: --stage downstream --figure_dpi 150") {
 
         options "-stub --figure_dpi 150"

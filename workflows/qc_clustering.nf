@@ -8,7 +8,11 @@ include { LOAD_H5AD              } from '../subworkflows/local/load_h5ad'
 include { ADATA_ADDSAMPLE        } from '../modules/local/adata/addsample'
 include { ADATA_ADDMETADATA      } from '../modules/local/adata/addmetadata'
 include { QUALITY_CONTROL        } from '../subworkflows/local/quality_control'
+include { CELLTYPE_ASSIGNMENT    } from '../subworkflows/local/celltype_assignment'
+include { UNIFY                  } from '../subworkflows/local/unify'
+include { ADATA_MERGE            } from '../modules/local/adata/merge'
 include { CUSTOM_COLLATEVERSIONS } from '../modules/local/custom/collateversions'
+include { mergeForceObsCols      } from '../subworkflows/local/utils_sc_analysis_pipeline'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -36,6 +40,10 @@ workflow QC_CLUSTERING {
     automatic_cell_filtering      // boolean: per-sample override
     filtering_keep_outliers       // boolean: mark the cells that fail the thresholds instead of removing them
     nmads                         //     map: N-MAD bounds of automatic cell filtering [genes_lower:, genes_upper:, counts_lower:, counts_upper:, mito_upper:]
+    celltypist_model              //  string: built-in CellTypist model names and/or .pkl files, comma-separated, or null
+    duplicate_var_resolution      //  string: 'mean', 'sum', 'max' or 'make_unique'
+    aggregate_isoforms            // boolean: remove numeric '.<n>' suffixes from the gene symbols first
+    force_obs_cols                //  string: obs columns the merge keeps even if not every sample has them, comma-separated, or null
     figure                        //     map: plot settings [width: float or '', height: float or '', dpi:, fontsize:]
 
     main:
@@ -93,6 +101,31 @@ workflow QC_CLUSTERING {
     ch_versions = ch_versions.mix(qc.versions)
 
     //
+    // SUBWORKFLOW: cell type predictions per sample (CellTypist)
+    //
+    celltypes = CELLTYPE_ASSIGNMENT(qc.h5ad, celltypist_model)
+    ch_versions = ch_versions.mix(celltypes.versions)
+
+    //
+    // SUBWORKFLOW: gene symbols, duplicate genes and obs sample / batch / label made the same
+    // in every sample, and the UpSet plot of their genes
+    //
+    unify = UNIFY(celltypes.h5ad, duplicate_var_resolution, aggregate_isoforms, figure)
+    ch_versions = ch_versions.mix(unify.versions)
+
+    //
+    // MODULE: the samples merged on the genes they share. The obs columns kept besides those
+    // every sample has: --force_obs_cols, 'sample' and the --metadata columns
+    //
+    merged = ADATA_MERGE(
+        unify.h5ad.collect(flat: false).map { rows ->
+            [[id: 'merged'], rows.collect { _meta, h5ad -> h5ad }.toSorted { h5ad -> h5ad.name }]
+        },
+        mergeForceObsCols(force_obs_cols, metadata, metadata_sample_col),
+    )
+    ch_versions = ch_versions.mix(merged.versions)
+
+    //
     // MODULE: collate the software versions of every process of the stage
     //
     collated = CUSTOM_COLLATEVERSIONS(ch_versions.collect(), 'qc_clustering')
@@ -109,5 +142,9 @@ workflow QC_CLUSTERING {
     decontx_h5ad     = qc.decontx_h5ad      // channel: [ val(meta), path(h5ad) ] (intermediate)
     qc_h5ad          = qc.h5ad              // channel: [ val(meta), path(h5ad) ], after all QC steps
     sizes            = qc.sizes             // channel: [ val(meta), path(tsv) ], cells per sample and QC step
+    celltypist_h5ad  = celltypes.annotated  // channel: [ val(meta), path(h5ad) ], with the CellTypist predictions (intermediate); empty without --celltypist_model
+    unified_h5ad     = unify.h5ad           // channel: [ val(meta), path(h5ad) ], unified per sample (intermediate)
+    upset_plots      = unify.plots          // channel: [ val(meta), path(png) ], UpSet plot of the genes of the samples
+    merged_h5ad      = merged.h5ad          // channel: [ val(meta), path(h5ad) ], all samples on their shared genes
     versions         = collated.yml         // channel: path(qc_clustering_software_mqc_versions.yml)
 }

@@ -60,6 +60,21 @@
                 }
             }
         },
+        "celltype_annotation_options": {
+            "title": "Cell type annotation options",
+            "type": "object",
+            "fa_icon": "fas fa-tags",
+            "description": "Models for automated cell type annotation.",
+            "properties": {
+                "celltypist_model": {
+                    "type": "string",
+                    "pattern": "^(([a-zA-Z0-9_]+|[^,\\s]+\\.pkl|[^,\\s]*/[^,\\s]*)(,([a-zA-Z0-9_]+|[^,\\s]+\\.pkl|[^,\\s]*/[^,\\s]*))*)?$",
+                    "description": "CellTypist models: built-in model names and/or local .pkl files",
+                    "help_text": "Separate multiple models with a comma, without spaces. An entry is either the name of a built-in model, which is downloaded (available models are listed [here](https://www.celltypist.org/models)), or a local model file: any entry that ends in `.pkl` or contains a `/`, e.g. a model written by `--stage train_models`. Names and files can be mixed, e.g. `Adult_Human_PrefrontalCortex,models/celltypist/my_ref.pkl`. The predictions are written to the obs columns `celltypist:<model>` and `celltypist:<model>:conf`, where `<model>` is the model name or the file name without `.pkl`. Unset, CellTypist does not run.",
+                    "fa_icon": "fas fa-tag"
+                }
+            }
+        },
         "plot_options": {
             "title": "Plot options",
             "type": "object",
@@ -189,6 +204,9 @@
     "allOf": [
         {
             "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/celltype_annotation_options"
         },
         {
             "$ref": "#/$defs/plot_options"

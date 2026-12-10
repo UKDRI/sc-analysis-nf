@@ -1,0 +1,136 @@
+nextflow_process {
+
+    name "Test Process ADATA_ADD_OBS_OBSM"
+    script "../main.nf"
+    process "ADATA_ADD_OBS_OBSM"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/add_obs_obsm"
+
+    // Base: tests/data/h5ad/SRR28679756_small.h5ad (300 cells). Fragments: the CellTypist
+    // predictions for all 300 cells, and tests/data/h5ad/unify_input.h5ad, which holds the first 60
+    // cells of the base with obs cell_type, cell_type_unknown (and sample, synthetic_donor,
+    // synthetic_condition, synthetic_label, which the base already has; synthetic_label with other
+    // values) and obsm X_pca
+
+    test("two fragments, one with a subset of the cells") {
+
+        setup {
+            run("CELLTYPES_CELLTYPIST") {
+                script "../../../celltypes/celltypist/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test' ], file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true), 'index' ])
+                    input[1] = []
+                    input[2] = [ file("${projectDir}/tests/data/celltypist/small_model.pkl", checkIfExists: true) ]
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = CELLTYPES_CELLTYPIST.out.h5ad.map { meta, fragment ->
+                    [ meta, file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true), [ fragment, file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true) ] ]
+                }
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def base = anndata("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad")
+            assertAll(
+                { assert process.success },
+                // reduced to the 60 cells every fragment has (the task's warning giving the count
+                // is not in process.stderr, which holds a task's output only when it fails)
+                { assert adata.n_obs == 60 },
+                { assert adata.n_vars == base.n_vars },
+                { assert adata.obs.colnames == base.obs.colnames + ['celltypist:small_model', 'celltypist:small_model:conf', 'cell_type', 'cell_type_unknown'] },
+                { assert 'X_pca' in adata.obsm },
+                // the base's own column is kept (ext.overwrite unset): the fragment's synthetic_label is TypeC
+                { assert adata.obs.get('synthetic_label').unique().toSorted() == ['TypeA', 'TypeB'] },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("no fragment: the base passed through") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true), [] ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.h5ad[0][1]).md5 == path("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad").md5 },
+                { assert file(process.out.h5ad[0][1]).name == 'test_added.h5ad' },
+                { assert path(process.out.versions[0]).yaml.ADATA_ADD_OBS_OBSM.anndata == '0.12.2' }
+            )
+        }
+    }
+
+    test("overwrite") {
+
+        config "./overwrite.config"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true),
+                    [ file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true) ]
+                ])
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 60 },
+                // the fragment's synthetic_label (TypeC) replaces the base's (TypeA / TypeB)
+                { assert adata.obs.get('synthetic_label').unique().toSorted() == ['TypeC'] },
+                { assert 'cell_type' in adata.obs.colnames },
+                { assert 'X_pca' in adata.obsm }
+            )
+        }
+    }
+
+    test("two fragments - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true),
+                    [ file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true) ]
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

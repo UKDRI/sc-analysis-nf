@@ -23,8 +23,9 @@ The pipeline runs as stages, chosen with `--stage`:
 | `annotate`           | processed h5ad, CellTypist/scANVI models | add cell type predictions                          |
 
 > [!WARNING]
-> **Under development.** `qc_clustering` runs loading and per-sample quality control (QC
-> metrics, doublets, ambient RNA, filtering) and stops before integration and clustering. The
+> **Under development.** `qc_clustering` runs loading, per-sample quality control (QC metrics,
+> doublets, ambient RNA, filtering), CellTypist annotation, gene harmonisation and the merge of all
+> samples, and stops before normalisation, integration and clustering. The
 > other stages stop with "not yet ported" (exit code 1). The stages are added one by one; see
 > [`CHANGELOG.md`](CHANGELOG.md).
 

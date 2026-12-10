@@ -1,0 +1,63 @@
+name: "adata_merge"
+description: |
+  Merge the unified sample objects into one, on the genes every object has (anndata's outer-join
+  gene order). obs keeps the columns every object has plus force_obs_cols (missing values
+  'unknown', or NaN for numeric columns); columns with mixed or non-numeric types become
+  categorical strings, bool columns stay bool where every object has them as bool; obs columns
+  are sorted. X is CSR. Objects are merged in the order of their staged file names. A layer is
+  kept only when every object has it; otherwise it is dropped (the outer join would fill it with
+  zeros for the other samples), with a warning naming the samples without it.
+keywords:
+  - anndata
+  - merge
+  - single-cell
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:anndata
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the merged object's id
+          e.g. `[ id:'merged' ]`
+    - h5ads:
+        type: file
+        description: Unified AnnData objects (ADATA_UNIFY), one per sample
+        pattern: "*.h5ad"
+  - force_obs_cols:
+      type: string
+      description: |
+        Comma-separated obs columns kept although not every object has them, or '' for none;
+        each must be a column of at least one object
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the merged object's id
+      - ${prefix}.h5ad:
+          type: file
+          description: Merged AnnData object (genes common to all objects)
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

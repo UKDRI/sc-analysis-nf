@@ -10,6 +10,8 @@ null/
 .lineage/
 .nf-test/
 .nf-test.log
+# NFT_WORKDIR of parallel nf-test runs (e.g. .nf-test-md)
+.nf-test*/
 # pipeline test data (data/ above is for run data)
 !tests/data/
 # nf-test wrapper scripts, left in the launch directory by an interrupted run
