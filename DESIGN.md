@@ -46,7 +46,8 @@ Status: updated after the parameter spike (2026-12-02; findings in `SPIKE.md` on
   No `manifest.defaultBranch` (deprecated in Nextflow 26.04; Nextflow uses the repository's
   default branch, `main`). Where the template and §8's language rules disagree
   (e.g. `publishDir`, `when:`), §8 wins.
-- **Nextflow ≥ 26.10** (`manifest.nextflowVersion = '!>=26.10.0'`), strict syntax, nothing
+- **Nextflow ≥ 26.10.3** (`manifest.nextflowVersion = '!>=26.10.3'`; 26.10.0 breaks on a workflow
+  variable named `published`, nextflow-io/nextflow#7814), strict syntax, nothing
   deprecated and nothing discouraged, the legacy operators included: core operators only (§8).
 - **Containers are ours** (§7): `docker.io/nhecker/*` images and the public scanpy base image.
 - **Nothing dead is ported.** No unreachable module, no dead parameter, no commented-out call, no

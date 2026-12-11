@@ -96,11 +96,13 @@ Compared with the fork (details in `DESIGN.md` §5.3):
 Planned renames, added with the stages that use them: `--train_name` →
 `--train_model_name`, `--multiqc_title` → a title derived from `--project_name`.
 
-- Requires Nextflow ≥ 26.10.0 (strict syntax) and nf-schema 3.1.0.
+- Requires Nextflow ≥ 26.10.3 (strict syntax) and nf-schema 3.1.0. 26.10.0 fails on a workflow
+  variable named `published` (fixed in 26.10.1, nextflow-io/nextflow#7814); 26.10.3 is the
+  version the pipeline is developed and tested on.
 
 ### `Dependencies`
 
 | Dependency | Version   |
 | ---------- | --------- |
-| Nextflow   | ≥ 26.10.0 |
+| Nextflow   | ≥ 26.10.3 |
 | nf-schema  | 3.1.0     |

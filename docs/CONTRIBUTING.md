@@ -10,7 +10,7 @@ change follows are in [`DESIGN.md`](../DESIGN.md); read the sections your change
 
 ## Contribution quick start
 
-- [ ] Install Nextflow ≥ 26.10.0, nf-core tools ≥ 4.2.2 and nf-test ≥ 0.9.4.
+- [ ] Install Nextflow ≥ 26.10.3, nf-core tools ≥ 4.2.2 and nf-test ≥ 0.9.4.
 - [ ] Check whether a GitHub [issue](https://github.com/UKDRI/sc-analysis-nf/issues) about your
       idea already exists; if not, create one.
 - [ ] Create a branch off `main` named `feature/<topic>` or `fix/<topic>`. Never commit to `main`.
@@ -21,7 +21,7 @@ change follows are in [`DESIGN.md`](../DESIGN.md); read the sections your change
 
 ## Pipeline conventions
 
-- Nextflow ≥ 26.10 with the strict syntax; nothing deprecated or discouraged (core channel
+- Nextflow ≥ 26.10.3 with the strict syntax; nothing deprecated or discouraged (core channel
   operators only, workflow outputs instead of `publishDir`, `params` read only in `main.nf` and the
   config files). [`DESIGN.md`](../DESIGN.md) §8 has the full list.
 - Modules live in `modules/local/<tool>/<subtool>/`, with the logic in one Python or R template,

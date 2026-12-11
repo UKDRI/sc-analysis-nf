@@ -1,6 +1,6 @@
 # sc-analysis-nf
 
-[![Nextflow](https://img.shields.io/badge/version-%E2%89%A526.10.0-green?style=flat&logo=nextflow&logoColor=white&color=%230DC09D&link=https%3A%2F%2Fnextflow.io)](https://www.nextflow.io/)
+[![Nextflow](https://img.shields.io/badge/version-%E2%89%A526.10.3-green?style=flat&logo=nextflow&logoColor=white&color=%230DC09D&link=https%3A%2F%2Fnextflow.io)](https://www.nextflow.io/)
 [![nf-core template version](https://img.shields.io/badge/nf--core_template-4.2.2-green?style=flat&logo=nfcore&logoColor=white&color=%2324B064&link=https%3A%2F%2Fnf-co.re)](https://github.com/nf-core/tools/releases/tag/4.2.2)
 [![run with docker](https://img.shields.io/badge/run%20with-docker-0db7ed?labelColor=000000&logo=docker)](https://www.docker.com/)
 [![run with singularity](https://img.shields.io/badge/run%20with-singularity-1d355c.svg?labelColor=000000)](https://sylabs.io/docs/)
@@ -32,7 +32,7 @@ The pipeline runs as stages, chosen with `--stage`:
 
 ## Requirements
 
-- [Nextflow](https://www.nextflow.io/) ≥ 26.10.0
+- [Nextflow](https://www.nextflow.io/) ≥ 26.10.3
 - Docker, Singularity / Apptainer, or conda (`-profile docker|singularity|apptainer|conda`)
 
 ## Usage

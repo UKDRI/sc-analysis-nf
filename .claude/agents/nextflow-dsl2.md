@@ -78,7 +78,7 @@ When porting a workflow or subworkflow:
 
 ## Nextflow version and language
 
-The pipeline targets **Nextflow ≥ 26.10** (`manifest.nextflowVersion = '!>=26.10.0'`) with the
+The pipeline targets **Nextflow ≥ 26.10.3** (`manifest.nextflowVersion = '!>=26.10.3'`) with the
 **strict syntax parser** (the default since 26.04; never set `NXF_SYNTAX_PARSER=v1`). Nothing
 deprecated or removed is used, and none of the discouraged constructs below. `DESIGN.md` §8 holds
 the full list. When unsure, read the Seqera docs with `WebFetch`:
