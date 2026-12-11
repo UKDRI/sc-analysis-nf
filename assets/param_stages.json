@@ -29,6 +29,13 @@
             "train_models",
             "annotate"
         ],
+        "project_name": [
+            "qc_clustering",
+            "downstream",
+            "differential_genes",
+            "train_models",
+            "annotate"
+        ],
         "email": [
             "qc_clustering",
             "downstream",
@@ -110,6 +117,27 @@
             "qc_clustering"
         ],
         "force_obs_cols": [
+            "qc_clustering"
+        ],
+        "n_hvgs": [
+            "qc_clustering"
+        ],
+        "hvg_flavor": [
+            "qc_clustering"
+        ],
+        "hvg_span": [
+            "qc_clustering"
+        ],
+        "pca_n_comps": [
+            "qc_clustering"
+        ],
+        "neighbors_n_pcs": [
+            "qc_clustering"
+        ],
+        "clustering_resolutions": [
+            "qc_clustering"
+        ],
+        "cluster_neighbors": [
             "qc_clustering"
         ],
         "celltypist_model": [

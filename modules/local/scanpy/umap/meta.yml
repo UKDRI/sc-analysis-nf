@@ -1,0 +1,60 @@
+name: "scanpy_umap"
+description: |
+  UMAP on a neighbour graph with a fixed seed (sc.tl.umap), stored in obsm[key_added] rounded to
+  10 decimals, and as a copy in obsm[task.ext.alias_key] when that is set (e.g. 'X_umap', which
+  sc.pl.umap expects). X stays on disk (backed) during the computation.
+keywords:
+  - single-cell
+  - umap
+  - dimensionality reduction
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+  - umap-learn:
+      description: Uniform Manifold Approximation and Projection
+      homepage: https://umap-learn.readthedocs.io
+      documentation: https://umap-learn.readthedocs.io
+      tool_dev_url: https://github.com/lmcinnes/umap
+      doi: 10.21105/joss.00861
+      licence: ["BSD-3-Clause"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+  - neighbors_key:
+      type: string
+      description: Neighbour graph the UMAP is computed on (its uns key), e.g. 'neighbors_pca'
+  - key_added:
+      type: string
+      description: obsm key of the embedding, e.g. 'X_umap_pca'
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object with the UMAP embedding in obsm
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

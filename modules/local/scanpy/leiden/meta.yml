@@ -1,0 +1,62 @@
+name: "scanpy_leiden"
+description: |
+  Leiden clustering on a neighbour graph (sc.tl.leiden, flavor 'igraph', 2 iterations). One
+  resolution: obs[key_added]. Several, comma-separated: obs["<key_added>_<resolution>"] for each
+  and obs[key_added] a copy of the first. X stays on disk (backed) during the computation.
+keywords:
+  - single-cell
+  - clustering
+  - leiden
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+  - python-igraph:
+      description: Python interface to the igraph network analysis library (its Leiden implementation)
+      homepage: https://python.igraph.org
+      documentation: https://python.igraph.org
+      tool_dev_url: https://github.com/igraph/python-igraph
+      licence: ["GPL-2.0-or-later"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+  - resolutions:
+      type: string
+      description: One or more resolutions, comma-separated (e.g. '0.5,1.0')
+  - key_added:
+      type: string
+      description: obs column of the clustering (with several resolutions also the prefix of their columns)
+  - neighbors_key:
+      type: string
+      description: Neighbour graph to cluster on (its uns key), e.g. 'neighbors_pca'
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object with the Leiden clusters in obs (categorical)
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

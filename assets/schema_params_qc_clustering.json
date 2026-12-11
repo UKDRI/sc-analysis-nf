@@ -47,6 +47,13 @@
                     "help_text": "You have to use absolute paths to storage on Cloud infrastructure.",
                     "fa_icon": "fas fa-folder-open"
                 },
+                "project_name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_\\-]+$",
+                    "description": "Project name, used as the prefix of the main output files",
+                    "help_text": "Letters, digits, `_` and `-` only, because it becomes part of file names. When set, the stage's main output files (h5ad, reports) are named `<project_name>_<stage>\u2026` (e.g. `<project_name>_qc_clustering.h5ad`); unset, `<stage>\u2026`.",
+                    "fa_icon": "fas fa-signature"
+                },
                 "email": {
                     "type": "string",
                     "description": "Email address for completion summary",
@@ -271,6 +278,81 @@
                 }
             }
         },
+        "dimensionality_reduction_options": {
+            "title": "Normalisation, HVG and PCA options",
+            "type": "object",
+            "fa_icon": "fas fa-compress-arrows-alt",
+            "description": "Highly variable genes, PCA and the PCA neighbour graph of the merged object.",
+            "help_text": "The merged object is log-normalised (the raw counts stay in `layers['counts']`), its highly variable genes are selected over all cells, without a batch key, and the PCA, the PCA neighbour graph (`neighbors_pca`) and its UMAP (`X_umap_pca`, also stored as `X_umap`) are computed on them.",
+            "properties": {
+                "n_hvgs": {
+                    "type": "integer",
+                    "default": 3000,
+                    "description": "Number of highly variable genes for the PCA and UMAP",
+                    "help_text": "The genes are selected over all cells with the method set by `--hvg_flavor`. 0 selects an automatic number, which is only possible with `--hvg_flavor seurat`; a negative number keeps all genes. All genes are kept too when the object has no more genes than this.",
+                    "fa_icon": "fas fa-dna"
+                },
+                "hvg_flavor": {
+                    "type": "string",
+                    "default": "seurat_v3",
+                    "enum": [
+                        "seurat_v3",
+                        "seurat",
+                        "pearson_residuals"
+                    ],
+                    "description": "Method to select the highly variable genes",
+                    "help_text": "`seurat_v3` = Seurat's vst method (the `FindVariableFeatures` default) on the raw counts; `seurat` = the older dispersion method on log-normalised data; `pearson_residuals` = analytic Pearson residuals on the raw counts (Lause et al. 2021). The count-based methods read `layers['counts']`, which the pipeline fills from the input counts (or the ambient-corrected counts with `--ambient_corrected_integration`). With non-integer counts (e.g. from decontX), scanpy warns that it expects raw counts; that is expected. An automatic number of HVGs (`--n_hvgs 0`) is only possible with `seurat`.",
+                    "fa_icon": "fas fa-sliders-h"
+                },
+                "hvg_span": {
+                    "type": "number",
+                    "default": 0.3,
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "description": "Loess span of the `seurat_v3` HVG method",
+                    "help_text": "The fraction of the genes in each loess fit of the mean-variance trend (0.3, as in Seurat). Only used with `--hvg_flavor seurat_v3`. The fit can fail on small or sparse data (scikit-misc's loess stops on many genes with identical means); the task then stops with a message. Raise the span (e.g. `--hvg_span 1`) or use `--hvg_flavor seurat`, and rerun with `-resume`. A larger span gives a smoother trend.",
+                    "fa_icon": "fas fa-wave-square"
+                },
+                "pca_n_comps": {
+                    "type": "integer",
+                    "default": 50,
+                    "minimum": 2,
+                    "description": "Number of principal components computed (stored in `X_pca`)",
+                    "help_text": "The PCA neighbour graph uses the first `--neighbors_n_pcs` of these components. Only set this higher if the variance explained per component (the elbow plot of the QC report, once ported in step 5) suggests that more than 50 components are informative.",
+                    "fa_icon": "fas fa-chart-line"
+                },
+                "neighbors_n_pcs": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "description": "Number of principal components for the PCA neighbour graph; unset uses all computed components",
+                    "help_text": "Must not exceed `--pca_n_comps`. Also used by the PCA UMAP, which is computed on this graph. Look at the variance explained per component (the elbow plot of the QC report, once ported in step 5), then rerun `--stage qc_clustering` with this option and `-resume`.",
+                    "fa_icon": "fas fa-project-diagram"
+                }
+            }
+        },
+        "clustering_options": {
+            "title": "Clustering options",
+            "type": "object",
+            "fa_icon": "fas fa-users",
+            "description": "Leiden clustering of the merged object.",
+            "properties": {
+                "clustering_resolutions": {
+                    "type": "string",
+                    "default": "0.5,1.0",
+                    "pattern": "^\\d+(\\.\\d+)?(,\\d+(\\.\\d+)?)*$",
+                    "description": "Resolutions for Leiden clustering",
+                    "help_text": "One or more resolutions, separated by commas. Each resolution is stored in obs as `leiden_<resolution>`, and the first one is also stored as `leiden` (with one resolution, only `leiden`).",
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "cluster_neighbors": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_]+$",
+                    "description": "Neighbour graph that Leiden clusters on; unset uses the graph that was built",
+                    "help_text": "The name of a neighbour graph that the stage builds (its key in `uns`): `neighbors_pca`, the graph on the PCA. Unset (the default), Leiden clusters on that graph. A graph that is not built stops the run at the start, with a message listing the graphs that are built.",
+                    "fa_icon": "fas fa-project-diagram"
+                }
+            }
+        },
         "celltype_annotation_options": {
             "title": "Cell type annotation options",
             "type": "object",
@@ -424,6 +506,12 @@
         },
         {
             "$ref": "#/$defs/gene_harmonisation_options"
+        },
+        {
+            "$ref": "#/$defs/dimensionality_reduction_options"
+        },
+        {
+            "$ref": "#/$defs/clustering_options"
         },
         {
             "$ref": "#/$defs/celltype_annotation_options"

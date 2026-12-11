@@ -183,6 +183,27 @@ nextflow_pipeline {
         }
     }
 
+    test("a clustering parameter fails in another stage, naming its stage: --stage downstream --cluster_neighbors") {
+
+        options "-stub --cluster_neighbors neighbors_pca"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("Parameters of other stages are not accepted by --stage downstream") } },
+                { assert workflow.stderr.any { line -> line.contains("--cluster_neighbors (stage: qc_clustering)") } }
+            )
+        }
+    }
+
     test("a parameter of two stages fails in a third, naming both: --stage downstream --celltypist_model") {
 
         options "-stub --celltypist_model Immune_All_Low"
@@ -263,6 +284,46 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 { assert workflow.stderr.any { line -> line.contains("--figure_width and --figure_height go together: set both, or neither to keep each plot's own size") } }
+            )
+        }
+    }
+
+    test("qc_clustering: --neighbors_n_pcs larger than --pca_n_comps fails") {
+
+        // the test profile's stage and samplesheet; fails at the start, before any task runs
+        options "-stub --neighbors_n_pcs 60 --pca_n_comps 50"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--neighbors_n_pcs (60) cannot be larger than --pca_n_comps (50): the PCA graph can only use PCs that were computed.") } }
+            )
+        }
+    }
+
+    test("qc_clustering: --cluster_neighbors naming a graph that is not built fails, listing the built graphs") {
+
+        // only the PCA graph is built until scVI is ported
+        options "-stub --cluster_neighbors neighbors_scvi"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_scvi' is not a neighbour graph this run builds; the built graphs are: neighbors_pca.") } }
             )
         }
     }

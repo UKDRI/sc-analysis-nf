@@ -1,0 +1,47 @@
+name: "scanpy_lognormalize"
+description: |
+  Log-normalisation: the counts are kept in layers["counts"] (taken from X when the layer is
+  missing; otherwise copied back to X, so that X is never normalised twice), and X becomes
+  log1p of the counts normalised to the median total count per cell (sc.pp.normalize_total,
+  sc.pp.log1p). uns["log1p"] is set without its base (natural log), so that no None is written.
+keywords:
+  - single-cell
+  - normalisation
+  - scanpy
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: Log-normalised AnnData object with the counts in layers["counts"]
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

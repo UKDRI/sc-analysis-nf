@@ -299,4 +299,199 @@ nextflow_function {
             )
         }
     }
+
+    test("checkQcClusteringParameters: defaults pass") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --neighbors_n_pcs equal to --pca_n_comps passes") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 30, neighbors_n_pcs: 30, cluster_neighbors: 'neighbors_pca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --neighbors_n_pcs larger than --pca_n_comps fails") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: 60, cluster_neighbors: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--neighbors_n_pcs (60) cannot be larger than --pca_n_comps (50): the PCA graph can only use PCs that were computed.") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --doublet_removal without doublet detection fails") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'none', doublet_removal: true, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--doublet_removal needs a doublet detection method") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: a --cluster_neighbors graph that is not built fails") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_scvi']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_scvi' is not a neighbour graph this run builds; the built graphs are: neighbors_pca.") } }
+            )
+        }
+    }
+
+    test("qcClusteringGraphs: the PCA graph") {
+
+        function "qcClusteringGraphs"
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['neighbors_pca'] }
+            )
+        }
+    }
+
+    test("clusteringGraph: unset is the first built graph") {
+
+        // null (not given) and '' (given empty) are both unset
+        function "clusteringGraph"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = ['neighbors_scvi', 'neighbors_pca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'neighbors_scvi' }
+            )
+        }
+    }
+
+    test("clusteringGraph: empty is the first built graph") {
+
+        function "clusteringGraph"
+
+        when {
+            function {
+                """
+                input[0] = ''
+                input[1] = ['neighbors_pca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'neighbors_pca' }
+            )
+        }
+    }
+
+    test("clusteringGraph: a built graph is kept") {
+
+        function "clusteringGraph"
+
+        when {
+            function {
+                """
+                input[0] = 'neighbors_pca'
+                input[1] = ['neighbors_scvi', 'neighbors_pca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'neighbors_pca' }
+            )
+        }
+    }
+
+    test("clusteringGraph: a graph that is not built fails, listing the built graphs") {
+
+        function "clusteringGraph"
+
+        when {
+            function {
+                """
+                input[0] = 'neighbors_harmony'
+                input[1] = ['neighbors_scvi', 'neighbors_pca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_harmony' is not a neighbour graph this run builds; the built graphs are: neighbors_scvi, neighbors_pca. Leave out --cluster_neighbors to cluster on neighbors_scvi.") } }
+            )
+        }
+    }
 }

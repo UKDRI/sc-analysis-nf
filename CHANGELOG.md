@@ -27,7 +27,11 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 - `qc_clustering`, second part: CellTypist annotation (`--celltypist_model`), gene harmonisation
   (samplesheet `symbol_col`, `label_col`, `unknown_label`; `--duplicate_var_resolution`,
   `--aggregate_isoforms`), the gene UpSet plot and the merge of all samples (`--force_obs_cols`).
-  The stage publishes the merged h5ad and stops before normalisation, integration and clustering.
+- `qc_clustering`, third part: log-normalisation, highly variable genes, PCA, the PCA neighbour
+  graph, UMAP and Leiden clustering (`--n_hvgs`, `--hvg_flavor`, `--hvg_span`, `--pca_n_comps`,
+  `--neighbors_n_pcs`, `--clustering_resolutions`, `--cluster_neighbors`); the stage publishes
+  `[<project_name>_]qc_clustering.h5ad` (`--project_name`). scVI/scANVI, the report and MultiQC
+  follow.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
@@ -49,8 +53,8 @@ Compared with the fork (details in `DESIGN.md` §5.3):
 - Only scrublet (doublets) and decontX (ambient RNA) are ported; `--doublet_detection_threshold`
   is removed. `--doublet_removal` without doublet detection stops the run.
 - The QC plots and the cell-count table are published without `--save_intermediates`; per-step
-  cell counts and MultiQC files are no longer published. Until clustering is ported, the stage
-  also publishes the per-sample filtered h5ad files and the merged h5ad.
+  cell counts and MultiQC files are no longer published. The per-sample filtered and the merged
+  h5ad files are intermediates (`--save_intermediates`), as in the fork.
 - `symbol_col` `none` (MyGene) and `--unify_gene_symbols` (HUGO) are not ported.
 - Gene harmonisation keeps the decontX layer; the merge keeps a layer only when every sample has
   it, and no longer writes the unused outer-join object.
@@ -79,7 +83,17 @@ Compared with the fork (details in `DESIGN.md` §5.3):
   mitochondrial criterion is skipped with a warning), and a derived mitochondrial bound of 0
   falls back to `--max_mito_percentage`.
 
-Planned renames, added with the stages that use them: `--name` → `--project_name`, `--train_name` →
+- `--name` → `--project_name`; unset, the main output has no prefix (`qc_clustering.h5ad`; the
+  fork: `scdownstream_qc_clustering.h5ad`).
+- `--cluster_neighbors` has no default and follows the graph that was built; a graph that is not
+  built stops the run. Without scVI the fork produced no `qc_clustering.h5ad` at all (nothing
+  after the merge ran); the stage now clusters on the PCA graph.
+- The HVG intermediate is under `scanpy/merged/` (the fork: `combine/integrate/input_hvg/`), and
+  the intermediates folder of the normalisation and clustering steps is `scanpy/merged/` (the
+  fork: `scanpy/integrated_scvi/`).
+- The `.pkl` side outputs of the HVG, PCA, UMAP and Leiden steps are no longer written.
+
+Planned renames, added with the stages that use them: `--train_name` →
 `--train_model_name`, `--multiqc_title` → a title derived from `--project_name`.
 
 - Requires Nextflow ≥ 26.10.0 (strict syntax) and nf-schema 3.1.0.

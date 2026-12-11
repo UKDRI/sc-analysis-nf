@@ -1,0 +1,53 @@
+{
+    "log-normalised object": {
+        "content": [
+            "qc_clustering.h5ad",
+            {
+                "ADATA_PUBLISH": {
+                    "anndata": "0.12.2",
+                    "h5py": "3.13.0",
+                    "python": "3.11.11",
+                    "scipy": "1.16.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-11T10:09:50.751645",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "merged object - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "qc_clustering"
+                        },
+                        "qc_clustering.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,a46b837c0669b3a9ed661d44055fc4f3"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "qc_clustering"
+                        },
+                        "qc_clustering.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,a46b837c0669b3a9ed661d44055fc4f3"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-11T10:09:59.571913",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

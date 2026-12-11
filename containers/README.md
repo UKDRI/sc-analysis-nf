@@ -67,7 +67,9 @@ Where it cannot, the difference is accepted and listed here:
   `threshold_minimum`) is sensitive to this, so its doublet calls can differ between conda and the
   containers, and with the thread count. Tests do not assert on scrublet's calls. CellTypist's
   confidence scores (`celltypist:<model>:conf`) can differ in the last digits in the same way; tests
-  do not assert on the predictions.
+  do not assert on the predictions. The same goes for the PCA (`scanpy/pca`) and everything built on
+  it: the neighbour graph, the UMAP coordinates and the Leiden clusters can differ between conda and
+  the containers, so their tests assert keys, shapes and encodings, not values.
 
 ## Build and push
 

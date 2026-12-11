@@ -24,8 +24,9 @@ The pipeline runs as stages, chosen with `--stage`:
 
 > [!WARNING]
 > **Under development.** `qc_clustering` runs loading, per-sample quality control (QC metrics,
-> doublets, ambient RNA, filtering), CellTypist annotation, gene harmonisation and the merge of all
-> samples, and stops before normalisation, integration and clustering. The
+> doublets, ambient RNA, filtering), CellTypist annotation, gene harmonisation, the merge of all
+> samples, normalisation, PCA, UMAP and Leiden clustering on the PCA graph. scVI/scANVI
+> integration, the QC report and MultiQC are not ported yet. The
 > other stages stop with "not yet ported" (exit code 1). The stages are added one by one; see
 > [`CHANGELOG.md`](CHANGELOG.md).
 

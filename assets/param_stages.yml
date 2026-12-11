@@ -16,6 +16,8 @@ groups:
   sample_metadata_options: [qc_clustering]
   quality_control_options: [qc_clustering]
   gene_harmonisation_options: [qc_clustering]
+  dimensionality_reduction_options: [qc_clustering]
+  clustering_options: [qc_clustering]
   celltype_annotation_options: [qc_clustering, annotate]
   plot_options: common
   generic_options: common

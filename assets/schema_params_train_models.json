@@ -45,6 +45,13 @@
                     "help_text": "You have to use absolute paths to storage on Cloud infrastructure.",
                     "fa_icon": "fas fa-folder-open"
                 },
+                "project_name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_\\-]+$",
+                    "description": "Project name, used as the prefix of the main output files",
+                    "help_text": "Letters, digits, `_` and `-` only, because it becomes part of file names. When set, the stage's main output files (h5ad, reports) are named `<project_name>_<stage>\u2026` (e.g. `<project_name>_qc_clustering.h5ad`); unset, `<stage>\u2026`.",
+                    "fa_icon": "fas fa-signature"
+                },
                 "email": {
                     "type": "string",
                     "description": "Email address for completion summary",

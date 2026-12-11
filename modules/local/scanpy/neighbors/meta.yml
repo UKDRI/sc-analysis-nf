@@ -1,0 +1,55 @@
+name: "scanpy_neighbors"
+description: |
+  Neighbour graph on an obsm representation (sc.pp.neighbors): uns[key_added] and
+  obsp["<key_added>_connectivities"] / obsp["<key_added>_distances"]. n_pcs is capped at the
+  width of the representation, with a warning. X stays on disk (backed) during the computation.
+keywords:
+  - single-cell
+  - neighbours
+  - graph
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+  - use_rep:
+      type: string
+      description: obsm key the graph is built on, e.g. 'X_pca'
+  - key_added:
+      type: string
+      description: Name of the graph, e.g. 'neighbors_pca'
+  - n_pcs:
+      type: integer
+      description: Number of dimensions of use_rep used, or '' for all
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object with the neighbour graph
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

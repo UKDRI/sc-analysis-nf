@@ -10,8 +10,11 @@ nextflow_pipeline {
     // (tests/data/mtx/v3, committed): a samplesheet path is resolved against the launch
     // directory, so the row needs an absolute path and is written here.
     // The test profile also runs CellTypist with the built-in model Adult_COVID19_PBMC (downloaded:
-    // the real test needs internet). Normalisation, integration and clustering are not ported yet:
-    // the stage ends after merging the samples, and publishes the merged h5ad.
+    // the real test needs internet). The merged samples are log-normalised and clustered on the
+    // PCA graph; the stage publishes qc_clustering.h5ad (with --project_name, the stub test,
+    // <project_name>_qc_clustering.h5ad). Integration (scVI, scANVI) is not ported yet. The
+    // real test checks the AnnData contract of that object (DESIGN.md §2): its keys, never
+    // cluster labels or coordinates, which depend on the BLAS library.
     // The h5 row sets automatic_cell_filtering per sample (N-MAD thresholds). The test samples
     // have no MT- genes, so SCANPY_FILTER skips the mitochondrial criterion there.
     // Conda on Apple Silicon: celda (decontX) and the R readers have no osx-arm64 build, so their
@@ -77,6 +80,12 @@ nextflow_pipeline {
             def shared_genes = samples.collect { sample -> unified[sample].var.rownames as Set }.inject { a, b -> a.intersect(b) }
             def celltypist_cols = ['celltypist:Adult_COVID19_PBMC', 'celltypist:Adult_COVID19_PBMC:conf']
             def upset_png = new File("$outputDir/combine/merge").list().findAll { name -> name.endsWith('.png') }
+            // the stage's result; X's encoding and compression read with jhdf
+            def result = anndata("$outputDir/qc_clustering.h5ad")
+            def result_hdf = { read -> new io.jhdf.HdfFile(new File("$outputDir/qc_clustering.h5ad")).withCloseable(read) }
+            def x_encoding = result_hdf { hdf -> hdf.getByPath('X').getAttribute('encoding-type').getData() }
+            def x_filters = result_hdf { hdf -> hdf.getDatasetByPath('X/data').getFilters().collect { filter -> filter.getName() } }
+            def result_leiden = { col -> result.obs.get(col).data.collect { value -> value.toString() } }
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
@@ -140,7 +149,24 @@ nextflow_pipeline {
                 { assert merged_sample.indices.every { i -> merged_cells[i].startsWith("${merged_sample[i]}_") } },
                 // the UpSet plot of the genes: 8 x 5 inches at 100 dpi
                 { assert upset_png.size() == 1 },
-                { assert png_size("combine/merge/${upset_png[0]}") == [800, 500] }
+                { assert png_size("combine/merge/${upset_png[0]}") == [800, 500] },
+                // the AnnData contract of qc_clustering.h5ad: every cell and gene of the merged
+                // object (HVGs flagged, not subset), the raw counts in a layer, X sparse CSR with
+                // gzip
+                { assert result.n_obs == merged.n_obs },
+                { assert result.n_vars == merged.n_vars },
+                { assert 'counts' in result.layers },
+                // X is log-normalised
+                { assert 'log1p' in result.uns },
+                { assert x_encoding == 'csr_matrix' },
+                { assert 'deflate' in x_filters },
+                { assert 'highly_variable' in result.var.colnames },
+                { assert ['sample', 'batch', 'label', 'leiden', 'leiden_0.5', 'leiden_1.0'].every { col -> col in result.obs.colnames } },
+                // leiden is the first resolution's clustering
+                { assert result_leiden('leiden') == result_leiden('leiden_0.5') },
+                { assert ['X_pca', 'X_umap_pca', 'X_umap'].every { key -> key in result.obsm } },
+                { assert 'neighbors_pca' in result.uns },
+                { assert ['neighbors_pca_connectivities', 'neighbors_pca_distances'].every { key -> key in result.obsp } }
             )
         }
     }
@@ -151,7 +177,7 @@ nextflow_pipeline {
 
         when {
             params {
-                input  = new File("$outputDir/..").with { dir ->
+                input        = new File("$outputDir/..").with { dir ->
                     // the test profile's samplesheet plus a Matrix Market row with an absolute path
                     def rows = new File("${baseDir}/tests/data/samplesheet.csv").readLines()
                     def mtx = ['mtx', new File("${baseDir}/tests/data/mtx/v3").canonicalPath] + [''] * (rows[0].split(',').size() - 2)
@@ -159,7 +185,9 @@ nextflow_pipeline {
                     sheet.text = (rows + [mtx.join(',')]).join('\n') + '\n'
                     sheet.canonicalPath
                 }
-                outdir = "$outputDir"
+                outdir       = "$outputDir"
+                // the result is named <project_name>_qc_clustering.h5ad
+                project_name = 'test_project'
             }
         }
 
@@ -173,6 +201,7 @@ nextflow_pipeline {
                     // no intermediates without --save_intermediates
                     stable_name
                 ).match() },
+                { assert path("$outputDir/test_project_qc_clustering.h5ad").exists() },
                 { assert path("$outputDir/pipeline_info/params.json").json.stage == 'qc_clustering' }
             )
         }

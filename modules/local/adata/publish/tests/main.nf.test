@@ -1,0 +1,105 @@
+nextflow_process {
+
+    name "Test Process ADATA_PUBLISH"
+    script "../main.nf"
+    process "ADATA_PUBLISH"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/publish"
+
+    // tests/data/h5ad/merged_small.h5ad (tests/data/h5ad/make_fixtures.py), 600 cells x 3000
+    // genes, log-normalised by SCANPY_LOGNORMALIZE: X and layers['counts'] CSR, written without
+    // compression
+
+    test("log-normalised object") {
+
+        setup {
+            run("SCANPY_LOGNORMALIZE") {
+                script "../../../scanpy/lognormalize/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'merged' ],
+                        file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                    ])
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SCANPY_LOGNORMALIZE.out.h5ad.map { _meta, h5ad -> [ [ id: 'qc_clustering' ], h5ad ] }
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // nft-anndata lists keys only; encodings and filters are read with the jhdf library it ships
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            // HDF5 filter id 1 is deflate (gzip)
+            def gzip = { key -> h5 { hdf -> hdf.getDatasetByPath(key).getFilters().collect { f -> f.id } } == [1] }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 600 },
+                { assert adata.n_vars == 3000 },
+                { assert adata.layers as List == ['counts'] },
+                { assert h5 { hdf -> hdf.getByPath('X').getAttribute('encoding-type').getData() } == 'csr_matrix' },
+                { assert h5 { hdf -> hdf.getByPath('layers/counts').getAttribute('encoding-type').getData() } == 'csr_matrix' },
+                { assert ['X/data', 'X/indices', 'X/indptr', 'layers/counts/data'].every { key -> gzip(key) } },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("fails on an output named like the input") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'merged_small' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains('ValueError: ADATA_PUBLISH: input and output are both named merged_small.h5ad; set a different ext.prefix') } }
+            )
+        }
+    }
+
+    test("merged object - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}
