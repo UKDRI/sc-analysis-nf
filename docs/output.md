@@ -34,13 +34,30 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
     (raw, or decontX-corrected with `ambient_corrected_integration`); the layer
     `ambient_corrected_decontx` when every sample has it.
   - `obs`: `sample`, `batch`, `label`, `leiden` and (with several resolutions)
-    `leiden_<resolution>`, the CellTypist
-    predictions (`celltypist:<model>`, `celltypist:<model>:conf`), the `--metadata` and
+    `leiden_<resolution>`, the CellTypist predictions (`celltypist:<model>`,
+    `celltypist:<model>:conf`), with `--scanvi_model` the scANVI predictions
+    (`scanvi:<model>`, `scanvi:<model>:conf`) and `label_input`, the `--metadata` and
     `--force_obs_cols` columns and the QC columns every sample has. Cell names are
     `<sample>_<barcode>`.
-  - `var["highly_variable"]`; `obsm`: `X_pca`, `X_umap_pca` and its copy `X_umap`; the neighbour
-    graph `neighbors_pca` (`uns`, and `obsp["neighbors_pca_connectivities"]` /
-    `obsp["neighbors_pca_distances"]`).
+  - `var["highly_variable"]`.
+  - `obsm`: `X_pca`, `X_umap_pca`; with scVI `X_scvi`, `X_umap_scvi`; with Harmony
+    `X_pca_harmony`, `X_umap_harmony`; with `--scanvi_model` `X_scanvi`; and `X_umap`, a copy of
+    the UMAP of the graph Leiden clustered on.
+  - Neighbour graphs `neighbors_pca`, and `neighbors_scvi` / `neighbors_harmony` for the
+    integration methods that ran (each in `uns`, and `obsp["<graph>_connectivities"]` /
+    `obsp["<graph>_distances"]`).
+
+</details>
+
+### Integration and label transfer
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `combine/integrate/scvi/model.pt`: the trained scVI model (with `--scvi_model`: the model after
+  mapping these cells onto it). Only with `scvi` in `--integration_methods`.
+- `combine/integrate/scanvi/model.pt`: the scANVI model after mapping these cells onto
+  `--scanvi_model`. Only with `--scanvi_model`.
 
 </details>
 
@@ -76,9 +93,19 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
   `--celltypist_model`).
 - `unify/<sample>_unified.h5ad`: after gene harmonisation.
 - `combine/merge/merged.h5ad`: all samples merged, with the counts in `X`.
+- `combine/integrate/input_hvg/merged_integration_hvg.h5ad`: scVI's input, the log-normalised
+  object cut to the per-batch highly variable genes (counts in `layers["counts"]`; not with
+  `--scvi_model`).
+- `combine/integrate/scvi/merged_scvi.h5ad`, `combine/integrate/harmony/merged_harmony.h5ad`,
+  `combine/integrate/scanvi/merged_scanvi.h5ad`: each method's results only (`obsm`, and the
+  scANVI predictions and `label_input` in `obs`), with no `X`.
+- `combine/integrate/merged_integrated.h5ad`: the PCA object with these results added (only the
+  cells every step kept).
 - `scanpy/merged/merged_log_normalize.h5ad`, `merged_hvg.h5ad`, `merged_pca.h5ad`,
-  `merged_neighbors_PCA.h5ad`, `merged_umap_PCA.h5ad`, `merged_leiden.h5ad`: after each
-  normalisation and clustering step.
+  `merged_neighbors_PCA.h5ad`, `merged_umap_PCA.h5ad`, `merged_neighbors_SCVI.h5ad`,
+  `merged_umap_SCVI.h5ad`, `merged_neighbors_HARMONY.h5ad`, `merged_umap_HARMONY.h5ad`,
+  `merged_leiden.h5ad`: after each normalisation, graph, UMAP and clustering step (the SCVI and
+  HARMONY files only with that method).
 
 </details>
 

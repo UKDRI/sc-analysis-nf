@@ -91,12 +91,17 @@ special stages may be added.
   (from the fork's writers; the qc_clustering port confirms the list on a fork output and
   records it here):
   - always: obs `sample`, `batch`, `label`, `leiden` (copy of the first resolution); obsm
-    `X_pca`, `X_umap_pca` and its alias `X_umap` (read by the reports); neighbour graph
-    `neighbors_pca` (uns, plus obsp `<key>_connectivities` / `<key>_distances`);
+    `X_pca`, `X_umap_pca`, and `X_umap`, a copy of the UMAP of the graph Leiden clustered on
+    (read by the reports; user decision 2026-12-11, the fork always copied the PCA UMAP);
+    neighbour graph `neighbors_pca` (uns, plus obsp `<key>_connectivities` /
+    `<key>_distances`);
   - with more than one resolution: obs `leiden_<resolution>`;
-  - when scVI ran: obsm `X_scvi`, `X_emb` (fork duplicate of `X_scvi`), `X_umap_scvi`; graph
-    `neighbors_scvi`;
-  - when scANVI ran: obsm `X_scanvi`; obs `scanvi:<model>`, `scanvi:<model>:conf`;
+  - when scVI ran: obsm `X_scvi`, `X_umap_scvi`; graph `neighbors_scvi` (the fork's duplicate
+    `X_emb` is dropped, user decision 2026-12-11);
+  - with `--scanvi_model` (scANVI label transfer): obsm `X_scanvi`; obs `scanvi:<model>`,
+    `scanvi:<model>:conf`, `label_input` (the query's own labels); no scANVI graph or UMAP, as
+    in the fork;
+  - when Harmony ran: obsm `X_pca_harmony`, `X_umap_harmony`; graph `neighbors_harmony`;
   - when CellTypist ran: obs `celltypist:<model>`, `celltypist:<model>:conf`;
   - when scrublet ran: obs `doublet_score`, `predicted_doublet` (kept by `ADATA_MERGE` only as
     columns common to all samples).
@@ -122,9 +127,9 @@ test, through a normal feature branch.
 | Gene harmonisation | symbols, duplicates, isoforms | `adata/unify`, `adata/upsetgenes` | no MyGene, no HUGO |
 | Merge | | `adata/merge` | |
 | Normalisation, HVGs, PCA, neighbours, UMAP | scanpy | `scanpy/{normalization,hvgs,pca,neighbors,umap}` | |
-| Integration | **scVI**, **scANVI** (incl. reference mapping with `--scvi_model` / `--scanvi_model`) | `scvitools/{scvi,scanvi}` | |
+| Integration | **scVI** (incl. reference mapping with `--scvi_model`), **Harmony** (user decision 2026-12-11) | `scvitools/scvi`, `scanpy/harmony` | scVI is the default; Harmony runs on the stage's PCA |
 | Clustering | **Leiden** | `scanpy/leiden` | |
-| Cell type annotation | **CellTypist**, **scANVI** | `celltypes/celltypist`, `scvitools/scanvi` | |
+| Cell type annotation | **CellTypist**, **scANVI** | `celltypes/celltypist`, `scvitools/scanvi` | scANVI is label transfer with a pre-trained model (`--scanvi_model`) only, not an integration method (user decision 2026-12-11) |
 | Marker genes | **presto**, **COSG** | `markers/{presto,cosg}`, `scanpy/export_markers` | |
 | Enrichment | g:Profiler via scanpy | `scanpy/enrich` | needs internet |
 | Cell–cell communication | **LIANA+** rank aggregate | `liana/rankaggregate` | HCOP orthologs for non-human |
@@ -169,7 +174,7 @@ The samplesheet schema and the reader branch in `LOAD_H5AD` accept a directory f
 | solo, scds, doubletdetection | not in the tested set; solo's placement is wrong (fork PLAN #40/#41) |
 | SoupX, scAR, CellBender (ambient) | not in the tested set |
 | CellBender empty-droplet removal (unfiltered-only rows) | a `filtered` matrix is required instead; `DropletUtils::emptyDrops` in the R image is the candidate if ever needed |
-| Harmony, BBKNN, ComBat, Seurat integration | not in the tested set; their outputs never reached clustering in the fork |
+| BBKNN, ComBat, Seurat integration | not in the tested set; their outputs never reached clustering in the fork (Harmony is ported, §3) |
 | HUGO unifier (`--unify_gene_symbols`), `adata/setindex`, `UPSET_GENES_RAW` | retired in the fork |
 | MyGene (`symbol_col = none`) | online, human only, runs too late (fork #49/#50); a GTF route is planned (fork PLAN "gene symbols from a GTF") |
 | `--base_adata` extension in qc_clustering, `adata/mergeembeddings` | broken in the fork (#31), output never used |
@@ -457,8 +462,8 @@ Renamed or changed:
 | `memory_scale` integer | number (≥ 1) | allow e.g. 1.5 |
 | `--doublet_detection` loose pattern | enum `none`, `scrublet` | kept tools only |
 | `--ambient_correction` enum with 5 methods | enum `none`, `decontx` | kept tools only |
-| `--integration_methods` pattern with 6 methods | values `scvi`, `scanvi` only; empty = PCA only | kept tools only; allowed combinations checked as in the fork |
-| `--cluster_neighbors` default `neighbors_scvi` | follows the graph that was built; error if it doesn't exist | #3 |
+| `--integration_methods` pattern with 6 methods | values `scvi`, `harmony`, or `none` = PCA only (user decisions 2026-12-11: `scanvi` is not an integration method, scANVI runs when `--scanvi_model` is given; `none` because `--integration_methods ''` on the command line arrives as `true`); empty in a params file also = PCA only | kept tools only; allowed combinations checked as in the fork |
+| `--cluster_neighbors` default `neighbors_scvi` | enum `neighbors_scvi`, `neighbors_harmony`, `neighbors_pca`; unset = the first graph built in that order; a graph that is not built is an error | #3 |
 | `--umap_for_plots` default `X_umap_scvi`, `--umap_color_by_embeddings` default `X_umap_pca,X_umap_scvi` | follow the embeddings that were built (or are checked against them) | same scVI dependency as #3 |
 | `--name` fallbacks (`stage`, `scdownstream`, `markers`, `reference`) | as in §2: no prefix when unset; `project_name` = stage name; model name `reference` | no "scdownstream"; no doubled names |
 | `help` boolean | `help` `String?`, default null, config-only | `--help <param>` must work (§5.1) |
@@ -467,14 +472,15 @@ Renamed or changed:
 | `species` documented for qc_clustering | `downstream` only | only read there |
 | `pca_n_comps` / `neighbors_n_pcs` checked in every stage | `qc_clustering` only | only used there |
 | `scvi_*` architecture params in `annotate` (`n_hidden`, `n_layers`, `n_latent`, `dispersion`, `gene_likelihood`, `max_epochs`, covariates) | not in the `annotate` schema; **`scvi_query_max_epochs` stays** | query mode takes the architecture from the model, but uses the query epochs |
-| missing schema bounds | `hvg_span` / `train_hvg_span` minimum, `train_test_fraction` exclusive 0–1, `integration_hvgs`, `scvi_n_*` minimums | checked by the schema instead of Groovy |
+| missing schema bounds | `hvg_span` / `train_hvg_span` minimum, `train_test_fraction` exclusive 0–1, `scvi_n_*` minimums (`integration_hvgs` keeps no minimum: 0 = automatic, negative = all genes, as `n_hvgs`; user decision 2026-12-11) | checked by the schema instead of Groovy |
 | automatic-filtering N-MAD multipliers hard-coded in `scanpy/filter` (2.5 below / 5 above the median for genes, counts and mito %) | `--filtering_nmads_{genes,counts}_{lower,upper}`, `--filtering_nmads_mito_upper` (defaults as in the fork); no mito lower multiplier, since the mito lower bound was never applied | user decision 2026-12-04 |
 | figure size, DPI and font size hard-coded per template | common `--figure_width` / `--figure_height` (unset: each plot keeps its own size), `--figure_dpi` (120), `--figure_fontsize` (18), passed to every process that saves a matplotlib plot | user decision 2026-12-04; one setting for all plots |
 
 **Checks ported from the fork** (with typed params, the `paramAsBoolean` / `as Integer` helpers
 go):
-- `validateInputParameters` (qc_clustering): `--scvi_model` needs `scvi`, `--scanvi_model` needs
-  `scanvi`, `scanvi` needs `scvi` (the `base_adata` checks go);
+- `validateInputParameters` (qc_clustering): `--scvi_model` needs `scvi` (the `base_adata`
+  checks go; `--scanvi_model` needs `scanvi` and `scanvi` needs `scvi` go with `scanvi` as an
+  integration method, user decision 2026-12-11);
 - `validatePcaParameters` (`neighbors_n_pcs ≤ pca_n_comps`): qc_clustering only;
 - `validateTrainParameters`: `train_test_fraction` in (0, 1), min/max cells per label ≥ 1,
   `train_celltypist_mini_batch` needs `train_celltypist_use_sgd`, the evaluate/final-on-all
@@ -505,7 +511,7 @@ AN = `annotate`.
 | Parameters | Stages |
 |---|---|
 | `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `figure_width`, `figure_height`, `figure_dpi`, `figure_fontsize`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
-| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
+| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates` (the fork's `train_models` also reads these two; they are added to TR when it is ported), `scvi_model`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
 | `celltypist_model`, `scanvi_model` | QC, AN |
 | `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs` | QC, TR |
 | `scvi_query_max_epochs` | QC, TR, AN |
@@ -571,9 +577,16 @@ AN = `annotate`.
     because anndataR needs R ≥ 4.5 and the base has R 4.4.1; anndataR pinned to 1.2.1 so it
     writes no nullable strings. R modules pin their `environment.yml` from
     `containers/seurat-ukdri-suite/environment.yml`.
-  - scVI/scANVI: CPU `community.wave.seqera.io/library/scvi-tools:1.3.3--df115aabdccb7d6b`
-    (python 3.13, anndata 0.12.1) and its Singularity URL; GPU under `-profile gpu`
-    `ghcr.io/scverse/scvi-tools:py3.12-cu12-1.3.3-` (tag looks truncated; check when porting).
+  - scVI/scANVI (checked 2026-12-11): CPU `community.wave.seqera.io/library/scvi-tools:1.3.3--df115aabdccb7d6b`
+    (docker) and `scvi-tools:1.3.3--5f405cffe4bb52f5` (its Singularity build), python 3.13; GPU
+    under `-profile gpu` `ghcr.io/scverse/scvi-tools:py3.12-cu12-1.3.3-` (the trailing dash is
+    part of the tag), python 3.12. Both: scvi-tools 1.3.3, anndata 0.12.1, pandas 2.3.1, numpy
+    2.2.6, lightning 2.5.2, no scanpy (the templates must not import it). The container is
+    chosen by `task.accelerator`. The conda env pins pandas explicitly: anndata 0.12.x on
+    conda-forge sets no upper bound on pandas.
+  - Harmony runs on `scanpy-ukdri-suite:1.11.4-2` with `harmonypy==0.0.10` (bioconda; not on
+    conda-forge). harmonypy ≥ 0.1.0 returns the corrected matrix as cells × PCs, and scanpy
+    1.11.4's `harmony_integrate` transposes it again, so the pin must stay with scanpy 1.11.x.
   - MultiQC on its BioContainer (`multiqc:1.30`, no h5ad).
 - **Moving off Wave images**: `scanpy/scrublet` and `anndata/getsize` (h5ad steps) and
   `custom/collectsizes` (TSV, Wave pandas 2.2.3) move to the base or the suite image.
@@ -819,7 +832,15 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | `SCANPY_LEIDEN` `plot_umap` input with its plot and MultiQC outputs: the only call passes `false` | not ported (dead) |
 | `scanpy/hvgs` conda env without scikit-misc (the default `seurat_v3` failed under conda); `scanpy/leiden` env pinned python-igraph 0.11.8, the image has 0.11.6 | conda envs pin the image's versions (scikit-misc 0.5.1, python-igraph 0.11.6, leidenalg 0.10.2, umap-learn 0.5.9.post2) |
 | `ADATA_MERGE` writes an outer-join object (all genes) and a gene-intersection `.pkl` that nothing reads, and an `integrate` output that, without `--base_adata` (not ported), is a symlink to the inner object, read by `INTEGRATE` | only the inner (gene intersection) merge is written; `INTEGRATE` (step 4c) reads it directly. No effect on results |
-| scVI/scANVI findings #28–#39 | re-checked against `bb5dd9f` when `INTEGRATE` is ported; still-open ones are fixed then or listed here |
+| scVI/scANVI findings #28–#39 | re-checked at `794a37e` (step 4c): #28–#36 are fixed in the fork code (PR #30) and ported as they are; #37 (unify labels) stays as in the row above; #38 see the next rows; #39 belongs to the reports (step 5) |
+| #38 the scVI `model.pt` is published only with `--save_intermediates` (the docs say always) | `combine/integrate/scvi/model.pt` and `combine/integrate/scanvi/model.pt` are always published. The paths drop the fork's extra folder (`combine/integrate/scvi/scvi_model/model.pt`, `…/scanvi/scanvi_model/model.pt`); a published scANVI model reused as `--scanvi_model` therefore gives columns `scanvi:scanvi` (the name is the model's folder) |
+| the fork's `INTEGRATE` subworkflow runs scVI/scANVI and four other methods whose results never reach the output | scVI is the `SCVI_INTEGRATION` subworkflow (HVG subset → scVI, trained or a query on `--scvi_model`); Harmony is one module call in `qc_clustering` (BBKNN, ComBat, Seurat not ported) |
+| `scanvi` in `--integration_methods` trains scANVI from this run's scVI model (needs ≥ 2 known labels) or maps onto `--scanvi_model` | scANVI is label transfer only: it runs when `--scanvi_model` is given, onto the merged object (all genes), independent of scVI; training scANVI (`from_scvi` / `scratch`, kept in the module) belongs to `train_models` (user decision 2026-12-11) |
+| `SCANPY_HARMONY` applies `log1p` (and its own PCA) to the already log-normalised HVG matrix (a double log), writes only `X_emb`, and its result never reaches the output | Harmony corrects the stage's `X_pca` (`basis X_pca`, `adjusted_basis X_pca_harmony`), and gets its own graph and UMAP (`neighbors_harmony`, `X_umap_harmony`); user decision 2026-12-11. Changes results (the fork's Harmony output was unused) |
+| cells removed before scVI by a separate `SCANPY_FILTER` call (`min_counts` 1 on the summed log-normalised HVG `X`, and `pct_counts_mt < 100`); none removed in query mode | removed inside the scVI/scANVI templates: cells with no raw counts on the genes the model reads, with a warning giving the count; `ADATA_ADD_OBS_OBSM` cuts the base to those cells as before. This also applies in query mode (`--scvi_model`, and scANVI label transfer with `--scanvi_model`), where the fork removed none, so label transfer alone can now remove cells from the output. Nearly the same cells as the fork (the fork also dropped cells with counts whose log-normalised HVG sum was below 1, and cells whose log-normalised HVG signal was all mitochondrial); the same cells on the test data |
+| scVI writes `obsm["X_emb"]` (a copy of `X_scvi`) and scvi-tools' `_scvi_batch` / `_scvi_labels` obs columns reach the output | not written (user decision 2026-12-11). No effect on results |
+| `X_umap` is always a copy of the PCA UMAP (`ext.alias_key`), also when Leiden clusters on scVI | `X_umap` copies the UMAP of the clustering graph (user decision 2026-12-11); `SCANPY_UMAP` takes the alias as an input instead of `ext.alias_key`, because it now depends on parameters (§8) |
+| integration ran first (log-normalisation, HVG subset, scVI, merge), and the stage's log-normalisation, HVGs and PCA then ran on the cells scVI kept | one log-normalisation for both; HVGs and PCA run on all merged cells, the fragments are added (which cuts the base to the cells scVI kept), and all neighbour graphs and UMAPs are computed after that, so every graph covers the same cells. Differs from the fork only when scVI drops cells (zero counts on the integration HVGs); the pipeline test drops none |
 
 ## 10. Tests and CI
 
@@ -829,7 +850,7 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 - **Pipeline tests**, one per stage, each with its own `--stage` and only that stage's parameters,
   each also with `-stub`:
   - `qc_clustering` from a small samplesheet: h5ad, `.h5` and Matrix Market rows, a decontX row
-    with `unfiltered`, one per-sample override row, `--doublet_removal`, scVI + scANVI, CellTypist
+    with `unfiltered`, one per-sample override row, `--doublet_removal`, scVI + Harmony, CellTypist
     (built-in models need internet);
   - `qc_clustering` reference mapping with a small committed scVI/scANVI model (the fork has
     `tests/main_pipeline_reference_mapping.nf.test`);
@@ -929,8 +950,9 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
        upset plot, merge. Until 4b the stage ends after merging and publishes the merged h5ad.
      - 4b `feature/cluster-and-publish`: log-normalisation, HVGs, PCA, neighbours, UMAP, Leiden,
        publish (`[<project_name>_]qc_clustering.h5ad`); the PCA-only contract is complete.
-     - 4c `feature/scvi-scanvi`: `INTEGRATE` with scVI/scANVI, reference mapping, GPU; clustering
-       on `neighbors_scvi` by default, as in the fork.
+     - 4c `feature/scvi-scanvi`: the `SCVI_INTEGRATION` subworkflow (scVI, reference mapping,
+       GPU), Harmony, and scANVI label transfer with `--scanvi_model` (user decisions
+       2026-12-11); clustering on `neighbors_scvi` by default, as in the fork.
   5. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
   6. `feature/downstream`.
   7. `feature/differential-genes`.
@@ -945,3 +967,9 @@ residuals, SCTransform), gene symbols from a GTF, the doublet-detection stage sp
 doublet methods, the pandas 3 / anndata 0.13 migration, marker genes at large scale, custom
 mitochondrial gene lists, a skip option for enrichment. Each comes as its own feature branch with a
 `DESIGN.md` update.
+
+Later candidate (user, 2026-12-11): a `map_to_atlas` special stage. It maps a smaller, processed
+dataset (a stage output) onto a large annotated atlas with scArches-style surgery, i.e. scvi-tools
+query training on the atlas's scVI/scANVI model. It produces the query in the atlas latent space and
+label transfer, and optionally a joint object with a joint graph and UMAP. It is not part of
+`qc_clustering`, and it replaces the fork's `--base_adata` extension (not ported, §3).

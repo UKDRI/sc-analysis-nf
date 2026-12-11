@@ -1,7 +1,7 @@
 {
     "-profile test": {
         "content": [
-            68,
+            76,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "0.12.2",
@@ -93,6 +93,12 @@
                     "python": "3.11.11",
                     "scanpy": "1.11.4"
                 },
+                "SCANPY_HARMONY": {
+                    "anndata": "0.12.2",
+                    "harmonypy": "0.0.10",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
                 "SCANPY_HVGS": {
                     "python": "3.11.11",
                     "scanpy": "1.11.4"
@@ -107,6 +113,14 @@
                     "scanpy": "1.11.4"
                 },
                 "SCANPY_NEIGHBORS": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "SCANPY_NEIGHBORS_HARMONY": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "SCANPY_NEIGHBORS_SCVI": {
                     "python": "3.11.11",
                     "scanpy": "1.11.4"
                 },
@@ -137,6 +151,25 @@
                     "scanpy": "1.11.4",
                     "umap-learn": "0.5.9.post2"
                 },
+                "SCANPY_UMAP_HARMONY": {
+                    "numpy": "2.2.6",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "umap-learn": "0.5.9.post2"
+                },
+                "SCANPY_UMAP_SCVI": {
+                    "numpy": "2.2.6",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "umap-learn": "0.5.9.post2"
+                },
+                "SCVITOOLS_SCVI": {
+                    "anndata": "0.12.1",
+                    "pandas": "2.3.1",
+                    "python": "3.13.5",
+                    "scvi-tools": "1.3.3",
+                    "torch": "2.7.1"
+                },
                 "Workflow": {
                     "ukdri/sc-analysis-nf": "v1.0.0dev"
                 }
@@ -149,6 +182,15 @@
                 "celltypes/celltypist/h5_celltypes.h5ad",
                 "celltypes/celltypist/mtx_celltypes.h5ad",
                 "combine",
+                "combine/integrate",
+                "combine/integrate/harmony",
+                "combine/integrate/harmony/merged_harmony.h5ad",
+                "combine/integrate/input_hvg",
+                "combine/integrate/input_hvg/merged_integration_hvg.h5ad",
+                "combine/integrate/merged_integrated.h5ad",
+                "combine/integrate/scvi",
+                "combine/integrate/scvi/merged_scvi.h5ad",
+                "combine/integrate/scvi/model.pt",
                 "combine/merge",
                 "combine/merge/merged.h5ad",
                 "combine/merge/upset_genes.png",
@@ -209,9 +251,13 @@
                 "scanpy/merged/merged_hvg.h5ad",
                 "scanpy/merged/merged_leiden.h5ad",
                 "scanpy/merged/merged_log_normalize.h5ad",
+                "scanpy/merged/merged_neighbors_HARMONY.h5ad",
                 "scanpy/merged/merged_neighbors_PCA.h5ad",
+                "scanpy/merged/merged_neighbors_SCVI.h5ad",
                 "scanpy/merged/merged_pca.h5ad",
+                "scanpy/merged/merged_umap_HARMONY.h5ad",
                 "scanpy/merged/merged_umap_PCA.h5ad",
+                "scanpy/merged/merged_umap_SCVI.h5ad",
                 "unify",
                 "unify/SRR28679756_unified.h5ad",
                 "unify/SRR28679759_unified.h5ad",
@@ -224,7 +270,7 @@
                 "filtered\t384\t384\t384\t384\t1536"
             ]
         ],
-        "timestamp": "2026-12-11T10:19:12.684253",
+        "timestamp": "2026-12-11T14:09:05.548908",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.3"
@@ -232,7 +278,7 @@
     },
     "-profile test -stub": {
         "content": [
-            68,
+            77,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "stub",
@@ -324,6 +370,12 @@
                     "python": "stub",
                     "scanpy": "stub"
                 },
+                "SCANPY_HARMONY": {
+                    "anndata": "stub",
+                    "harmonypy": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
                 "SCANPY_HVGS": {
                     "python": "stub",
                     "scanpy": "stub"
@@ -338,6 +390,14 @@
                     "scanpy": "stub"
                 },
                 "SCANPY_NEIGHBORS": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_NEIGHBORS_HARMONY": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_NEIGHBORS_SCVI": {
                     "python": "stub",
                     "scanpy": "stub"
                 },
@@ -368,12 +428,43 @@
                     "scanpy": "stub",
                     "umap-learn": "stub"
                 },
+                "SCANPY_UMAP_HARMONY": {
+                    "numpy": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "umap-learn": "stub"
+                },
+                "SCANPY_UMAP_SCVI": {
+                    "numpy": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "umap-learn": "stub"
+                },
+                "SCVITOOLS_SCANVI": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
+                "SCVITOOLS_SCVI": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
                 "Workflow": {
                     "ukdri/sc-analysis-nf": "v1.0.0dev"
                 }
             },
             [
                 "combine",
+                "combine/integrate",
+                "combine/integrate/scanvi",
+                "combine/integrate/scanvi/model.pt",
+                "combine/integrate/scvi",
+                "combine/integrate/scvi/model.pt",
                 "combine/merge",
                 "combine/merge/upset_genes.png",
                 "pipeline_info",
@@ -399,7 +490,7 @@
                 "test_project_qc_clustering.h5ad"
             ]
         ],
-        "timestamp": "2026-12-11T10:49:20.243596",
+        "timestamp": "2026-12-11T13:47:25.779775",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.3"

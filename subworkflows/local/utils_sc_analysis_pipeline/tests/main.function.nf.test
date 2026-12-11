@@ -307,7 +307,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null]
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null]
                 """
             }
         }
@@ -326,7 +326,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 30, neighbors_n_pcs: 30, cluster_neighbors: 'neighbors_pca']
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 30, neighbors_n_pcs: 30, cluster_neighbors: 'neighbors_pca', integration_methods: 'scvi', scvi_model: null]
                 """
             }
         }
@@ -345,7 +345,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: 60, cluster_neighbors: null]
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: 60, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null]
                 """
             }
         }
@@ -365,7 +365,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'none', doublet_removal: true, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null]
+                input[0] = [doublet_detection: 'none', doublet_removal: true, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null]
                 """
             }
         }
@@ -378,14 +378,192 @@ nextflow_function {
         }
     }
 
-    test("checkQcClusteringParameters: a --cluster_neighbors graph that is not built fails") {
+    test("checkQcClusteringParameters: --scvi_model without scvi fails") {
 
         function "checkQcClusteringParameters"
 
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_scvi']
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'harmony', scvi_model: 'model.pt']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--scvi_model requires scvi in --integration_methods.") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --scvi_model with scvi passes") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: 'scvi/model.pt']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: no integration method passes") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_pca', integration_methods: '', scvi_model: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --cluster_neighbors neighbors_scvi with harmony only fails, listing the built graphs") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_scvi', integration_methods: 'harmony', scvi_model: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_scvi' is not a neighbour graph this run builds; the built graphs are: neighbors_harmony, neighbors_pca. Leave out --cluster_neighbors to cluster on neighbors_harmony.") } }
+            )
+        }
+    }
+
+    test("integrationMethods: trimmed, lower case and unique, in the given order") {
+
+        function "integrationMethods"
+
+        when {
+            function {
+                """
+                input[0] = ' SCVI,harmony, scvi'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scvi', 'harmony'] }
+            )
+        }
+    }
+
+    test("integrationMethods: null is no method") {
+
+        function "integrationMethods"
+
+        when {
+            function {
+                """
+                input[0] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == [] }
+            )
+        }
+    }
+
+    test("integrationMethods: empty is no method") {
+
+        function "integrationMethods"
+
+        when {
+            function {
+                """
+                input[0] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == [] }
+            )
+        }
+    }
+
+    test("integrationMethods: none is no method") {
+
+        function "integrationMethods"
+
+        when {
+            function {
+                """
+                input[0] = 'none'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == [] }
+            )
+        }
+    }
+
+    test("integrationMethods: none with a method fails") {
+
+        function "integrationMethods"
+
+        when {
+            function {
+                """
+                input[0] = 'none,scvi'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--integration_methods none cannot be combined with integration methods") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --integration_methods none builds only the PCA graph") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_scvi', integration_methods: 'none', scvi_model: null]
                 """
             }
         }
@@ -398,14 +576,42 @@ nextflow_function {
         }
     }
 
-    test("qcClusteringGraphs: the PCA graph") {
+    test("qcClusteringGraphs: without methods only the PCA graph") {
 
         function "qcClusteringGraphs"
+
+        when {
+            function {
+                """
+                input[0] = []
+                """
+            }
+        }
 
         then {
             assertAll(
                 { assert function.success },
                 { assert function.result == ['neighbors_pca'] }
+            )
+        }
+    }
+
+    test("qcClusteringGraphs: scVI first, then Harmony, then the PCA graph") {
+
+        function "qcClusteringGraphs"
+
+        when {
+            function {
+                """
+                input[0] = ['harmony', 'scvi']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['neighbors_scvi', 'neighbors_harmony', 'neighbors_pca'] }
             )
         }
     }

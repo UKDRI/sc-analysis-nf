@@ -4,25 +4,34 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { LOAD_H5AD              } from '../subworkflows/local/load_h5ad'
-include { ADATA_ADDSAMPLE        } from '../modules/local/adata/addsample'
-include { ADATA_ADDMETADATA      } from '../modules/local/adata/addmetadata'
-include { QUALITY_CONTROL        } from '../subworkflows/local/quality_control'
-include { CELLTYPE_ASSIGNMENT    } from '../subworkflows/local/celltype_assignment'
-include { UNIFY                  } from '../subworkflows/local/unify'
-include { ADATA_MERGE            } from '../modules/local/adata/merge'
-include { SCANPY_LOGNORMALIZE    } from '../modules/local/scanpy/lognormalize'
-include { SCANPY_HVGS            } from '../modules/local/scanpy/hvgs'
-include { SCANPY_PCA             } from '../modules/local/scanpy/pca'
-include { SCANPY_NEIGHBORS       } from '../modules/local/scanpy/neighbors'
-include { SCANPY_UMAP            } from '../modules/local/scanpy/umap'
-include { SCANPY_LEIDEN          } from '../modules/local/scanpy/leiden'
-include { ADATA_PUBLISH          } from '../modules/local/adata/publish'
-include { CUSTOM_COLLATEVERSIONS } from '../modules/local/custom/collateversions'
-include { mergeForceObsCols      } from '../subworkflows/local/utils_sc_analysis_pipeline'
-include { orEmpty                } from '../subworkflows/local/utils_sc_analysis_pipeline'
-include { clusteringGraph        } from '../subworkflows/local/utils_sc_analysis_pipeline'
-include { qcClusteringGraphs     } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { LOAD_H5AD                                    } from '../subworkflows/local/load_h5ad'
+include { ADATA_ADDSAMPLE                              } from '../modules/local/adata/addsample'
+include { ADATA_ADDMETADATA                            } from '../modules/local/adata/addmetadata'
+include { QUALITY_CONTROL                              } from '../subworkflows/local/quality_control'
+include { CELLTYPE_ASSIGNMENT                          } from '../subworkflows/local/celltype_assignment'
+include { UNIFY                                        } from '../subworkflows/local/unify'
+include { ADATA_MERGE                                  } from '../modules/local/adata/merge'
+include { SCANPY_LOGNORMALIZE                          } from '../modules/local/scanpy/lognormalize'
+include { SCANPY_HVGS                                  } from '../modules/local/scanpy/hvgs'
+include { SCANPY_PCA                                   } from '../modules/local/scanpy/pca'
+include { SCANPY_HARMONY                               } from '../modules/local/scanpy/harmony'
+include { SCVI_INTEGRATION                             } from '../subworkflows/local/scvi_integration'
+include { SCVITOOLS_SCANVI                             } from '../modules/local/scvitools/scanvi'
+include { ADATA_ADD_OBS_OBSM                           } from '../modules/local/adata/add_obs_obsm'
+include { SCANPY_NEIGHBORS                             } from '../modules/local/scanpy/neighbors'
+include { SCANPY_UMAP                                  } from '../modules/local/scanpy/umap'
+include { SCANPY_NEIGHBORS as SCANPY_NEIGHBORS_SCVI    } from '../modules/local/scanpy/neighbors'
+include { SCANPY_UMAP as SCANPY_UMAP_SCVI              } from '../modules/local/scanpy/umap'
+include { SCANPY_NEIGHBORS as SCANPY_NEIGHBORS_HARMONY } from '../modules/local/scanpy/neighbors'
+include { SCANPY_UMAP as SCANPY_UMAP_HARMONY           } from '../modules/local/scanpy/umap'
+include { SCANPY_LEIDEN                                } from '../modules/local/scanpy/leiden'
+include { ADATA_PUBLISH                                } from '../modules/local/adata/publish'
+include { CUSTOM_COLLATEVERSIONS                       } from '../modules/local/custom/collateversions'
+include { mergeForceObsCols                            } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { orEmpty                                      } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { clusteringGraph                              } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { qcClusteringGraphs                           } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { integrationMethods                           } from '../subworkflows/local/utils_sc_analysis_pipeline'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -61,6 +70,13 @@ workflow QC_CLUSTERING {
     neighbors_n_pcs               // integer or null: principal components of the PCA neighbour graph; null for all
     clustering_resolutions        //  string: Leiden resolutions, comma-separated
     cluster_neighbors             //  string: neighbour graph Leiden clusters on, or null for the default graph
+    integration_methods           //  string: 'scvi' and/or 'harmony', comma-separated; 'none', '' or null for none
+    integration_hvgs              // integer: number of HVGs selected per batch for scVI (0 automatic, negative all genes)
+    scvi_model                    //  string: pre-trained scVI model (.pt) to map the cells onto, or null
+    scvi_categorical_covariates   //  string: categorical covariates of scVI (ignored by the scANVI query; obs columns), comma-separated, or null
+    scvi_continuous_covariates    //  string: continuous covariates of scVI (ignored by the scANVI query; obs columns), comma-separated, or null
+    scvi                          //     map: scVI / scANVI settings [n_latent:, n_hidden:, n_layers:, dispersion:, gene_likelihood:, max_epochs: integer or null, query_max_epochs:]
+    scanvi_model                  //  string: pre-trained scANVI model (.pt) for label transfer, or null for none
     project_name                  //  string: prefix of the stage's result file name, or null
     figure                        //     map: plot settings [width: float or '', height: float or '', dpi:, fontsize:]
 
@@ -163,27 +179,146 @@ workflow QC_CLUSTERING {
     ch_versions = ch_versions.mix(pca.versions)
 
     //
+    // The integration methods, the neighbour graphs they give and the graph Leiden clusters on
+    // (PIPELINE_INITIALISATION has checked the combination)
+    //
+    def methods = integrationMethods(integration_methods)
+    def cluster_graph = clusteringGraph(cluster_neighbors, qcClusteringGraphs(methods))
+
+    //
+    // MODULE: Harmony on the PCA, per batch (slim fragment with obsm['X_pca_harmony'])
+    //
+    ch_fragments    = channel.empty()
+    ch_harmony_h5ad = channel.empty()
+    if (methods.contains('harmony')) {
+        harmony = SCANPY_HARMONY(pca.h5ad, 'batch')
+        ch_versions     = ch_versions.mix(harmony.versions)
+        ch_fragments    = ch_fragments.mix(harmony.h5ad)
+        ch_harmony_h5ad = harmony.h5ad
+    }
+
+    //
+    // SUBWORKFLOW: scVI on the counts of the log-normalised object, trained or a query onto
+    // --scvi_model (slim fragment with obsm['X_scvi'])
+    //
+    ch_integration_hvg_h5ad = channel.empty()
+    ch_scvi_h5ad            = channel.empty()
+    ch_scvi_model           = channel.empty()
+    if (methods.contains('scvi')) {
+        scvi_integration = SCVI_INTEGRATION(
+            normalized.h5ad,
+            integration_hvgs,
+            hvg_flavor,
+            hvg_span,
+            scvi,
+            scvi_categorical_covariates,
+            scvi_continuous_covariates,
+            scvi_model,
+        )
+        ch_versions             = ch_versions.mix(scvi_integration.versions)
+        ch_fragments            = ch_fragments.mix(scvi_integration.scvi_h5ad)
+        ch_integration_hvg_h5ad = scvi_integration.hvg_h5ad
+        ch_scvi_h5ad            = scvi_integration.scvi_h5ad
+        ch_scvi_model           = scvi_integration.scvi_model
+    }
+
+    //
+    // MODULE: scANVI label transfer with --scanvi_model: the cells (all genes, their counts)
+    // mapped onto the model, their labels predicted in obs 'scanvi:<model>' (model: the folder
+    // of --scanvi_model), their own labels kept in 'label_input' (slim fragment, also with
+    // obsm['X_scanvi']). Independent of the integration methods
+    //
+    ch_scanvi_h5ad  = channel.empty()
+    ch_scanvi_model = channel.empty()
+    if (scanvi_model) {
+        scanvi = SCVITOOLS_SCANVI(
+            normalized.h5ad,
+            file(scanvi_model, checkIfExists: true),
+            'query',
+            'batch',
+            'label',
+            'unknown',
+            orEmpty(scvi_categorical_covariates),
+            orEmpty(scvi_continuous_covariates),
+            file(scanvi_model).parent.name,
+            scvi,
+        )
+        ch_versions     = ch_versions.mix(scanvi.versions)
+        ch_fragments    = ch_fragments.mix(scanvi.h5ad)
+        ch_scanvi_h5ad  = scanvi.h5ad
+        ch_scanvi_model = scanvi.model
+    }
+
+    //
+    // MODULE: the integration and scANVI fragments added to the PCA object (keyed on meta.id; cut
+    // to the cells every fragment has, e.g. without the cells scVI dropped for having no
+    // counts). Without integration methods and scANVI the PCA object goes on as it is
+    //
+    ch_integrated      = pca.h5ad
+    ch_integrated_h5ad = channel.empty()
+    if (methods || scanvi_model) {
+        integrated = ADATA_ADD_OBS_OBSM(
+            pca.h5ad
+                .map { meta, h5ad -> [meta.id, [meta, h5ad]] }
+                .join(ch_fragments.map { meta, fragment -> [meta.id, fragment] }.groupBy(), remainder: true)
+                .map { id, base, fragments ->
+                    if (base == null) {
+                        error("Integration fragment for unknown object ${id}")
+                    }
+                    def (meta, h5ad) = base
+                    [meta, h5ad, (fragments ?: []).toSorted { fragment -> fragment.name }]
+                }
+        )
+        ch_versions        = ch_versions.mix(integrated.versions)
+        ch_integrated      = integrated.h5ad
+        ch_integrated_h5ad = integrated.h5ad
+    }
+
+    //
     // MODULE: the PCA neighbour graph (uns['neighbors_pca'] and its obsp matrices)
     //
-    neighbors = SCANPY_NEIGHBORS(pca.h5ad, 'X_pca', 'neighbors_pca', orEmpty(neighbors_n_pcs))
+    neighbors = SCANPY_NEIGHBORS(ch_integrated, 'X_pca', 'neighbors_pca', orEmpty(neighbors_n_pcs))
     ch_versions = ch_versions.mix(neighbors.versions)
 
     //
-    // MODULE: UMAP on the PCA graph (obsm['X_umap_pca'], and its alias X_umap)
+    // MODULE: UMAP on the PCA graph (obsm['X_umap_pca']; copied to X_umap when Leiden clusters
+    // on this graph)
     //
-    umap = SCANPY_UMAP(neighbors.h5ad, 'neighbors_pca', 'X_umap_pca')
-    ch_versions = ch_versions.mix(umap.versions)
+    umap = SCANPY_UMAP(neighbors.h5ad, 'neighbors_pca', 'X_umap_pca', cluster_graph == 'neighbors_pca' ? 'X_umap' : '')
+    ch_versions       = ch_versions.mix(umap.versions)
+    ch_graphs         = umap.h5ad
+    ch_neighbors_h5ad = neighbors.h5ad
+    ch_umap_h5ad      = umap.h5ad
+
+    //
+    // MODULE: the scVI neighbour graph and its UMAP (neighbors_scvi, obsm['X_umap_scvi'])
+    //
+    if (methods.contains('scvi')) {
+        neighbors_scvi = SCANPY_NEIGHBORS_SCVI(ch_graphs, 'X_scvi', 'neighbors_scvi', '')
+        umap_scvi = SCANPY_UMAP_SCVI(neighbors_scvi.h5ad, 'neighbors_scvi', 'X_umap_scvi', cluster_graph == 'neighbors_scvi' ? 'X_umap' : '')
+        ch_versions       = ch_versions.mix(neighbors_scvi.versions, umap_scvi.versions)
+        ch_graphs         = umap_scvi.h5ad
+        ch_neighbors_h5ad = ch_neighbors_h5ad.mix(neighbors_scvi.h5ad)
+        ch_umap_h5ad      = ch_umap_h5ad.mix(umap_scvi.h5ad)
+    }
+
+    //
+    // MODULE: the Harmony neighbour graph and its UMAP (neighbors_harmony, obsm['X_umap_harmony'])
+    //
+    if (methods.contains('harmony')) {
+        neighbors_harmony = SCANPY_NEIGHBORS_HARMONY(ch_graphs, 'X_pca_harmony', 'neighbors_harmony', '')
+        umap_harmony = SCANPY_UMAP_HARMONY(neighbors_harmony.h5ad, 'neighbors_harmony', 'X_umap_harmony', cluster_graph == 'neighbors_harmony' ? 'X_umap' : '')
+        ch_versions       = ch_versions.mix(neighbors_harmony.versions, umap_harmony.versions)
+        ch_graphs         = umap_harmony.h5ad
+        ch_neighbors_h5ad = ch_neighbors_h5ad.mix(neighbors_harmony.h5ad)
+        ch_umap_h5ad      = ch_umap_h5ad.mix(umap_harmony.h5ad)
+    }
 
     //
     // MODULE: Leiden clustering on --cluster_neighbors, or on the default graph (obs
     // 'leiden_<resolution>', and 'leiden' for the first resolution)
     //
-    leiden = SCANPY_LEIDEN(
-        umap.h5ad,
-        clustering_resolutions,
-        'leiden',
-        clusteringGraph(cluster_neighbors, qcClusteringGraphs()),
-    )
+    leiden = SCANPY_LEIDEN(ch_graphs, clustering_resolutions, 'leiden', cluster_graph)
     ch_versions = ch_versions.mix(leiden.versions)
 
     //
@@ -200,27 +335,34 @@ workflow QC_CLUSTERING {
     collated = CUSTOM_COLLATEVERSIONS(ch_versions.collect(), 'qc_clustering')
 
     emit:
-    converted_h5ad     = load.converted       // channel: [ val(meta), path(h5ad) ], converted inputs (intermediate)
-    sample_h5ad        = sample.h5ad          // channel: [ val(meta), path(h5ad) ], with obs['sample'] (intermediate)
-    metadata_h5ad      = ch_metadata_h5ad     // channel: [ val(meta), path(h5ad) ], with --metadata (intermediate)
-    qc_raw_h5ad        = qc.qc_raw_h5ad       // channel: [ val(meta), path(h5ad) ], with the QC metrics (intermediate)
-    qc_raw_plots       = qc.qc_raw_plots      // channel: [ val(meta), path(png) ], QC plots per sample
-    scrublet_h5ad      = qc.scrublet_h5ad     // channel: [ val(meta), path(h5ad) ] (intermediate)
-    scrublet_plots     = qc.scrublet_plots    // channel: [ val(meta), path(png) ], scrublet's plot per sample
-    dedoubleted_h5ad   = qc.dedoubleted_h5ad  // channel: [ val(meta), path(h5ad) ] (intermediate)
-    decontx_h5ad       = qc.decontx_h5ad      // channel: [ val(meta), path(h5ad) ] (intermediate)
-    qc_h5ad            = qc.h5ad              // channel: [ val(meta), path(h5ad) ], after all QC steps (intermediate)
-    sizes              = qc.sizes             // channel: [ val(meta), path(tsv) ], cells per sample and QC step
-    celltypist_h5ad    = celltypes.annotated  // channel: [ val(meta), path(h5ad) ], with the CellTypist predictions (intermediate); empty without --celltypist_model
-    unified_h5ad       = unify.h5ad           // channel: [ val(meta), path(h5ad) ], unified per sample (intermediate)
-    upset_plots        = unify.plots          // channel: [ val(meta), path(png) ], UpSet plot of the genes of the samples
-    merged_h5ad        = merged.h5ad          // channel: [ val(meta), path(h5ad) ], all samples on their shared genes (intermediate)
-    normalized_h5ad    = normalized.h5ad      // channel: [ val(meta), path(h5ad) ], log-normalised (intermediate)
-    hvg_h5ad           = hvgs.h5ad            // channel: [ val(meta), path(h5ad) ], with var['highly_variable'] (intermediate)
-    pca_h5ad           = pca.h5ad             // channel: [ val(meta), path(h5ad) ], with obsm['X_pca'] (intermediate)
-    neighbors_h5ad     = neighbors.h5ad       // channel: [ val(meta), path(h5ad) ], with the graph neighbors_pca (intermediate)
-    umap_h5ad          = umap.h5ad            // channel: [ val(meta), path(h5ad) ], with obsm['X_umap_pca'] and ['X_umap'] (intermediate)
-    leiden_h5ad        = leiden.h5ad          // channel: [ val(meta), path(h5ad) ], with the Leiden clusters in obs (intermediate)
-    qc_clustering_h5ad = published.h5ad       // channel: [ val(meta), path(h5ad) ], the stage's result, [<project_name>_]qc_clustering.h5ad
-    versions           = collated.yml         // channel: path(qc_clustering_software_mqc_versions.yml)
+    converted_h5ad       = load.converted          // channel: [ val(meta), path(h5ad) ], converted inputs (intermediate)
+    sample_h5ad          = sample.h5ad             // channel: [ val(meta), path(h5ad) ], with obs['sample'] (intermediate)
+    metadata_h5ad        = ch_metadata_h5ad        // channel: [ val(meta), path(h5ad) ], with --metadata (intermediate)
+    qc_raw_h5ad          = qc.qc_raw_h5ad          // channel: [ val(meta), path(h5ad) ], with the QC metrics (intermediate)
+    qc_raw_plots         = qc.qc_raw_plots         // channel: [ val(meta), path(png) ], QC plots per sample
+    scrublet_h5ad        = qc.scrublet_h5ad        // channel: [ val(meta), path(h5ad) ] (intermediate)
+    scrublet_plots       = qc.scrublet_plots       // channel: [ val(meta), path(png) ], scrublet's plot per sample
+    dedoubleted_h5ad     = qc.dedoubleted_h5ad     // channel: [ val(meta), path(h5ad) ] (intermediate)
+    decontx_h5ad         = qc.decontx_h5ad         // channel: [ val(meta), path(h5ad) ] (intermediate)
+    qc_h5ad              = qc.h5ad                 // channel: [ val(meta), path(h5ad) ], after all QC steps (intermediate)
+    sizes                = qc.sizes                // channel: [ val(meta), path(tsv) ], cells per sample and QC step
+    celltypist_h5ad      = celltypes.annotated     // channel: [ val(meta), path(h5ad) ], with the CellTypist predictions (intermediate); empty without --celltypist_model
+    unified_h5ad         = unify.h5ad              // channel: [ val(meta), path(h5ad) ], unified per sample (intermediate)
+    upset_plots          = unify.plots             // channel: [ val(meta), path(png) ], UpSet plot of the genes of the samples
+    merged_h5ad          = merged.h5ad             // channel: [ val(meta), path(h5ad) ], all samples on their shared genes (intermediate)
+    normalized_h5ad      = normalized.h5ad         // channel: [ val(meta), path(h5ad) ], log-normalised (intermediate)
+    hvg_h5ad             = hvgs.h5ad               // channel: [ val(meta), path(h5ad) ], with var['highly_variable'] (intermediate)
+    pca_h5ad             = pca.h5ad                // channel: [ val(meta), path(h5ad) ], with obsm['X_pca'] (intermediate)
+    integration_hvg_h5ad = ch_integration_hvg_h5ad // channel: [ val(meta), path(h5ad) ], scVI's input, subset to the HVGs per batch (intermediate); empty without scvi or with --scvi_model
+    harmony_h5ad         = ch_harmony_h5ad         // channel: [ val(meta), path(h5ad) ], fragment with obsm['X_pca_harmony'] (intermediate); empty without harmony
+    scvi_h5ad            = ch_scvi_h5ad            // channel: [ val(meta), path(h5ad) ], fragment with obsm['X_scvi'] (intermediate); empty without scvi
+    scanvi_h5ad          = ch_scanvi_h5ad          // channel: [ val(meta), path(h5ad) ], fragment with obsm['X_scanvi'] and the predictions (intermediate); empty without --scanvi_model
+    scvi_model           = ch_scvi_model           // channel: [ val(meta), path(model.pt) ], the scVI model; empty without scvi
+    scanvi_model         = ch_scanvi_model         // channel: [ val(meta), path(model.pt) ], the scANVI model after the query; empty without --scanvi_model
+    integrated_h5ad      = ch_integrated_h5ad      // channel: [ val(meta), path(h5ad) ], the PCA object with the integration and scANVI results (intermediate); empty without both
+    neighbors_h5ad       = ch_neighbors_h5ad       // channel: [ val(meta), path(h5ad) ], with the graph neighbors_pca, _scvi or _harmony, one each (intermediate)
+    umap_h5ad            = ch_umap_h5ad            // channel: [ val(meta), path(h5ad) ], with obsm['X_umap_pca'], _scvi or _harmony, one each (intermediate)
+    leiden_h5ad          = leiden.h5ad             // channel: [ val(meta), path(h5ad) ], with the Leiden clusters in obs (intermediate)
+    qc_clustering_h5ad   = published.h5ad          // channel: [ val(meta), path(h5ad) ], the stage's result, [<project_name>_]qc_clustering.h5ad
+    versions             = collated.yml            // channel: path(qc_clustering_software_mqc_versions.yml)
 }

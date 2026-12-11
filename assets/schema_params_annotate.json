@@ -67,6 +67,22 @@
                 }
             }
         },
+        "reference_mapping_options": {
+            "title": "Reference mapping options",
+            "type": "object",
+            "fa_icon": "fas fa-map-marked-alt",
+            "description": "Mapping cells onto a pre-trained scVI or scANVI model (`--scvi_model`, `--scanvi_model`).",
+            "properties": {
+                "scvi_query_max_epochs": {
+                    "type": "integer",
+                    "default": 100,
+                    "minimum": 1,
+                    "description": "Maximum number of epochs to map cells onto a pre-trained scVI or scANVI model",
+                    "help_text": "scArches fine-tuning of the model on the query cells, without early stopping.",
+                    "fa_icon": "fas fa-redo"
+                }
+            }
+        },
         "celltype_annotation_options": {
             "title": "Cell type annotation options",
             "type": "object",
@@ -79,6 +95,15 @@
                     "description": "CellTypist models: built-in model names and/or local .pkl files",
                     "help_text": "Separate multiple models with a comma, without spaces. An entry is either the name of a built-in model, which is downloaded (available models are listed [here](https://www.celltypist.org/models)), or a local model file: any entry that ends in `.pkl` or contains a `/`, e.g. a model written by `--stage train_models`. Names and files can be mixed, e.g. `Adult_Human_PrefrontalCortex,models/celltypist/my_ref.pkl`. The predictions are written to the obs columns `celltypist:<model>` and `celltypist:<model>:conf`, where `<model>` is the model name or the file name without `.pkl`. Unset, CellTypist does not run.",
                     "fa_icon": "fas fa-tag"
+                },
+                "scanvi_model": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.pt$",
+                    "description": "Pre-trained scANVI model (.pt) for label transfer",
+                    "help_text": "The cells (all genes, their raw counts) are mapped onto this model (scArches fine-tuning for at most `--scvi_query_max_epochs` epochs) and their labels are predicted, in the obs columns `scanvi:<model>` and `scanvi:<model>:conf`, where `<model>` is the name of the directory containing the model file; the scANVI latent space goes to obsm `X_scanvi`. If the data has the model's label column (`labels_key`), its values are kept in `label_input`. Cells without counts on the model's genes are left out, which removes them from the stage's output. Unset, scANVI does not run.",
+                    "fa_icon": "fas fa-file-import"
                 }
             }
         },
@@ -211,6 +236,9 @@
     "allOf": [
         {
             "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/reference_mapping_options"
         },
         {
             "$ref": "#/$defs/celltype_annotation_options"

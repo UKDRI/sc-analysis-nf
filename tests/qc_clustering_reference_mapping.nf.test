@@ -1,0 +1,112 @@
+nextflow_pipeline {
+
+    name "Test pipeline: --stage qc_clustering with reference mapping"
+    script "../main.nf"
+    tag "pipeline"
+    tag "qc_clustering"
+    tag "qc_clustering_reference_mapping"
+
+    // The test profile (tests/data/samplesheet.csv) with scVI only, the cells mapped onto the
+    // committed reference model tests/data/models/scvi_small/model.pt (--scvi_model) instead of
+    // training one, and scANVI label transfer with tests/data/models/scanvi_small/model.pt
+    // (--scanvi_model; tests/data/models/make_models.py). The query keeps all genes (no
+    // integration HVGs), and the scANVI predictions are named after the folder of the scANVI
+    // model. Keys only, never coordinates or labels.
+
+    test("-profile test --scvi_model --scanvi_model") {
+
+        when {
+            params {
+                outdir                = "$outputDir"
+                save_intermediates    = true
+                integration_methods   = 'scvi'
+                // two query fits on the runners' 2 CPUs
+                scvi_query_max_epochs = 5
+                scvi_model            = "${baseDir}/tests/data/models/scvi_small/model.pt"
+                scanvi_model          = "${baseDir}/tests/data/models/scanvi_small/model.pt"
+            }
+        }
+
+        then {
+            def result = anndata("$outputDir/qc_clustering.h5ad")
+            def result_obsm = { key ->
+                new io.jhdf.HdfFile(new File("$outputDir/qc_clustering.h5ad")).withCloseable { hdf ->
+                    hdf.getDatasetByPath("obsm/${key}").getData().collect { row -> row as List }
+                }
+            }
+            assertAll(
+                { assert workflow.success },
+                // no HVG subset for the query
+                { assert !path("$outputDir/combine/integrate/input_hvg").exists() },
+                { assert ['X_scvi', 'X_umap_scvi', 'X_scanvi', 'X_umap'].every { key -> key in result.obsm } },
+                { assert !('X_pca_harmony' in result.obsm) },
+                // the predictions of the scanvi_small model and the cells' own labels
+                { assert ['scanvi:scanvi_small', 'scanvi:scanvi_small:conf', 'label_input'].every { col -> col in result.obs.colnames } },
+                { assert !('scanvi:labels' in result.obs.colnames) },
+                { assert !('X_emb' in result.obsm) },
+                { assert !result.obs.colnames.any { col -> col.startsWith('_scvi') } },
+                { assert ['neighbors_pca', 'neighbors_scvi'].every { key -> key in result.uns } },
+                // X_umap is the UMAP of the clustering graph, the default neighbors_scvi
+                { assert result_obsm('X_umap') == result_obsm('X_umap_scvi') },
+                // the query models, published
+                { assert path("$outputDir/combine/integrate/scvi/model.pt").exists() },
+                { assert path("$outputDir/combine/integrate/scanvi/model.pt").exists() }
+            )
+        }
+    }
+
+    test("-profile test --scvi_model --scanvi_model -stub") {
+
+        options "-stub"
+
+        when {
+            params {
+                outdir              = "$outputDir"
+                integration_methods = 'scvi'
+                scvi_model          = "${baseDir}/tests/data/models/scvi_small/model.pt"
+                scanvi_model        = "${baseDir}/tests/data/models/scanvi_small/model.pt"
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.trace.succeeded().size(),
+                    removeNextflowVersion("$outputDir/pipeline_info/qc_clustering_software_mqc_versions.yml"),
+                    stable_name
+                ).match() },
+                // no integration HVGs with --scvi_model
+                { assert !workflow.trace.tasks().any { task -> task.name.contains('SCVI_INTEGRATION:SCANPY_HVGS') } },
+                { assert path("$outputDir/combine/integrate/scvi/model.pt").exists() },
+                { assert path("$outputDir/combine/integrate/scanvi/model.pt").exists() }
+            )
+        }
+    }
+
+    test("-profile test --integration_methods harmony --scanvi_model -stub") {
+
+        // scANVI label transfer without scVI
+        options "-stub"
+
+        when {
+            params {
+                outdir              = "$outputDir"
+                integration_methods = 'harmony'
+                scanvi_model        = "${baseDir}/tests/data/models/scanvi_small/model.pt"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert workflow.trace.tasks().any { task -> task.name.contains('SCVITOOLS_SCANVI') } },
+                { assert workflow.trace.tasks().any { task -> task.name.contains('SCANPY_HARMONY') } },
+                { assert !workflow.trace.tasks().any { task -> task.name.contains('SCVITOOLS_SCVI') } },
+                { assert path("$outputDir/combine/integrate/scanvi/model.pt").exists() },
+                { assert !path("$outputDir/combine/integrate/scvi").exists() }
+            )
+        }
+    }
+}

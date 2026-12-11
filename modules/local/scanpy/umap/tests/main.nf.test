@@ -13,7 +13,7 @@ nextflow_process {
     // genes, through SCANPY_LOGNORMALIZE, SCANPY_HVGS (500, seurat_v3, span 1.0), SCANPY_PCA (50
     // components) and SCANPY_NEIGHBORS (neighbors_pca on X_pca). Coordinates depend on the BLAS
     // library, so only keys and shapes are asserted.
-    // Inputs: [meta, h5ad], neighbors_key, key_added
+    // Inputs: [meta, h5ad], neighbors_key, key_added, alias_key
 
     setup {
         run("SCANPY_LOGNORMALIZE") {
@@ -64,14 +64,13 @@ nextflow_process {
 
     test("UMAP on the PCA graph, with the alias X_umap") {
 
-        config "./alias.config"
-
         when {
             process {
                 """
                 input[0] = SCANPY_NEIGHBORS.out.h5ad
                 input[1] = 'neighbors_pca'
                 input[2] = 'X_umap_pca'
+                input[3] = 'X_umap'
                 """
             }
         }
@@ -106,6 +105,7 @@ nextflow_process {
                 input[0] = SCANPY_NEIGHBORS.out.h5ad
                 input[1] = 'neighbors_pca'
                 input[2] = 'X_umap_pca'
+                input[3] = ''
                 """
             }
         }
@@ -129,6 +129,7 @@ nextflow_process {
                 input[0] = SCANPY_NEIGHBORS.out.h5ad
                 input[1] = 'neighbors_pca'
                 input[2] = 'X_umap_pca'
+                input[3] = 'X_umap'
                 """
             }
         }

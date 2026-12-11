@@ -1,0 +1,72 @@
+{
+    "scratch: counts layer, a categorical covariate, cells without counts removed": {
+        "content": [
+            "test_scvi.h5ad",
+            "model.pt",
+            "test_scvi_model",
+            {
+                "SCVITOOLS_SCVI": {
+                    "anndata": "0.12.1",
+                    "pandas": "2.3.1",
+                    "python": "3.13.5",
+                    "scvi-tools": "1.3.3",
+                    "torch": "2.7.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-11T13:57:44.193202",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "scratch - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_scvi.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "model.pt:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "2": [
+                    "versions.yml:md5,809843412940ac2850e43f4ca6d19180"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_scvi.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "model": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "model.pt:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,809843412940ac2850e43f4ca6d19180"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-11T13:58:08.941926",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

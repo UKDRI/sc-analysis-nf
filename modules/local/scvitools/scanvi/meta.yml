@@ -1,0 +1,99 @@
+name: "scvitools_scanvi"
+description: |
+  scANVI latent space and label predictions from the raw counts (layers["counts"], else X), in
+  one of three modes: 'from_scvi' (a scANVI model initialised from a scVI model and trained on
+  the input's labels), 'query' (the cells are mapped onto a reference scANVI model with scArches;
+  the input's own labels are hidden from the model and kept as obs label_input; the query must
+  have at least half of the model's genes, a warning below 80 %) or 'scratch' (a scANVI model
+  trained from scratch on the labels). Cells without counts on the genes the model reads are
+  removed with a warning. Writes a fragment h5ad with obsm X_scanvi and obs scanvi:<model_name>
+  (most likely label) and scanvi:<model_name>:conf (its probability), which ADATA_ADD_OBS_OBSM
+  adds to the object, and the trained model (model.pt). Seed 0 and deterministic algorithms;
+  uses the GPU when the task has an accelerator (-profile gpu). 'query' is label transfer with a
+  pre-trained scANVI model (--scanvi_model); 'from_scvi' and 'scratch' train reference models.
+keywords:
+  - scanvi
+  - label transfer
+  - cell-type-annotation
+  - reference mapping
+  - single-cell
+tools:
+  - scvi-tools:
+      description: Deep probabilistic analysis of single-cell omics data
+      homepage: https://scvi-tools.org
+      documentation: https://docs.scvi-tools.org
+      tool_dev_url: https://github.com/scverse/scvi-tools
+      doi: 10.1038/s41587-021-01206-w
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scvi-tools
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: AnnData object with raw counts in layers["counts"] or X
+        pattern: "*.h5ad"
+  - reference_model:
+      type: file
+      description: |
+        Staged as reference_model/model.pt: the scVI model to start from ('from_scvi'), the
+        reference scANVI model ('query'), or [] ('scratch')
+      pattern: "*.pt"
+  - mode:
+      type: string
+      description: "'from_scvi', 'query' or 'scratch'"
+  - batch_col:
+      type: string
+      description: obs column with the batches ('scratch'; the other modes use the model's)
+  - label_col:
+      type: string
+      description: obs column with the labels ('from_scvi' and 'scratch'; 'query' uses the model's)
+  - unknown_label:
+      type: string
+      description: Label of the unlabelled cells ('from_scvi' and 'scratch')
+  - categorical_covariates:
+      type: string
+      description: Comma-separated obs columns of categorical covariates, '' for none ('scratch')
+  - continuous_covariates:
+      type: string
+      description: Comma-separated obs columns of continuous covariates, '' for none ('scratch')
+  - model_name:
+      type: string
+      description: Name in the prediction columns scanvi:<model_name> and scanvi:<model_name>:conf
+  - scvi:
+      type: map
+      description: |
+        Model and training settings: n_latent, n_hidden, n_layers, dispersion, gene_likelihood
+        ('scratch'), max_epochs ('from_scvi' and 'scratch'; null or '' for the scvi-tools
+        heuristic) and query_max_epochs ('query')
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: |
+            Fragment h5ad: obsm X_scanvi, obs scanvi:<model_name>, scanvi:<model_name>:conf and,
+            in query mode, label_input, on the cells with counts; no var and no X
+          pattern: "*.h5ad"
+  model:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}_model/model.pt:
+          type: file
+          description: The trained scANVI model (without the AnnData)
+          pattern: "*.pt"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

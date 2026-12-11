@@ -6,10 +6,10 @@ anndata 0.12.2, pandas 2.3.2, numpy 2.2.6). Most modules run on the base image i
 (`docker.io/gcfntnu/scanpy@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44`, tag `1.11.4`).
 The images here add the tools the base does not ship.
 
-| Image                                           | Dockerfile                                            | Modules                                                       |
-| ----------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------- |
-| `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet`, `celltypes/celltypist`, `adata/upsetgenes` |
-| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`                                               |
+| Image                                           | Dockerfile                                            | Modules                                                                         |
+| ----------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet`, `celltypes/celltypist`, `adata/upsetgenes`, `scanpy/harmony` |
+| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`                                                                 |
 
 Pinned in the modules as `docker.io/nhecker/scanpy-ukdri-suite@sha256:4516240c15d5e8bf434497904741a6587d8327846f70ca7481843258abeab248`
 (tag `1.11.4-2`) and `docker.io/nhecker/seurat-ukdri-suite@sha256:3c60267acff7e270b9eb579f7c92aebbb55743b28608425efd3a16d0d6683eca`
@@ -22,7 +22,9 @@ pipeline moves. Tags are `<main tool version>-<build number>` (scanpy for `scanp
 `scanpy-ukdri-suite` contains: Quarto 1.9.38, celltypist 1.6.3, harmonypy 0.0.10, upsetplot 0.9.0,
 mygene 3.2.2, hugo-unifier 0.3.2, cosg 1.2.1, liana 1.6.1, pydeseq2 0.5.4, papermill 2.7.0, nbconvert 7.17.1,
 gprofiler-official 1.0.0 and, from `1.11.4-2` on, scikit-image 0.25.2 (for scrublet's automatic threshold).
-Packages of tools that are not ported (harmonypy, mygene, hugo-unifier) stay until a later rebuild.
+harmonypy is pinned to 0.0.10 on purpose: 0.1.0 and later return the corrected matrix as cells x PCs, and
+scanpy 1.11.4's `harmony_integrate` transposes it again. Packages of tools that are not ported (mygene,
+hugo-unifier) stay until a later rebuild.
 
 `1.11.4-2` is built from the same Dockerfile as `1.11.4-1` plus scikit-image, now `FROM` the base pinned by
 digest. What is guaranteed to be the same: the base image (same digest), Quarto, and every package pinned
@@ -51,6 +53,27 @@ character vectors containing `NA` as `nullable-string-array`, which anndata 0.12
 back (`allow_write_nullable_strings is False`). Packages of tools that are not ported (scds, SoupX, Seurat,
 glmGamPoi) stay until a later rebuild with a new tag.
 
+## scvi-tools images (`scvitools/scvi`, `scvitools/scanvi`)
+
+scVI and scANVI run on images that are not built here, chosen by `task.accelerator` (set by `-profile gpu`
+for the `process_gpu` label):
+
+| Use                              | Image (tag)                                                                            | Pinned as                                                                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CPU, Docker/Podman               | `community.wave.seqera.io/library/scvi-tools:1.3.3--df115aabdccb7d6b`                  | `community.wave.seqera.io/library/scvi-tools@sha256:551e3b44c38300767c20c993a8ef3203adc3fc2727cd4f56b3cc3fad4872b837`                                         |
+| CPU, Singularity/Apptainer       | `community.wave.seqera.io/library/scvi-tools:1.3.3--5f405cffe4bb52f5` (SIF)            | `https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/c8/c8764e4208e9639a54d636fc65c839c55dedbfd68def57baea90d1d2007d6a7f/data` (its SIF blob) |
+| GPU (`-profile gpu`), any engine | `ghcr.io/scverse/scvi-tools:py3.12-cu12-1.3.3-` (the trailing dash is part of the tag) | `ghcr.io/scverse/scvi-tools@sha256:f206c30548d66c4c6dde141edec820ce6e2fbd7c5b82419037dcbc87d02f1c72`                                                          |
+
+Both have scvi-tools 1.3.3, anndata 0.12.1, pandas 2.3.1, numpy 2.2.6 and lightning 2.5.2 (torch 2.7.1 on
+the CPU image), so they read and write h5ad files that the pipeline's anndata 0.12.2 reads; python is 3.13 (CPU)
+and 3.12 (GPU). Neither has scanpy, so the templates do not import it. The CPU image is a Wave conda image; its
+lock is <https://wave.seqera.io/v1alpha1/builds/bd-df115aabdccb7d6b_1/condalock>, and the modules'
+`environment.yml` pins its versions (pandas explicitly: anndata 0.12.x on conda-forge has no upper bound on
+pandas). The Singularity build of the same environment (manifest digest
+`sha256:ef73f2ad0e00b031dbaaad2765128c83958267646bac2d05171b0cadbb835af0`) is referenced by the URL of its SIF
+layer, as the fork and nf-core modules do: the URL is content-addressed, so it is as fixed as a digest, and
+Singularity/Apptainer download it as a file. The GPU image is built by scverse, not from this lock.
+
 ## Known differences between the images and conda
 
 Each module's `environment.yml` matches its image wherever conda can provide the image's version.
@@ -70,6 +93,13 @@ Where it cannot, the difference is accepted and listed here:
   do not assert on the predictions. The same goes for the PCA (`scanpy/pca`) and everything built on
   it: the neighbour graph, the UMAP coordinates and the Leiden clusters can differ between conda and
   the containers, so their tests assert keys, shapes and encodings, not values.
+
+- **scvi-tools (`scvitools/scvi`, `scvitools/scanvi`)**: the CPU image's numpy, scipy and pytorch use MKL
+  (`pytorch 2.7.1 cpu_mkl`); conda-forge on osx-arm64 gives the `cpu_generic` pytorch build and other BLAS
+  libraries, and the GPU image runs on CUDA. The package versions match the CPU image, but the latent spaces
+  (X_scvi, X_scanvi) and the scANVI predictions differ between conda, the CPU image and the GPU, so the tests
+  assert keys, shapes and cell counts, not values. `versions.yml` can report torch with a build suffix on the
+  GPU image (e.g. `2.7.1+cu126`).
 
 ## Build and push
 
@@ -101,7 +131,12 @@ with both a tag and digest are currently not supported"). The digest is what mak
 tag in the comment keeps the reference readable and lets `tests/containers/check_containers.sh` warn when
 the tag has moved to another digest. The comment line is exactly `// <image>:<tag>`, with nothing else on
 it; for an `oras://` reference it omits the scheme. A `container` with several images (a conditional) has one
-such comment line per digest-only image, directly above it, in the same order as the images.
+such comment line per digest-only image, directly above it, in the same order as the images. A Singularity
+image of the Seqera community registry referenced by its content-addressed blob URL
+(`https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/<xx>/<digest>/data`) counts as pinned
+and gets a comment too, naming the Singularity image's tag
+(`// community.wave.seqera.io/library/scvi-tools:1.3.3--5f405cffe4bb52f5`); the check warns when that tag's
+manifest no longer has the blob as its layer.
 
 ## Rules for a new or changed image
 

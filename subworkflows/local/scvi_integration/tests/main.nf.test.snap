@@ -1,0 +1,122 @@
+{
+    "reference mapping onto the scVI model": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "merged"
+                    },
+                    "merged_scvi.h5ad"
+                ]
+            ],
+            [
+                {
+                    "SCVI_INTEGRATION:SCVITOOLS_SCVI": {
+                        "anndata": "0.12.1",
+                        "pandas": "2.3.1",
+                        "python": "3.13.5",
+                        "scvi-tools": "1.3.3",
+                        "torch": "2.7.1"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-11T14:46:41.233574",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "scVI on the HVGs per batch": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "merged"
+                    },
+                    "merged_scvi.h5ad"
+                ]
+            ],
+            [
+                [
+                    {
+                        "id": "merged"
+                    },
+                    "merged_integration_hvg.h5ad"
+                ]
+            ],
+            [
+                {
+                    "SCVI_INTEGRATION:SCANPY_HVGS": {
+                        "python": "3.11.11",
+                        "scanpy": "1.11.4"
+                    }
+                },
+                {
+                    "SCVI_INTEGRATION:SCVITOOLS_SCVI": {
+                        "anndata": "0.12.1",
+                        "pandas": "2.3.1",
+                        "python": "3.13.5",
+                        "scvi-tools": "1.3.3",
+                        "torch": "2.7.1"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-11T14:45:24.360367",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "scVI - stub": {
+        "content": [
+            [
+                [
+                    {
+                        "id": "merged"
+                    },
+                    "merged_scvi.h5ad"
+                ]
+            ],
+            [
+                [
+                    {
+                        "id": "merged"
+                    },
+                    "model.pt"
+                ]
+            ],
+            [
+                [
+                    {
+                        "id": "merged"
+                    },
+                    "merged_integration_hvg.h5ad"
+                ]
+            ],
+            [
+                {
+                    "SCVI_INTEGRATION:SCANPY_HVGS": {
+                        "python": "stub",
+                        "scanpy": "stub"
+                    }
+                },
+                {
+                    "SCVI_INTEGRATION:SCVITOOLS_SCVI": {
+                        "python": "stub",
+                        "scvi-tools": "stub",
+                        "anndata": "stub",
+                        "pandas": "stub",
+                        "torch": "stub"
+                    }
+                }
+            ]
+        ],
+        "timestamp": "2026-12-11T14:46:47.085658",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

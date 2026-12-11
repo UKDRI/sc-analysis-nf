@@ -1,0 +1,53 @@
+{
+    "Harmony on the PCA": {
+        "content": [
+            "test_harmony.h5ad",
+            {
+                "SCANPY_HARMONY": {
+                    "anndata": "0.12.2",
+                    "harmonypy": "0.0.10",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                }
+            }
+        ],
+        "timestamp": "2026-12-11T13:52:41.819874",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "Harmony on the PCA - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_harmony.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,4a7b00e9ad6e616a74aa4b3d4c6f068d"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_harmony.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,4a7b00e9ad6e616a74aa4b3d4c6f068d"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-11T13:53:02.048711",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

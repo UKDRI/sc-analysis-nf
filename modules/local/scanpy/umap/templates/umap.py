@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """UMAP on a neighbour graph, stored in obsm[key_added] rounded to 10 decimals, and as a copy in
-obsm[alias_key] when ext.alias_key is set.
+obsm[alias_key] when alias_key is not ''.
 
 Port of the fork's SCANPY_UMAP with the same computation (the object is opened backed, so X stays
 on disk during the computation). Changes: the obsm .pkl side output (read by nothing) is dropped;
 the output name is checked against the input's; the default prefix is '<meta.id>_umap' (was
-'<meta.id>').
+'<meta.id>'); the alias key is an input instead of ext.alias_key, because the workflow chooses it
+from the parameters (the UMAP of the clustering graph gets 'X_umap').
 """
 
 import os
@@ -32,7 +33,7 @@ prefix = "${prefix}"
 neighbors_key = "${neighbors_key}"
 key_added = "${key_added}"
 # Optional copy under a second key, e.g. X_umap for tools such as sc.pl.umap that expect it
-alias_key = "${task.ext.alias_key ?: ''}"
+alias_key = "${alias_key}"
 # Fixed seed keeps the UMAP reproducible between runs
 random_state = 0
 # Rounding the coordinates keeps output hashes stable

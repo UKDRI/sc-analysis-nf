@@ -302,10 +302,10 @@ later as a `DESIGN.md` change.
 - **GPU switch: `task.accelerator`, never `ext.use_gpu`.** A GPU-capable module (scVI / scANVI)
   uses `label 'process_gpu'`; `conf/base.config` sets only `accelerator` there under
   `-profile gpu` (nf-core 4.2.2 dropped `ext.use_gpu`). The module switches on it:
-  `container "${task.accelerator ? '<gpu image>' : '<cpu image>'}"`, and in `script:`
-  `use_gpu = task.accelerator ? 'true' : 'false'`, which the template reads as
-  `"${use_gpu}" == "true"`. The fork's `task.ext.use_gpu` is now always null: a port that keeps it
-  runs silently on the CPU.
+  `container "${task.accelerator ? '<gpu image>' : '<cpu image>'}"`, and the template reads
+  `"${task.accelerator ? 'true' : 'false'}" == "true"` directly (a `use_gpu` variable assigned in
+  `script:` and used only by the template makes `nextflow lint` warn "declared but not used").
+  The fork's `task.ext.use_gpu` is now always null: a port that keeps it runs silently on the CPU.
 
 - **Defaults when unspecified:** Python, not R. No `task.ext.args` boilerplate.
 

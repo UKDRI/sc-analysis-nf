@@ -1,0 +1,138 @@
+nextflow_workflow {
+
+    name "Test Workflow SCVI_INTEGRATION"
+    script "../main.nf"
+    workflow "SCVI_INTEGRATION"
+
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "scvi_integration"
+
+    // inputs: ch_h5ad [meta, h5ad] (log-normalised, counts in layers['counts'], obs batch),
+    // integration_hvgs, hvg_flavor, hvg_span, the scvi map, the categorical and continuous
+    // covariates, scvi_model.
+    // tests/data/h5ad/merged_small.h5ad (600 cells x 3000 genes, obs batch), log-normalised in
+    // setup; the reference model tests/data/models/scvi_small (tests/data/models/make_models.py)
+    // was trained on it. A small architecture and few epochs; latent values are not asserted
+    // (they depend on the BLAS library and the device).
+
+    setup {
+        run("SCANPY_LOGNORMALIZE") {
+            script "../../../../modules/local/scanpy/lognormalize/main.nf"
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'merged' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                """
+            }
+        }
+    }
+
+    test("scVI on the HVGs per batch") {
+
+        when {
+            workflow {
+                """
+                input[0] = SCANPY_LOGNORMALIZE.out.h5ad
+                input[1] = 500
+                input[2] = 'seurat_v3'
+                input[3] = 1.0
+                input[4] = [n_latent: 10, n_hidden: 32, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2]
+                input[5] = null
+                input[6] = null
+                input[7] = null
+                """
+            }
+        }
+
+        then {
+            def hvg = anndata(workflow.out.hvg_h5ad[0][1])
+            def scvi = anndata(workflow.out.scvi_h5ad[0][1])
+            assertAll(
+                { assert workflow.success },
+                // scVI's input: every cell, the 500 HVGs selected per batch
+                { assert hvg.n_obs == 600 },
+                { assert hvg.n_vars == 500 },
+                // the fragment: X_scvi only, for the cells with counts on those genes
+                { assert scvi.n_obs > 0 && scvi.n_obs <= 600 },
+                { assert 'X_scvi' in scvi.obsm },
+                { assert !('X_emb' in scvi.obsm) },
+                { assert !scvi.obs.colnames.any { col -> col.startsWith('_scvi') } },
+                { assert file(workflow.out.scvi_model[0][1]).name == 'model.pt' },
+                { assert snapshot(
+                    workflow.out.scvi_h5ad.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.hvg_h5ad.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("reference mapping onto the scVI model") {
+
+        when {
+            workflow {
+                """
+                input[0] = SCANPY_LOGNORMALIZE.out.h5ad
+                input[1] = 500
+                input[2] = 'seurat_v3'
+                input[3] = 1.0
+                input[4] = [n_latent: 10, n_hidden: 32, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2]
+                input[5] = null
+                input[6] = null
+                input[7] = '${baseDir}/tests/data/models/scvi_small/model.pt'
+                """
+            }
+        }
+
+        then {
+            def scvi = anndata(workflow.out.scvi_h5ad[0][1])
+            assertAll(
+                { assert workflow.success },
+                // no HVG selection: the query keeps all genes
+                { assert workflow.out.hvg_h5ad.size() == 0 },
+                { assert scvi.n_obs > 0 && scvi.n_obs <= 600 },
+                { assert 'X_scvi' in scvi.obsm },
+                { assert file(workflow.out.scvi_model[0][1]).name == 'model.pt' },
+                { assert snapshot(
+                    workflow.out.scvi_h5ad.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("scVI - stub") {
+
+        options "-stub"
+
+        when {
+            workflow {
+                """
+                input[0] = SCANPY_LOGNORMALIZE.out.h5ad
+                input[1] = 500
+                input[2] = 'seurat_v3'
+                input[3] = 1.0
+                input[4] = [n_latent: 10, n_hidden: 32, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2]
+                input[5] = null
+                input[6] = null
+                input[7] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.out.scvi_h5ad.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.scvi_model.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.hvg_h5ad.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+}

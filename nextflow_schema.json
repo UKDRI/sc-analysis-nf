@@ -260,7 +260,7 @@
             "type": "object",
             "fa_icon": "fas fa-compress-arrows-alt",
             "description": "Highly variable genes, PCA and the PCA neighbour graph of the merged object.",
-            "help_text": "The merged object is log-normalised (the raw counts stay in `layers['counts']`), its highly variable genes are selected over all cells, without a batch key, and the PCA, the PCA neighbour graph (`neighbors_pca`) and its UMAP (`X_umap_pca`, also stored as `X_umap`) are computed on them.",
+            "help_text": "The merged object is log-normalised (the raw counts stay in `layers['counts']`), its highly variable genes are selected over all cells, without a batch key, and the PCA is computed on them. The PCA neighbour graph (`neighbors_pca`) and its UMAP (`X_umap_pca`) are computed after the integration results are added.",
             "properties": {
                 "n_hvgs": {
                     "type": "integer",
@@ -303,6 +303,119 @@
                 }
             }
         },
+        "integration_options": {
+            "title": "Integration options",
+            "type": "object",
+            "fa_icon": "fas fa-object-group",
+            "description": "Batch integration of the merged object with scVI and Harmony.",
+            "help_text": "The batches are the obs column `batch` (the samplesheet's `batch_col`). Each method adds its embedding to the object, and scVI and Harmony get their own neighbour graph and UMAP.",
+            "properties": {
+                "integration_methods": {
+                    "type": "string",
+                    "default": "scvi",
+                    "pattern": "^(none|((scvi|harmony)(,(scvi|harmony))*)?)$",
+                    "description": "Integration methods, comma-separated: scvi, harmony; none for no integration",
+                    "help_text": "`scvi`: scVI on the raw counts of the `--integration_hvgs` genes (obsm `X_scvi`, graph `neighbors_scvi`, UMAP `X_umap_scvi`). `harmony`: Harmony on the PCA (obsm `X_pca_harmony`, graph `neighbors_harmony`, UMAP `X_umap_harmony`). `none` (alone; or an empty value in a `-params-file`): no integration, Leiden clusters on the PCA graph. scANVI label transfer is not an integration method: it runs with `--scanvi_model`.",
+                    "fa_icon": "fas fa-object-group"
+                },
+                "integration_hvgs": {
+                    "type": "integer",
+                    "default": 5000,
+                    "description": "Number of highly variable genes for scVI, selected per batch",
+                    "help_text": "Selected per batch with the method set by `--hvg_flavor`. 0 selects an automatic number, which is only possible with `--hvg_flavor seurat`; a negative number keeps all genes. Ignored with `--scvi_model`: the reference model defines the genes.",
+                    "fa_icon": "fas fa-dna"
+                },
+                "scvi_model": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.pt$",
+                    "description": "Pre-trained scVI model (.pt) to map the cells onto; needs scvi in `--integration_methods`",
+                    "help_text": "Reference mapping: the cells are mapped onto this model (scArches fine-tuning for at most `--scvi_query_max_epochs` epochs) instead of training a new scVI model. The query keeps all genes; genes missing from the model are dropped, and model genes missing from the query are filled with zeros. Cells without counts on the model's genes are left out, which removes them from the stage's output.",
+                    "fa_icon": "fas fa-file-import"
+                },
+                "scvi_categorical_covariates": {
+                    "type": "string",
+                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
+                    "description": "Categorical covariates of scVI: obs columns, comma-separated",
+                    "help_text": "Obs columns of the merged object, separated by commas, without spaces. Used when scVI trains a new model; ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
+                    "fa_icon": "fas fa-list"
+                },
+                "scvi_continuous_covariates": {
+                    "type": "string",
+                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
+                    "description": "Continuous covariates of scVI: obs columns, comma-separated",
+                    "help_text": "Obs columns of the merged object, separated by commas, without spaces. Used when scVI trains a new model; ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
+                    "fa_icon": "fas fa-list"
+                }
+            }
+        },
+        "scvi_options": {
+            "title": "scVI options",
+            "type": "object",
+            "fa_icon": "fas fa-brain",
+            "description": "Architecture and training of the scVI and scANVI models.",
+            "properties": {
+                "scvi_n_latent": {
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 1,
+                    "description": "Number of latent dimensions of scVI and scANVI",
+                    "fa_icon": "fas fa-compress"
+                },
+                "scvi_n_hidden": {
+                    "type": "integer",
+                    "default": 128,
+                    "minimum": 1,
+                    "description": "Number of hidden units per layer of scVI and scANVI",
+                    "fa_icon": "fas fa-network-wired"
+                },
+                "scvi_n_layers": {
+                    "type": "integer",
+                    "default": 2,
+                    "minimum": 1,
+                    "description": "Number of hidden layers of scVI and scANVI",
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "scvi_dispersion": {
+                    "type": "string",
+                    "default": "gene",
+                    "enum": ["gene", "gene-batch", "gene-label", "gene-cell"],
+                    "description": "Dispersion parameter of scVI and scANVI",
+                    "fa_icon": "fas fa-sliders-h"
+                },
+                "scvi_gene_likelihood": {
+                    "type": "string",
+                    "default": "zinb",
+                    "enum": ["zinb", "nb", "poisson", "normal"],
+                    "description": "Gene likelihood of scVI and scANVI",
+                    "fa_icon": "fas fa-sliders-h"
+                },
+                "scvi_max_epochs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum number of training epochs of scVI and scANVI; unset uses the scvi-tools heuristic",
+                    "help_text": "Training stops early when the validation loss stops improving. Unset, scvi-tools chooses the number from the number of cells.",
+                    "fa_icon": "fas fa-redo"
+                }
+            }
+        },
+        "reference_mapping_options": {
+            "title": "Reference mapping options",
+            "type": "object",
+            "fa_icon": "fas fa-map-marked-alt",
+            "description": "Mapping cells onto a pre-trained scVI or scANVI model (`--scvi_model`, `--scanvi_model`).",
+            "properties": {
+                "scvi_query_max_epochs": {
+                    "type": "integer",
+                    "default": 100,
+                    "minimum": 1,
+                    "description": "Maximum number of epochs to map cells onto a pre-trained scVI or scANVI model",
+                    "help_text": "scArches fine-tuning of the model on the query cells, without early stopping.",
+                    "fa_icon": "fas fa-redo"
+                }
+            }
+        },
         "clustering_options": {
             "title": "Clustering options",
             "type": "object",
@@ -319,9 +432,9 @@
                 },
                 "cluster_neighbors": {
                     "type": "string",
-                    "pattern": "^[A-Za-z0-9_]+$",
-                    "description": "Neighbour graph that Leiden clusters on; unset uses the graph that was built",
-                    "help_text": "The name of a neighbour graph that the stage builds (its key in `uns`): `neighbors_pca`, the graph on the PCA. Unset (the default), Leiden clusters on that graph. A graph that is not built stops the run at the start, with a message listing the graphs that are built.",
+                    "enum": ["neighbors_scvi", "neighbors_harmony", "neighbors_pca"],
+                    "description": "Neighbour graph that Leiden clusters on; unset uses the first graph built",
+                    "help_text": "`neighbors_scvi` (built with scvi in `--integration_methods`), `neighbors_harmony` (with harmony) or `neighbors_pca` (always built). Unset (the default), Leiden clusters on the first of them that is built, in that order. `X_umap` is a copy of the UMAP of this graph. A graph that is not built stops the run at the start, with a message listing the graphs that are built.",
                     "fa_icon": "fas fa-project-diagram"
                 }
             }
@@ -338,6 +451,15 @@
                     "description": "CellTypist models: built-in model names and/or local .pkl files",
                     "help_text": "Separate multiple models with a comma, without spaces. An entry is either the name of a built-in model, which is downloaded (available models are listed [here](https://www.celltypist.org/models)), or a local model file: any entry that ends in `.pkl` or contains a `/`, e.g. a model written by `--stage train_models`. Names and files can be mixed, e.g. `Adult_Human_PrefrontalCortex,models/celltypist/my_ref.pkl`. The predictions are written to the obs columns `celltypist:<model>` and `celltypist:<model>:conf`, where `<model>` is the model name or the file name without `.pkl`. Unset, CellTypist does not run.",
                     "fa_icon": "fas fa-tag"
+                },
+                "scanvi_model": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.pt$",
+                    "description": "Pre-trained scANVI model (.pt) for label transfer",
+                    "help_text": "The cells (all genes, their raw counts) are mapped onto this model (scArches fine-tuning for at most `--scvi_query_max_epochs` epochs) and their labels are predicted, in the obs columns `scanvi:<model>` and `scanvi:<model>:conf`, where `<model>` is the name of the directory containing the model file; the scANVI latent space goes to obsm `X_scanvi`. If the data has the model's label column (`labels_key`), its values are kept in `label_input`. Cells without counts on the model's genes are left out, which removes them from the stage's output. Unset, scANVI does not run.",
+                    "fa_icon": "fas fa-file-import"
                 }
             }
         },
@@ -475,6 +597,15 @@
         },
         {
             "$ref": "#/$defs/dimensionality_reduction_options"
+        },
+        {
+            "$ref": "#/$defs/integration_options"
+        },
+        {
+            "$ref": "#/$defs/scvi_options"
+        },
+        {
+            "$ref": "#/$defs/reference_mapping_options"
         },
         {
             "$ref": "#/$defs/clustering_options"

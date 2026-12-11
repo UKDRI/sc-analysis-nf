@@ -1,0 +1,72 @@
+name: "scvi_integration"
+description: |
+  Batch integration with scVI: the highly variable genes selected per batch, then scVI trained
+  on their counts, or, with a pre-trained scVI model, the cells mapped onto it with all their
+  genes (reference mapping). The result is a slim h5ad fragment with obsm['X_scvi'] for
+  ADATA_ADD_OBS_OBSM; the model is emitted. Port of the scVI steps of the fork's INTEGRATE
+  subworkflow.
+keywords:
+  - single-cell
+  - integration
+  - scvi
+  - reference mapping
+components:
+  - scanpy/hvgs
+  - scvitools/scvi
+input:
+  - ch_h5ad:
+      type: file
+      description: |
+        Channel: [ val(meta), path(h5ad) ]. Log-normalised AnnData object with the raw counts
+        in layers['counts'] and the obs column 'batch'
+      pattern: "*.h5ad"
+  - integration_hvgs:
+      type: integer
+      description: |
+        Number of highly variable genes selected per batch for scVI (0 automatic, negative all
+        genes); not used with scvi_model
+  - hvg_flavor:
+      type: string
+      description: HVG method, 'seurat_v3', 'seurat' or 'pearson_residuals'
+  - hvg_span:
+      type: float
+      description: Loess span of the seurat_v3 HVG method
+  - scvi:
+      type: map
+      description: |
+        scVI settings: n_latent, n_hidden, n_layers, dispersion, gene_likelihood, max_epochs
+        (null for the scvi-tools heuristic), query_max_epochs
+  - categorical_covariates:
+      type: string
+      description: Categorical covariates (obs columns), comma-separated, or null
+  - continuous_covariates:
+      type: string
+      description: Continuous covariates (obs columns), comma-separated, or null
+  - scvi_model:
+      type: string
+      description: Path of a pre-trained scVI model (.pt) to map the cells onto, or null to train one
+output:
+  - scvi_h5ad:
+      type: file
+      description: |
+        Channel: [ val(meta), path(h5ad) ]. Fragment with obsm['X_scvi'], for the cells with
+        counts
+      pattern: "*.h5ad"
+  - scvi_model:
+      type: file
+      description: "Channel: [ val(meta), path(model.pt) ]. The scVI model"
+      pattern: "model.pt"
+  - hvg_h5ad:
+      type: file
+      description: |
+        Channel: [ val(meta), path(h5ad) ]. scVI's input subset to the highly variable genes;
+        empty with scvi_model
+      pattern: "*.h5ad"
+  - versions:
+      type: file
+      description: "Channel: [ path(versions.yml) ]. Software versions"
+      pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

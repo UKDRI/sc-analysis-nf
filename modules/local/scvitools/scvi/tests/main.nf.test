@@ -1,0 +1,127 @@
+nextflow_process {
+
+    name "Test Process SCVITOOLS_SCVI"
+    script "../main.nf"
+    process "SCVITOOLS_SCVI"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scvitools"
+    tag "scvitools/scvi"
+
+    // Fixtures (tests/data/models/make_models.py): scvi_small/model.pt, a scVI model of 500 genes of
+    // tests/data/h5ad/merged_small.h5ad (batch key 'batch', counts layer, 8 latent dimensions), and
+    // labelled_small.h5ad (120 cells of merged_small, counts in layers['counts'], the first 3 cells
+    // without counts). Training is cut to 2 epochs with a small architecture; the latent values
+    // depend on BLAS and the device, so only keys, shapes and cell counts are asserted.
+    // Inputs: [meta, h5ad], reference_model, batch_col, categorical_covariates,
+    // continuous_covariates, scvi (map)
+
+    test("scratch: counts layer, a categorical covariate, cells without counts removed") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/models/labelled_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = []
+                input[2] = 'batch'
+                input[3] = 'sample'
+                input[4] = ''
+                input[5] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            // nft-anndata lists keys only; shapes are read with the jhdf library it ships
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            // the task's own stderr (a successful task's messages are not in process.stderr)
+            def taskErr = path(process.out.h5ad[0][1]).parent.resolve('.command.err').text
+            assertAll(
+                { assert process.success },
+                { assert taskErr.contains('WARNING: SCVITOOLS_SCVI: 3 of 120 cells have no counts on the 3000 genes the model reads') },
+                // a fragment: X_scvi only, on the cells with counts, no genes, no obs columns
+                { assert fragment.obsm.toSorted() == ['X_scvi'] },
+                { assert fragment.obs.colnames == [] },
+                { assert fragment.n_obs == 117 },
+                { assert fragment.n_vars == 0 },
+                { assert fragment.layers.size() == 0 },
+                { assert fragment.uns.size() == 0 },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_scvi').getDimensions() as List } == [117, 4] },
+                { assert path(process.out.model[0][1]).exists() },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    file(process.out.model[0][1]).name,
+                    path(process.out.model[0][1]).getParent().getFileName().toString(),
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("query: mapped onto the reference model") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${projectDir}/tests/data/models/scvi_small/model.pt", checkIfExists: true)
+                input[2] = 'batch'
+                input[3] = ''
+                input[4] = ''
+                input[5] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                { assert fragment.obsm.toSorted() == ['X_scvi'] },
+                { assert fragment.obs.colnames == [] },
+                { assert fragment.n_obs == 600 },
+                { assert fragment.n_vars == 0 },
+                // the reference model's architecture (8 latent dimensions), not the map's
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_scvi').getDimensions() as List } == [600, 8] },
+                { assert path(process.out.model[0][1]).exists() }
+            )
+        }
+    }
+
+    test("scratch - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/models/labelled_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = []
+                input[2] = 'batch'
+                input[3] = ''
+                input[4] = ''
+                input[5] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

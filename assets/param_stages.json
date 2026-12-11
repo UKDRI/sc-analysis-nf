@@ -134,6 +134,50 @@
         "neighbors_n_pcs": [
             "qc_clustering"
         ],
+        "integration_methods": [
+            "qc_clustering"
+        ],
+        "integration_hvgs": [
+            "qc_clustering"
+        ],
+        "scvi_model": [
+            "qc_clustering"
+        ],
+        "scvi_categorical_covariates": [
+            "qc_clustering"
+        ],
+        "scvi_continuous_covariates": [
+            "qc_clustering"
+        ],
+        "scvi_n_latent": [
+            "qc_clustering",
+            "train_models"
+        ],
+        "scvi_n_hidden": [
+            "qc_clustering",
+            "train_models"
+        ],
+        "scvi_n_layers": [
+            "qc_clustering",
+            "train_models"
+        ],
+        "scvi_dispersion": [
+            "qc_clustering",
+            "train_models"
+        ],
+        "scvi_gene_likelihood": [
+            "qc_clustering",
+            "train_models"
+        ],
+        "scvi_max_epochs": [
+            "qc_clustering",
+            "train_models"
+        ],
+        "scvi_query_max_epochs": [
+            "qc_clustering",
+            "train_models",
+            "annotate"
+        ],
         "clustering_resolutions": [
             "qc_clustering"
         ],
@@ -141,6 +185,10 @@
             "qc_clustering"
         ],
         "celltypist_model": [
+            "qc_clustering",
+            "annotate"
+        ],
+        "scanvi_model": [
             "qc_clustering",
             "annotate"
         ],

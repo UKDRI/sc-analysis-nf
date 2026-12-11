@@ -1,0 +1,197 @@
+{
+    "-profile test --scvi_model --scanvi_model -stub": {
+        "content": [
+            59,
+            {
+                "ADATA_ADDMETADATA": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_ADDSAMPLE": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_MERGE": {
+                    "anndata": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "scipy": "stub"
+                },
+                "ADATA_PUBLISH": {
+                    "anndata": "stub",
+                    "h5py": "stub",
+                    "python": "stub",
+                    "scipy": "stub"
+                },
+                "ADATA_REMOVEDOUBLETS": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_UNIFY": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "python": "stub",
+                    "scipy": "stub"
+                },
+                "ADATA_UPSETGENES": {
+                    "matplotlib": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "upsetplot": "stub"
+                },
+                "CELDA_DECONTX": {
+                    "anndataR": "stub",
+                    "celda": "stub",
+                    "r": "stub"
+                },
+                "CELLTYPES_CELLTYPIST": {
+                    "anndata": "stub",
+                    "celltypist": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "COLLECT_SIZES": {
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "GET_DEDOUBLETED_SIZE": {
+                    "anndata": "stub",
+                    "python": "stub"
+                },
+                "GET_FILTERED_SIZE": {
+                    "anndata": "stub",
+                    "python": "stub"
+                },
+                "GET_THRESHOLDED_SIZE": {
+                    "anndata": "stub",
+                    "python": "stub"
+                },
+                "GET_UNFILTERED_SIZE": {
+                    "anndata": "stub",
+                    "python": "stub"
+                },
+                "QC_RAW": {
+                    "matplotlib": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_FILTER": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_HVGS": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_LEIDEN": {
+                    "python": "stub",
+                    "python-igraph": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_LOGNORMALIZE": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_NEIGHBORS": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_NEIGHBORS_SCVI": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_PCA": {
+                    "numpy": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_READH5": {
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_SCRUBLET": {
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "scikit-image": "stub"
+                },
+                "SCANPY_UMAP": {
+                    "numpy": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "umap-learn": "stub"
+                },
+                "SCANPY_UMAP_SCVI": {
+                    "numpy": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "umap-learn": "stub"
+                },
+                "SCVITOOLS_SCANVI": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
+                "SCVITOOLS_SCVI": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "combine",
+                "combine/integrate",
+                "combine/integrate/scanvi",
+                "combine/integrate/scanvi/model.pt",
+                "combine/integrate/scvi",
+                "combine/integrate/scvi/model.pt",
+                "combine/merge",
+                "combine/merge/upset_genes.png",
+                "pipeline_info",
+                "pipeline_info/qc_clustering_software_mqc_versions.yml",
+                "qc_clustering.h5ad",
+                "quality_control",
+                "quality_control/doublet_detection",
+                "quality_control/doublet_detection/scrublet",
+                "quality_control/doublet_detection/scrublet/SRR28679756_scrublet_distributions.png",
+                "quality_control/doublet_detection/scrublet/SRR28679759_scrublet_distributions.png",
+                "quality_control/doublet_detection/scrublet/h5_scrublet_distributions.png",
+                "quality_control/qc_raw",
+                "quality_control/qc_raw/SRR28679756_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/SRR28679756_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/qc_raw/SRR28679759_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/SRR28679759_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/qc_raw/h5_raw_qc_violin_plots.png",
+                "quality_control/qc_raw/h5_raw_total_counts_vs_n_genes_by_counts.png",
+                "quality_control/sizes",
+                "quality_control/sizes/sizes.tsv"
+            ]
+        ],
+        "timestamp": "2026-12-11T14:55:50.567351",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}
