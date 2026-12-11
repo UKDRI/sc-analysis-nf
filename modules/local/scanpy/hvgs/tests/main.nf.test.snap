@@ -1,0 +1,51 @@
+{
+    "seurat_v3 on the counts - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_hvg.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,c900fe5e6205e623fead9a71492df07e"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_hvg.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,c900fe5e6205e623fead9a71492df07e"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-11T10:13:07.964484",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "seurat_v3 on the counts, without a batch key": {
+        "content": [
+            "test_hvg.h5ad",
+            {
+                "SCANPY_HVGS": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                }
+            }
+        ],
+        "timestamp": "2026-12-11T10:11:26.785664",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

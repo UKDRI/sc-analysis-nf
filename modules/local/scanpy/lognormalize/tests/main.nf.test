@@ -1,0 +1,145 @@
+nextflow_process {
+
+    name "Test Process SCANPY_LOGNORMALIZE"
+    script "../main.nf"
+    process "SCANPY_LOGNORMALIZE"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scanpy"
+    tag "scanpy/lognormalize"
+
+    // tests/data/h5ad/merged_small.h5ad (tests/data/h5ad/make_fixtures.py): 600 cells x 3000
+    // genes, as ADATA_MERGE writes them: the raw counts in X (CSR float32), no layers
+
+    test("counts in X") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // nft-anndata lists keys only; encodings and values are read with the jhdf library it ships
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            def input = { key -> new io.jhdf.HdfFile(new File("${projectDir}/tests/data/h5ad/merged_small.h5ad")).withCloseable { hdf -> hdf.getDatasetByPath(key).getData() as List } }
+            // per cell, the sum of expm1(X): every cell normalised to the same total (the median count)
+            def totals = h5 { hdf ->
+                def data = hdf.getDatasetByPath('X/data').getData() as List
+                def indptr = hdf.getDatasetByPath('X/indptr').getData() as List
+                (0..<(indptr.size() - 1)).collect { i -> data.subList(indptr[i] as int, indptr[i + 1] as int).inject(0.0d) { acc, x -> acc + Math.expm1(x as double) } }
+            }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 600 },
+                { assert adata.n_vars == 3000 },
+                // the counts are kept, X is CSR
+                { assert adata.layers as List == ['counts'] },
+                { assert h5 { hdf -> hdf.getByPath('X').getAttribute('encoding-type').getData() } == 'csr_matrix' },
+                { assert h5 { hdf -> hdf.getByPath('layers/counts').getAttribute('encoding-type').getData() } == 'csr_matrix' },
+                // the counts are the input's X
+                { assert ['data', 'indices', 'indptr'].every { part -> h5 { hdf -> hdf.getDatasetByPath("layers/counts/${part}").getData() as List } == input("X/${part}") } },
+                // X is log1p of the counts normalised to one total per cell (float32: within 1e-4)
+                { assert totals.size() == 600 },
+                { assert totals.every { total -> Math.abs(total - totals[0]) <= 1e-4 * totals[0] } },
+                // uns['log1p'] without its base None (no null element in the h5ad)
+                { assert 'log1p' in adata.uns },
+                { assert h5 { hdf -> hdf.getByPath('uns/log1p').getChildren().keySet() } == [] as Set },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("counts in layers['counts'] are normalised again, not X") {
+
+        setup {
+            run("SCANPY_LOGNORMALIZE", alias: "FIRST_LOGNORMALIZE") {
+                script "../main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'first' ],
+                        file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                    ])
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = FIRST_LOGNORMALIZE.out.h5ad.map { _meta, h5ad -> [ [ id: 'second' ], h5ad ] }
+                """
+            }
+        }
+
+        then {
+            def first = new File(process.out.h5ad[0][1].toString()).parentFile.listFiles().find { f -> f.name == 'first_log_normalize.h5ad' }
+            def data = { h5ad, key -> new io.jhdf.HdfFile(new File(h5ad.toString())).withCloseable { hdf -> hdf.getDatasetByPath(key).getData() as List } }
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.h5ad[0][1]).name == 'second_log_normalize.h5ad' },
+                // the same X and counts as after the first normalisation
+                { assert data(process.out.h5ad[0][1], 'X/data') == data(first, 'X/data') },
+                { assert data(process.out.h5ad[0][1], 'layers/counts/data') == data(first, 'layers/counts/data') }
+            )
+        }
+    }
+
+    test("fails on an output named like the input") {
+
+        config "./prefix.config"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains('ValueError: SCANPY_LOGNORMALIZE: input and output are both named merged_small.h5ad; set a different ext.prefix') } }
+            )
+        }
+    }
+
+    test("counts in X - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

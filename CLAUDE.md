@@ -83,7 +83,7 @@ definition file changed in the meantime, include the new rule in the message.
   outside closures in `nextflow.config` and `conf/*.config` gets a command-line value converted to
   the type of its config default; with a null default it stays a String. Coerce explicitly there
   (`DESIGN.md` §5.1).
-- **Tools**: Nextflow ≥ 26.10, nf-core tools ≥ 4.2.2, nf-test ≥ 0.9.4, nf-schema 3.1.0. When
+- **Tools**: Nextflow ≥ 26.10.3, nf-core tools ≥ 4.2.2, nf-test ≥ 0.9.4, nf-schema 3.1.0. When
   agents run nf-test in parallel, each uses its own `NFT_WORKDIR`, and leftovers (`.nf-test*`,
   `work/`, `.nextflow*`) are removed from the repo root.
 - **Run Nextflow and nf-test with `NXF_AGENT_MODE=false`.** Nextflow detects AI agents (e.g.

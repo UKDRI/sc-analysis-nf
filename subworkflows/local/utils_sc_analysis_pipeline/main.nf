@@ -169,12 +169,40 @@ def checkFigureParameters(checks) {
 }
 
 //
-// Cross-parameter checks of --stage qc_clustering (checks: a map of the values they read)
+// Cross-parameter checks of --stage qc_clustering (checks: a map of the values they read:
+// doublet_detection, doublet_removal, pca_n_comps, neighbors_n_pcs, cluster_neighbors)
 //
 def checkQcClusteringParameters(checks) {
     if (checks.doublet_removal && checks.doublet_detection == 'none') {
         error("--doublet_removal needs a doublet detection method: set --doublet_detection scrublet, or leave out --doublet_removal")
     }
+    if (checks.neighbors_n_pcs != null && checks.neighbors_n_pcs > checks.pca_n_comps) {
+        error("--neighbors_n_pcs (${checks.neighbors_n_pcs}) cannot be larger than --pca_n_comps (${checks.pca_n_comps}): the PCA graph can only use PCs that were computed.")
+    }
+    clusteringGraph(checks.cluster_neighbors, qcClusteringGraphs())
+}
+
+//
+// The neighbour graphs --stage qc_clustering builds (their uns keys), the default clustering
+// graph first
+//
+def qcClusteringGraphs() {
+    return ['neighbors_pca']
+}
+
+//
+// The neighbour graph Leiden clusters on: --cluster_neighbors when set (null or '' is unset),
+// which must be one of the graphs that are built, otherwise the first of built_graphs (the
+// default). Fails, listing the built graphs, on a graph that is not built.
+//
+def clusteringGraph(cluster_neighbors, built_graphs) {
+    if (cluster_neighbors == null || cluster_neighbors == '') {
+        return built_graphs[0]
+    }
+    if (!(cluster_neighbors in built_graphs)) {
+        error("--cluster_neighbors '${cluster_neighbors}' is not a neighbour graph this run builds; the built graphs are: ${built_graphs.join(', ')}. Leave out --cluster_neighbors to cluster on ${built_graphs[0]}.")
+    }
+    return cluster_neighbors
 }
 
 //

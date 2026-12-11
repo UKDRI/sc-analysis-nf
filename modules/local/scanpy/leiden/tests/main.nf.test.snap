@@ -1,0 +1,60 @@
+{
+    "two resolutions": {
+        "content": [
+            "test_leiden.h5ad",
+            [
+                "batch",
+                "label",
+                "sample",
+                "leiden_0.5",
+                "leiden_1.0",
+                "leiden"
+            ],
+            {
+                "SCANPY_LEIDEN": {
+                    "python": "3.11.11",
+                    "python-igraph": "0.11.6",
+                    "scanpy": "1.11.4"
+                }
+            }
+        ],
+        "timestamp": "2026-12-11T10:15:22.44747",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "two resolutions - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_leiden.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,fa2486bdab233718842fc8a0e2c00d14"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_leiden.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,fa2486bdab233718842fc8a0e2c00d14"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-11T10:16:59.956398",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

@@ -2,8 +2,8 @@
 
 > [!WARNING]
 > This is a development version. `--stage qc_clustering` runs loading, per-sample quality
-> control, CellTypist annotation and the merge of all samples, and stops there: normalisation,
-> integration and clustering are not ported yet. The other stages stop
+> control, CellTypist annotation, the merge of all samples, normalisation and clustering on the
+> PCA graph; scVI/scANVI integration, the report and MultiQC are not ported yet. The other stages stop
 > with `Stage '<stage>' is not yet ported` (exit code 1). The stage sections below are filled in
 > as the stages are ported.
 
@@ -71,6 +71,7 @@ version print and exit without running anything; they don't write to `--outdir`.
 | `--stage`                                                                | Stage to run (required)                                                                                  |
 | `--input`                                                                | Main input of the stage (required; see above)                                                            |
 | `--outdir`                                                               | Output directory (required)                                                                              |
+| `--project_name`                                                         | Prefix of the main output files (`<project_name>_<stage>.h5ad`); letters, digits, `_` and `-`            |
 | `--email` / `--email_on_fail`                                            | Send a completion summary (always / only on failure)                                                     |
 | `--plaintext_email`                                                      | Send the summary as plain text                                                                           |
 | `--hook_url`                                                             | Incoming webhook (Microsoft Teams or Slack) for a completion message; not shown in the parameter summary |
@@ -240,6 +241,34 @@ run. Columns with values of mixed types become text. A layer is kept only when e
 sample); otherwise it is dropped with a warning. An UpSet plot shows how many genes the samples
 share.
 
+### Normalisation, HVGs and PCA
+
+The merged object is log-normalised (counts per cell scaled to the median total, then `log1p`;
+the raw counts stay in `layers["counts"]`). Highly variable genes are selected over all cells:
+
+| Parameter           | Default     | Description                                                                                 |
+| ------------------- | ----------- | ------------------------------------------------------------------------------------------- |
+| `--n_hvgs`          | `3000`      | Number of highly variable genes; `0` = automatic (only with `seurat`); negative = all genes |
+| `--hvg_flavor`      | `seurat_v3` | `seurat_v3` (on the raw counts), `seurat` (on log-normalised data) or `pearson_residuals`   |
+| `--hvg_span`        | `0.3`       | Loess span of `seurat_v3`                                                                   |
+| `--pca_n_comps`     | `50`        | Principal components computed on the highly variable genes (`obsm["X_pca"]`)                |
+| `--neighbors_n_pcs` | unset       | Components used for the neighbour graph and the UMAP; unset: all; at most `--pca_n_comps`   |
+
+All genes stay in the object; `var["highly_variable"]` marks the selected ones.
+
+### Clustering
+
+A neighbour graph is built on the PCA (`neighbors_pca`), with a UMAP on it (`obsm["X_umap_pca"]`,
+also stored as `X_umap`), and Leiden clustering runs on the graph:
+
+| Parameter                  | Default   | Description                                                                                                                                   |
+| -------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--clustering_resolutions` | `0.5,1.0` | Leiden resolutions, comma-separated: `obs["leiden_<resolution>"]` each, and the first also as `obs["leiden"]` (one resolution: only `leiden`) |
+| `--cluster_neighbors`      | unset     | Graph to cluster on; unset: the graph that was built                                                                                          |
+
+Until scVI is ported, the only graph is `neighbors_pca`; naming another graph in
+`--cluster_neighbors` stops the run at the start, listing the graphs that are built.
+
 ### Changes from the UKDRI/scdownstream fork
 
 - The samplesheet column `min_counts_cell` is now `min_counts`.
@@ -266,6 +295,13 @@ share.
 - A `label_col` that already contains `unknown` next to a different `unknown_label` gives a
   warning (both become `unknown`, as before).
 - The merge no longer writes the outer-join object (all genes), which nothing used.
+- `--name` is now `--project_name`; unset, the main output is `qc_clustering.h5ad` (the fork:
+  `scdownstream_qc_clustering.h5ad`).
+- `--cluster_neighbors` has no default: it follows the graph that was built. With the fork's
+  default `neighbors_scvi` and no scVI, the fork produced no `qc_clustering.h5ad` at all.
+  `--neighbors_n_pcs` ≤ `--pca_n_comps` is checked in `qc_clustering` only.
+- The intermediates of the normalisation, HVG and clustering steps are under `scanpy/merged/`
+  (the fork: `scanpy/integrated_scvi/`, and `combine/integrate/input_hvg/` for the HVGs).
 
 ## Profiles
 

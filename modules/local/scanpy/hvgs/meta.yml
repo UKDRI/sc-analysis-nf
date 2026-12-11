@@ -1,0 +1,70 @@
+name: "scanpy_hvgs"
+description: |
+  Highly variable genes (var["highly_variable"]) with scanpy's flavour 'seurat' (on the
+  log-normalised X), 'seurat_v3' or 'pearson_residuals' (on the raw counts in layers["counts"],
+  or X when the layer is missing), optionally per batch. Every gene is flagged when the object
+  has no more genes than requested or n_hvgs is negative. With subset, only the HVGs are kept.
+keywords:
+  - single-cell
+  - highly variable genes
+  - feature selection
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+  - scikit-misc:
+      description: Miscellaneous tools for scientific computing (loess for flavor 'seurat_v3')
+      homepage: https://has2k1.github.io/scikit-misc
+      documentation: https://has2k1.github.io/scikit-misc
+      tool_dev_url: https://github.com/has2k1/scikit-misc
+      licence: ["BSD-3-Clause"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+  - n_hvgs:
+      type: integer
+      description: Number of HVGs; 0 automatic (flavor 'seurat' only), negative for every gene
+  - flavor:
+      type: string
+      description: HVG method
+      enum: ["seurat", "seurat_v3", "pearson_residuals"]
+  - span:
+      type: float
+      description: Loess span of flavor 'seurat_v3' (ignored by the other flavours)
+  - batch_key:
+      type: string
+      description: obs column to select the HVGs per batch, or '' for none
+  - subset:
+      type: boolean
+      description: Keep only the HVGs in the output
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object with var["highly_variable"] (only the HVGs with subset)
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

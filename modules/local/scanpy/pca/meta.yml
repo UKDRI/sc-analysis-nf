@@ -1,0 +1,49 @@
+name: "scanpy_pca"
+description: |
+  PCA of X (on the highly variable genes when var["highly_variable"] is set) with a fixed seed,
+  stored in obsm["X_pca"] rounded to 8 decimals, with uns["pca"] and varm["PCs"]. n_comps is
+  capped at min(cells, genes used) - 1, with a warning.
+keywords:
+  - single-cell
+  - pca
+  - dimensionality reduction
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: AnnData object
+        pattern: "*.h5ad"
+  - n_comps:
+      type: integer
+      description: Number of principal components, or '' for scanpy's default
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: AnnData object with obsm["X_pca"]
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

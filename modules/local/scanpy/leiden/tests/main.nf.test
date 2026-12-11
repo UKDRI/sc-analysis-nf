@@ -1,0 +1,147 @@
+nextflow_process {
+
+    name "Test Process SCANPY_LEIDEN"
+    script "../main.nf"
+    process "SCANPY_LEIDEN"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scanpy"
+    tag "scanpy/leiden"
+
+    // tests/data/h5ad/merged_small.h5ad (tests/data/h5ad/make_fixtures.py), 600 cells x 3000
+    // genes, through SCANPY_LOGNORMALIZE, SCANPY_HVGS (500, seurat_v3, span 1.0), SCANPY_PCA (50
+    // components) and SCANPY_NEIGHBORS (neighbors_pca on X_pca). Cluster labels and counts depend
+    // on the BLAS library, so only columns, their encoding and the copy are asserted.
+    // Inputs: [meta, h5ad], resolutions, key_added, neighbors_key
+
+    setup {
+        run("SCANPY_LOGNORMALIZE") {
+            script "../../lognormalize/main.nf"
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                """
+            }
+        }
+        run("SCANPY_HVGS") {
+            script "../../hvgs/main.nf"
+            process {
+                """
+                input[0] = SCANPY_LOGNORMALIZE.out.h5ad
+                input[1] = 500
+                input[2] = 'seurat_v3'
+                input[3] = 1.0
+                input[4] = ''
+                input[5] = false
+                """
+            }
+        }
+        run("SCANPY_PCA") {
+            script "../../pca/main.nf"
+            process {
+                """
+                input[0] = SCANPY_HVGS.out.h5ad
+                input[1] = 50
+                """
+            }
+        }
+        run("SCANPY_NEIGHBORS") {
+            script "../../neighbors/main.nf"
+            process {
+                """
+                input[0] = SCANPY_PCA.out.h5ad
+                input[1] = 'X_pca'
+                input[2] = 'neighbors_pca'
+                input[3] = ''
+                """
+            }
+        }
+    }
+
+    test("two resolutions") {
+
+        when {
+            process {
+                """
+                input[0] = SCANPY_NEIGHBORS.out.h5ad
+                input[1] = '0.5,1.0'
+                input[2] = 'leiden'
+                input[3] = 'neighbors_pca'
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // nft-anndata lists keys only; encodings are read with the jhdf library it ships
+            def encoding = { col -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf -> hdf.getByPath("obs/${col}").getAttribute('encoding-type').getData() } }
+            assertAll(
+                { assert process.success },
+                { assert ['leiden', 'leiden_0.5', 'leiden_1.0'].every { col -> col in adata.obs.colnames } },
+                { assert ['leiden', 'leiden_0.5', 'leiden_1.0'].every { col -> encoding(col) == 'categorical' } },
+                // leiden is the first resolution
+                { assert adata.obs.get('leiden').data == adata.obs.get('leiden_0.5').data },
+                { assert ['leiden_0.5', 'leiden_1.0'].every { key -> key in adata.uns } },
+                // the object is passed on: X, layers, the graph
+                { assert adata.layers as List == ['counts'] },
+                { assert adata.obsp.toSorted() == ['neighbors_pca_connectivities', 'neighbors_pca_distances'] },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    adata.obs.colnames,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("one resolution") {
+
+        when {
+            process {
+                """
+                input[0] = SCANPY_NEIGHBORS.out.h5ad
+                input[1] = '1.0'
+                input[2] = 'leiden'
+                input[3] = 'neighbors_pca'
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert 'leiden' in adata.obs.colnames },
+                { assert !adata.obs.colnames.any { col -> col.startsWith('leiden_') } },
+                { assert 'leiden' in adata.uns }
+            )
+        }
+    }
+
+    test("two resolutions - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = SCANPY_NEIGHBORS.out.h5ad
+                input[1] = '0.5,1.0'
+                input[2] = 'leiden'
+                input[3] = 'neighbors_pca'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

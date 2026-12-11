@@ -26,6 +26,12 @@ Fixtures:
     obs['synthetic_label'] is OVERWRITE_LABEL for every cell, unlike the source's TypeA / TypeB (for
     ADATA_ADD_OBS_OBSM's overwrite test);
   - obsm['X_pca'], varm['PCs'] and uns['log1p'] are placeholders that ADATA_UNIFY removes.
+- merged_small.h5ad: both *_small objects as ADATA_MERGE writes them (the input of the clustering
+  steps, tests of modules/local/scanpy/{lognormalize,hvgs,pca,neighbors,umap,leiden} and
+  modules/local/adata/publish): obs_names '<sample>_<barcode>', obs 'batch'
+  ('<synthetic_donor>_<sample>', as ADATA_UNIFY with batch_col synthetic_donor), 'label'
+  ('unknown') and 'sample' (categorical, sorted columns), the genes both samples have (var without
+  columns, as anndata's concat leaves it), the raw counts in X as CSR float32, no layers.
 
 The h5ad files are gzip-compressed. Run with the pipeline's anndata generation (anndata 0.12.2,
 pandas 2.3.2, numpy 2.2.6: the base image docker.io/gcfntnu/scanpy:1.11.4 or a conda environment
@@ -105,6 +111,26 @@ def unify_input(adata: ad.AnnData) -> ad.AnnData:
     return out
 
 
+def merged_small(smalls: dict[str, ad.AnnData]) -> ad.AnnData:
+    parts = []
+    for sample in SAMPLES:
+        sub = smalls[sample]
+        obs = pd.DataFrame(
+            {
+                "batch": (sub.obs["synthetic_donor"].astype(str) + "_" + sample).to_numpy(),
+                "label": "unknown",
+                "sample": sample,
+            },
+            index=pd.Index((sample + "_" + sub.obs["source_barcode"].astype(str)).to_numpy(), name=None),
+        )
+        parts.append(ad.AnnData(X=sp.csr_matrix(sub.X, dtype=np.float32), obs=obs, var=pd.DataFrame(index=sub.var_names.copy())))
+    merged = ad.concat(parts, join="inner", merge="same")
+    merged.X = sp.csr_matrix(merged.X, dtype=np.float32)
+    for col in merged.obs.columns:
+        merged.obs[col] = merged.obs[col].astype("category")
+    return merged
+
+
 def main(source_dir: str, outdir: str) -> None:
     out = Path(outdir)
     out.mkdir(parents=True, exist_ok=True)
@@ -119,6 +145,10 @@ def main(source_dir: str, outdir: str) -> None:
     unify = unify_input(smalls[SAMPLES[0]])
     unify.write_h5ad(out / "unify_input.h5ad", compression="gzip")
     print(f"unify_input.h5ad: {unify.n_obs} cells x {unify.n_vars} genes")
+
+    merged = merged_small(smalls)
+    merged.write_h5ad(out / "merged_small.h5ad", compression="gzip")
+    print(f"merged_small.h5ad: {merged.n_obs} cells x {merged.n_vars} genes")
 
 
 if __name__ == "__main__":

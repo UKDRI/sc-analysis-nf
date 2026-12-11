@@ -13,11 +13,6 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
 <summary>Output files</summary>
 
 - `quality_control/`
-  - `custom_thresholds/<sample>_filtered.h5ad`: the sample after QC and filtering, one per
-    sample. `obs` holds the sample id, the `--metadata` columns, the QC metrics, the scrublet
-    calls (`doublet_score`, `predicted_doublet`) and, with `--filtering_keep_outliers`,
-    `outlier`. With decontX, the corrected counts are in the layer `ambient_corrected_decontx` or,
-    with `--ambient_corrected_integration`, in `X`.
   - `qc_raw/<sample>_raw_qc_violin_plots.png`, `<sample>_raw_total_counts_vs_n_genes_by_counts.png`:
     QC metrics before filtering.
   - `doublet_detection/scrublet/<sample>_scrublet_distributions.png`: scrublet's doublet score
@@ -28,20 +23,34 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
 
 </details>
 
+### Main result
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `[<project_name>_]qc_clustering.h5ad` (in `--outdir` itself): all samples in one object, with
+  the genes every sample has. It is the input of `--stage downstream`.
+  - `X`: log-normalised values (sparse CSR, gzip-compressed); `layers["counts"]`: the counts
+    (raw, or decontX-corrected with `ambient_corrected_integration`); the layer
+    `ambient_corrected_decontx` when every sample has it.
+  - `obs`: `sample`, `batch`, `label`, `leiden` and (with several resolutions)
+    `leiden_<resolution>`, the CellTypist
+    predictions (`celltypist:<model>`, `celltypist:<model>:conf`), the `--metadata` and
+    `--force_obs_cols` columns and the QC columns every sample has. Cell names are
+    `<sample>_<barcode>`.
+  - `var["highly_variable"]`; `obsm`: `X_pca`, `X_umap_pca` and its copy `X_umap`; the neighbour
+    graph `neighbors_pca` (`uns`, and `obsp["neighbors_pca_connectivities"]` /
+    `obsp["neighbors_pca_distances"]`).
+
+</details>
+
 ### Merge
 
 <details markdown="1">
 <summary>Output files</summary>
 
-- `combine/merge/`
-  - `merged.h5ad`: all samples in one object, with the genes every sample has. Counts in `X`
-    (raw, or decontX-corrected with `ambient_corrected_integration`), and the layer
-    `ambient_corrected_decontx` when every sample has it; `obs` holds `sample`, `batch`, `label`, the CellTypist predictions
-    (`celltypist:<model>`, `celltypist:<model>:conf`), the `--metadata` and `--force_obs_cols`
-    columns and the QC columns every sample has. Cell names are `<sample>_<barcode>`. Until
-    normalisation and clustering are ported, this is the stage's result.
-  - `upset_genes.png`: UpSet plot of the genes shared between the samples (only with two or
-    more samples).
+- `combine/merge/upset_genes.png`: UpSet plot of the genes shared between the samples (only with
+  two or more samples).
 
 </details>
 
@@ -58,9 +67,18 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
 - `quality_control/doublet_detection/scrublet/<sample>_scrublet.h5ad`: with the scrublet calls.
 - `quality_control/doublet_detection/<sample>_dedoubleted.h5ad`: after `--doublet_removal`.
 - `quality_control/ambient_rna_removal/<sample>_decontx.h5ad`: after decontX.
+- `quality_control/custom_thresholds/<sample>_filtered.h5ad`: the sample after QC and filtering.
+  `obs` holds the sample id, the `--metadata` columns, the QC metrics, the scrublet calls
+  (`doublet_score`, `predicted_doublet`) and, with `--filtering_keep_outliers`, `outlier`. With
+  decontX, the corrected counts are in the layer `ambient_corrected_decontx` or, with
+  `--ambient_corrected_integration`, in `X`.
 - `celltypes/celltypist/<sample>_celltypes.h5ad`: with the CellTypist predictions (only with
   `--celltypist_model`).
 - `unify/<sample>_unified.h5ad`: after gene harmonisation.
+- `combine/merge/merged.h5ad`: all samples merged, with the counts in `X`.
+- `scanpy/merged/merged_log_normalize.h5ad`, `merged_hvg.h5ad`, `merged_pca.h5ad`,
+  `merged_neighbors_PCA.h5ad`, `merged_umap_PCA.h5ad`, `merged_leiden.h5ad`: after each
+  normalisation and clustering step.
 
 </details>
 

@@ -32,6 +32,7 @@ params {
     stage: String?
     input: String?
     outdir: String?
+    project_name: String?
     email: String?
     save_intermediates: Boolean
 
@@ -63,6 +64,17 @@ params {
     duplicate_var_resolution: String
     aggregate_isoforms: Boolean
     force_obs_cols: String?
+
+    // Normalisation, HVG and PCA options
+    n_hvgs: Integer
+    hvg_flavor: String
+    hvg_span: Float
+    pca_n_comps: Integer
+    neighbors_n_pcs: Integer?
+
+    // Clustering options
+    clustering_resolutions: String
+    cluster_neighbors: String?
 
     // Cell type annotation options
     celltypist_model: String?
@@ -107,7 +119,13 @@ workflow {
     // stage (plot size) and of the selected stage read
     //
     def qc_checks = params.stage == 'qc_clustering'
-        ? [doublet_detection: params.doublet_detection, doublet_removal: params.doublet_removal]
+        ? [
+            doublet_detection: params.doublet_detection,
+            doublet_removal: params.doublet_removal,
+            pca_n_comps: params.pca_n_comps,
+            neighbors_n_pcs: params.neighbors_n_pcs,
+            cluster_neighbors: params.cluster_neighbors,
+        ]
         : [:]
     def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks
     init = PIPELINE_INITIALISATION(
@@ -147,22 +165,29 @@ workflow {
     // not ported yet stops here, before any task runs, so it publishes nothing (not even
     // params.json)
     //
-    ch_converted_h5ad   = channel.empty()
-    ch_sample_h5ad      = channel.empty()
-    ch_metadata_h5ad    = channel.empty()
-    ch_qc_raw_h5ad      = channel.empty()
-    ch_qc_raw_plots     = channel.empty()
-    ch_scrublet_h5ad    = channel.empty()
-    ch_scrublet_plots   = channel.empty()
-    ch_dedoubleted_h5ad = channel.empty()
-    ch_decontx_h5ad     = channel.empty()
-    ch_qc_h5ad          = channel.empty()
-    ch_sizes            = channel.empty()
-    ch_celltypist_h5ad  = channel.empty()
-    ch_unified_h5ad     = channel.empty()
-    ch_upset_plots      = channel.empty()
-    ch_merged_h5ad      = channel.empty()
-    ch_versions         = channel.empty()
+    ch_converted_h5ad     = channel.empty()
+    ch_sample_h5ad        = channel.empty()
+    ch_metadata_h5ad      = channel.empty()
+    ch_qc_raw_h5ad        = channel.empty()
+    ch_qc_raw_plots       = channel.empty()
+    ch_scrublet_h5ad      = channel.empty()
+    ch_scrublet_plots     = channel.empty()
+    ch_dedoubleted_h5ad   = channel.empty()
+    ch_decontx_h5ad       = channel.empty()
+    ch_qc_h5ad            = channel.empty()
+    ch_sizes              = channel.empty()
+    ch_celltypist_h5ad    = channel.empty()
+    ch_unified_h5ad       = channel.empty()
+    ch_upset_plots        = channel.empty()
+    ch_merged_h5ad        = channel.empty()
+    ch_normalized_h5ad    = channel.empty()
+    ch_hvg_h5ad           = channel.empty()
+    ch_pca_h5ad           = channel.empty()
+    ch_neighbors_h5ad     = channel.empty()
+    ch_umap_h5ad          = channel.empty()
+    ch_leiden_h5ad        = channel.empty()
+    ch_qc_clustering_h5ad = channel.empty()
+    ch_versions           = channel.empty()
 
     if (params.stage == 'qc_clustering') {
         qc_clustering = QC_CLUSTERING(
@@ -193,25 +218,40 @@ workflow {
             params.duplicate_var_resolution,
             params.aggregate_isoforms,
             params.force_obs_cols,
+            params.n_hvgs,
+            params.hvg_flavor,
+            params.hvg_span,
+            params.pca_n_comps,
+            params.neighbors_n_pcs,
+            params.clustering_resolutions,
+            params.cluster_neighbors,
+            params.project_name,
             figure,
         )
-        ch_converted_h5ad   = qc_clustering.converted_h5ad
-        ch_sample_h5ad      = qc_clustering.sample_h5ad
-        ch_metadata_h5ad    = qc_clustering.metadata_h5ad
-        ch_qc_raw_h5ad      = qc_clustering.qc_raw_h5ad
-        ch_qc_raw_plots     = qc_clustering.qc_raw_plots
-        ch_scrublet_h5ad    = qc_clustering.scrublet_h5ad
-        ch_scrublet_plots   = qc_clustering.scrublet_plots
-        ch_dedoubleted_h5ad = qc_clustering.dedoubleted_h5ad
-        ch_decontx_h5ad     = qc_clustering.decontx_h5ad
-        ch_qc_h5ad          = qc_clustering.qc_h5ad
-        ch_sizes            = qc_clustering.sizes
-        ch_celltypist_h5ad  = qc_clustering.celltypist_h5ad
-        ch_unified_h5ad     = qc_clustering.unified_h5ad
-        ch_upset_plots      = qc_clustering.upset_plots
-        ch_merged_h5ad      = qc_clustering.merged_h5ad
-        ch_versions         = qc_clustering.versions
-        log.warn("--stage qc_clustering: normalisation, integration and clustering are not yet ported; the stage ends after merging")
+        ch_converted_h5ad     = qc_clustering.converted_h5ad
+        ch_sample_h5ad        = qc_clustering.sample_h5ad
+        ch_metadata_h5ad      = qc_clustering.metadata_h5ad
+        ch_qc_raw_h5ad        = qc_clustering.qc_raw_h5ad
+        ch_qc_raw_plots       = qc_clustering.qc_raw_plots
+        ch_scrublet_h5ad      = qc_clustering.scrublet_h5ad
+        ch_scrublet_plots     = qc_clustering.scrublet_plots
+        ch_dedoubleted_h5ad   = qc_clustering.dedoubleted_h5ad
+        ch_decontx_h5ad       = qc_clustering.decontx_h5ad
+        ch_qc_h5ad            = qc_clustering.qc_h5ad
+        ch_sizes              = qc_clustering.sizes
+        ch_celltypist_h5ad    = qc_clustering.celltypist_h5ad
+        ch_unified_h5ad       = qc_clustering.unified_h5ad
+        ch_upset_plots        = qc_clustering.upset_plots
+        ch_merged_h5ad        = qc_clustering.merged_h5ad
+        ch_normalized_h5ad    = qc_clustering.normalized_h5ad
+        ch_hvg_h5ad           = qc_clustering.hvg_h5ad
+        ch_pca_h5ad           = qc_clustering.pca_h5ad
+        ch_neighbors_h5ad     = qc_clustering.neighbors_h5ad
+        ch_umap_h5ad          = qc_clustering.umap_h5ad
+        ch_leiden_h5ad        = qc_clustering.leiden_h5ad
+        ch_qc_clustering_h5ad = qc_clustering.qc_clustering_h5ad
+        ch_versions           = qc_clustering.versions
+        log.warn("--stage qc_clustering: scVI/scANVI integration, the QC report and MultiQC are not ported yet; clustering uses the PCA graph")
     }
     else if (params.stage == 'downstream') {
         error("Stage 'downstream' is not yet ported")
@@ -245,23 +285,30 @@ workflow {
     )
 
     publish:
-    converted_h5ad   = ch_converted_h5ad
-    sample_h5ad      = ch_sample_h5ad
-    metadata_h5ad    = ch_metadata_h5ad
-    qc_raw_h5ad      = ch_qc_raw_h5ad
-    qc_raw_plots     = ch_qc_raw_plots
-    scrublet_h5ad    = ch_scrublet_h5ad
-    scrublet_plots   = ch_scrublet_plots
-    dedoubleted_h5ad = ch_dedoubleted_h5ad
-    decontx_h5ad     = ch_decontx_h5ad
-    qc_h5ad          = ch_qc_h5ad
-    sizes            = ch_sizes
-    celltypist_h5ad  = ch_celltypist_h5ad
-    unified_h5ad     = ch_unified_h5ad
-    upset_plots      = ch_upset_plots
-    merged_h5ad      = ch_merged_h5ad
-    versions         = ch_versions
-    params_dump      = params_dump.file
+    converted_h5ad     = ch_converted_h5ad
+    sample_h5ad        = ch_sample_h5ad
+    metadata_h5ad      = ch_metadata_h5ad
+    qc_raw_h5ad        = ch_qc_raw_h5ad
+    qc_raw_plots       = ch_qc_raw_plots
+    scrublet_h5ad      = ch_scrublet_h5ad
+    scrublet_plots     = ch_scrublet_plots
+    dedoubleted_h5ad   = ch_dedoubleted_h5ad
+    decontx_h5ad       = ch_decontx_h5ad
+    qc_h5ad            = ch_qc_h5ad
+    sizes              = ch_sizes
+    celltypist_h5ad    = ch_celltypist_h5ad
+    unified_h5ad       = ch_unified_h5ad
+    upset_plots        = ch_upset_plots
+    merged_h5ad        = ch_merged_h5ad
+    normalized_h5ad    = ch_normalized_h5ad
+    hvg_h5ad           = ch_hvg_h5ad
+    pca_h5ad           = ch_pca_h5ad
+    neighbors_h5ad     = ch_neighbors_h5ad
+    umap_h5ad          = ch_umap_h5ad
+    leiden_h5ad        = ch_leiden_h5ad
+    qc_clustering_h5ad = ch_qc_clustering_h5ad
+    versions           = ch_versions
+    params_dump        = params_dump.file
 }
 
 /*
@@ -304,8 +351,40 @@ output {
         path 'celltypes/celltypist'
         enabled params.save_intermediates
     }
+    qc_h5ad {
+        path 'quality_control/custom_thresholds'
+        enabled params.save_intermediates
+    }
     unified_h5ad {
         path 'unify'
+        enabled params.save_intermediates
+    }
+    merged_h5ad {
+        path 'combine/merge'
+        enabled params.save_intermediates
+    }
+    normalized_h5ad {
+        path { meta, _h5ad -> "scanpy/${meta.id}" }
+        enabled params.save_intermediates
+    }
+    hvg_h5ad {
+        path { meta, _h5ad -> "scanpy/${meta.id}" }
+        enabled params.save_intermediates
+    }
+    pca_h5ad {
+        path { meta, _h5ad -> "scanpy/${meta.id}" }
+        enabled params.save_intermediates
+    }
+    neighbors_h5ad {
+        path { meta, _h5ad -> "scanpy/${meta.id}" }
+        enabled params.save_intermediates
+    }
+    umap_h5ad {
+        path { meta, _h5ad -> "scanpy/${meta.id}" }
+        enabled params.save_intermediates
+    }
+    leiden_h5ad {
+        path { meta, _h5ad -> "scanpy/${meta.id}" }
         enabled params.save_intermediates
     }
 
@@ -316,18 +395,15 @@ output {
     scrublet_plots {
         path 'quality_control/doublet_detection/scrublet'
     }
-    qc_h5ad {
-        path 'quality_control/custom_thresholds'
-    }
     sizes {
         path 'quality_control/sizes'
     }
     upset_plots {
         path 'combine/merge'
     }
-    // until normalisation and clustering are ported, the stage's result
-    merged_h5ad {
-        path 'combine/merge'
+    // the stage's result, [<project_name>_]qc_clustering.h5ad, at the top of the output directory
+    qc_clustering_h5ad {
+        path '.'
     }
 
     // every stage
