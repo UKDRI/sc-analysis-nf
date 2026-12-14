@@ -1,0 +1,57 @@
+name: "seurat_integration"
+description: |
+  Batch integration with Seurat v5: the cells split by batch and normalised (SCTransform v2 on
+  the counts of the highly variable genes, or the stage's log-normalised values and PCA), then
+  IntegrateLayers with RPCA or CCA. The normalised Seurat object goes from one process to the
+  next as an RDS file, which is not emitted. The result is a slim h5ad fragment with
+  obsm['X_seurat_<method>'] for ADATA_ADD_OBS_OBSM. Replaces the fork's SEURAT_INTEGRATION
+  module (Seurat v4 anchors, always CCA).
+keywords:
+  - single-cell
+  - integration
+  - seurat
+  - rpca
+  - cca
+components:
+  - seurat/normalize
+  - seurat/integratelayers
+input:
+  - ch_h5ad:
+      type: file
+      description: |
+        Channel: [ val(meta), path(h5ad) ]. Log-normalised AnnData object with
+        var['highly_variable'], obsm['X_pca'], the raw counts in layers['counts'] and the batch
+        column in obs
+      pattern: "*.h5ad"
+  - batch_col:
+      type: string
+      description: Obs column with the batches
+  - method:
+      type: string
+      description: Integration method, 'rpca' or 'cca'
+  - normalization:
+      type: string
+      description: Normalisation, 'sct' (SCTransform v2) or 'lognormalize'
+  - dims:
+      type: integer
+      description: Number of dimensions of the integration (and of the embedding)
+  - k_weight:
+      type: integer
+      description: |
+        Seurat's k.weight. Every batch needs more cells than k_weight, dims and 30 (Seurat's
+        k.score), or the normalisation step stops with a message listing the batch sizes
+output:
+  - fragment:
+      type: file
+      description: |
+        Channel: [ val(meta), path(h5ad) ]. Fragment with obsm['X_seurat_<method>'], for the
+        cells Seurat integrated (with sct, cells with zero counts are left out)
+      pattern: "*.h5ad"
+  - versions:
+      type: file
+      description: "Channel: [ path(versions.yml) ]. Software versions"
+      pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

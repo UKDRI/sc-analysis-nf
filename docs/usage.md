@@ -267,22 +267,23 @@ share.
 The merged object is log-normalised (counts per cell scaled to the median total, then `log1p`;
 the raw counts stay in `layers["counts"]`). Highly variable genes are selected over all cells:
 
-| Parameter           | Default     | Description                                                                                   |
-| ------------------- | ----------- | --------------------------------------------------------------------------------------------- |
-| `--n_hvgs`          | `3000`      | Number of highly variable genes; `0` = automatic (only with `seurat`); negative = all genes   |
-| `--hvg_flavor`      | `seurat_v3` | `seurat_v3` (on the raw counts), `seurat` (on log-normalised data) or `pearson_residuals`     |
-| `--hvg_span`        | `0.3`       | Loess span of `seurat_v3`                                                                     |
-| `--pca_n_comps`     | `50`        | Principal components computed on the highly variable genes (`obsm["X_pca"]`)                  |
-| `--neighbors_n_pcs` | unset       | Components used for the PCA neighbour graph and its UMAP; unset: all; at most `--pca_n_comps` |
+| Parameter           | Default     | Description                                                                                              |
+| ------------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `--n_hvgs`          | `3000`      | Number of highly variable genes; `0` = automatic (only with `--hvg_flavor seurat`); negative = all genes |
+| `--hvg_flavor`      | `seurat_v3` | `seurat_v3` (on the raw counts), `seurat` (on log-normalised data) or `pearson_residuals`                |
+| `--hvg_span`        | `0.3`       | Loess span of `seurat_v3`                                                                                |
+| `--pca_n_comps`     | `50`        | Principal components computed on the highly variable genes (`obsm["X_pca"]`)                             |
+| `--neighbors_n_pcs` | unset       | Components used for the PCA neighbour graph and its UMAP; unset: all; at most `--pca_n_comps`            |
 
 All genes stay in the object; `var["highly_variable"]` marks the selected ones.
 
 ### Integration
 
 `--integration_methods` chooses how the samples' batch effects are corrected: `scvi` (default),
-`harmony`, both (`scvi,harmony`), or `none` (PCA only). Batches are taken from `obs["batch"]`
-(see the samplesheet's `batch_col`). Each method adds its own embedding, neighbour graph and
-UMAP; the other methods' results stay in the object, so the methods can be compared.
+`harmony`, `seurat`, several of them comma-separated (e.g. `scvi,harmony`), or `none` (PCA
+only). Batches are taken from `obs["batch"]` (see the samplesheet's `batch_col`). Each method
+adds its own embedding, neighbour graph and UMAP; the other methods' results stay in the object,
+so the methods can be compared.
 
 - **scVI** ([scvi-tools](https://docs.scvi-tools.org/)) is trained on the raw counts of
   `--integration_hvgs` highly variable genes, selected per batch (with `--hvg_flavor` and
@@ -294,6 +295,15 @@ UMAP; the other methods' results stay in the object, so the methods can be compa
 - **Harmony** ([harmonypy](https://github.com/slowkow/harmonypy) via scanpy) corrects the PCA
   for the batches: `obsm["X_pca_harmony"]`, the graph `neighbors_harmony` and
   `obsm["X_umap_harmony"]`. It is fast and needs little memory.
+- **Seurat** ([Seurat v5](https://satijalab.org/seurat/) `IntegrateLayers`) integrates the
+  batches with reciprocal PCA (`--seurat_integration_method rpca`, default) or canonical
+  correlation analysis (`cca`). It adds `obsm["X_seurat_<method>"]`, the graph
+  `neighbors_seurat_<method>` and `obsm["X_umap_seurat_<method>"]`, e.g. `X_seurat_rpca`. The
+  data is normalised for the integration only, per batch, with SCTransform v2 on the raw counts
+  of the stage's highly variable genes (`--seurat_normalization_method sct`, default); the
+  SCTransform values are not kept. `lognormalize` instead reuses the stage's log-normalised data
+  and PCA, which is cheaper. With `sct`, cells without counts on these genes are left out, with
+  a warning, and then removed from the whole object.
 
 Which to choose: scVI tends to do better on complex integration tasks (many batches, nested batch
 effects, atlases); Harmony is a good choice for a few, simple batches and for small datasets, and
@@ -302,20 +312,49 @@ it is much cheaper to run. There is no fixed cell-count threshold; with a small 
 PCA graph. In a parameter file, an empty value (`integration_methods: ''`) also means no
 integration; on the command line use `none`.
 
-| Parameter                       | Default | Description                                                                                                                                  |
-| ------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--integration_methods`         | `scvi`  | `scvi`, `harmony` (comma-separated), or `none`                                                                                               |
-| `--integration_hvgs`            | `5000`  | Highly variable genes for scVI, selected per batch; `0` = automatic (only with `seurat`); negative = all genes; not used with `--scvi_model` |
-| `--scvi_model`                  | unset   | Pre-trained scVI model (`model.pt`) to map the cells onto; needs `scvi`                                                                      |
-| `--scvi_categorical_covariates` | unset   | `obs` columns used as categorical covariates by scVI, comma-separated; only when scVI trains a new model                                     |
-| `--scvi_continuous_covariates`  | unset   | `obs` columns used as continuous covariates by scVI, comma-separated; only when scVI trains a new model                                      |
-| `--scvi_n_latent`               | `30`    | Latent dimensions                                                                                                                            |
-| `--scvi_n_hidden`               | `128`   | Hidden units per layer                                                                                                                       |
-| `--scvi_n_layers`               | `2`     | Hidden layers                                                                                                                                |
-| `--scvi_dispersion`             | `gene`  | `gene`, `gene-batch`, `gene-label` or `gene-cell`                                                                                            |
-| `--scvi_gene_likelihood`        | `zinb`  | `zinb`, `nb`, `poisson` or `normal`                                                                                                          |
-| `--scvi_max_epochs`             | unset   | Training epochs; unset: scvi-tools' default for the data size; early stopping is on                                                          |
-| `--scvi_query_max_epochs`       | `100`   | Epochs to map cells onto a pre-trained scVI or scANVI model (no early stopping)                                                              |
+For Seurat, RPCA is faster, needs less memory and corrects more conservatively, so it suits the
+larger datasets within Seurat's size limit (see below) and batches that do not share all cell
+types; CCA finds more anchors and
+corrects more strongly, which suits small datasets with similar batches.
+
+> [!WARNING]
+> Seurat integration is meant for small to medium datasets; use scVI or Harmony for large ones.
+> R's sparse matrices hold at most 2³¹−1 (about 2.1 billion) non-zero values. Only the highly
+> variable genes go into R, which raises that limit several-fold, and the pipeline stops before
+> normalising, with a message, when the data still exceeds it. The dense SCTransform residuals
+> (or scaled data) of 3000 genes × all cells are the main memory cost: about 24 GB per million
+> cells, held during both Seurat steps (label `process_high`; raise `--memory_scale` if needed).
+> From roughly a million cells (fewer with many detected genes per cell), Seurat is not a good
+> choice.
+
+Seurat also needs enough cells in every batch: a batch with 30 cells or fewer (Seurat's anchor
+scoring needs more), or with no more cells than `--seurat_k_weight` (default 100) or
+`--seurat_dims`, stops the run before normalising, listing the batch sizes. Leave out or combine
+small batches, or lower `--seurat_k_weight` (and `--seurat_dims`), and rerun with `-resume`. On
+small or very different batches, Seurat can also find fewer anchor cells than
+`--seurat_k_weight`; the integration step then stops with a message naming the parameter to lower.
+
+With `sct`, SCTransform models each cell's total counts over all genes but sees only the counts of
+the highly variable genes. Its results are close to SCTransform on all genes, not identical.
+
+| Parameter                       | Default | Description                                                                                                                                               |
+| ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--integration_methods`         | `scvi`  | `scvi`, `harmony`, `seurat` (comma-separated), or `none`                                                                                                  |
+| `--integration_hvgs`            | `5000`  | Highly variable genes for scVI, selected per batch; `0` = automatic (only with `--hvg_flavor seurat`); negative = all genes; not used with `--scvi_model` |
+| `--scvi_model`                  | unset   | Pre-trained scVI model (`model.pt`) to map the cells onto; needs `scvi`                                                                                   |
+| `--scvi_categorical_covariates` | unset   | `obs` columns used as categorical covariates by scVI, comma-separated; only when scVI trains a new model                                                  |
+| `--scvi_continuous_covariates`  | unset   | `obs` columns used as continuous covariates by scVI, comma-separated; only when scVI trains a new model                                                   |
+| `--scvi_n_latent`               | `30`    | Latent dimensions                                                                                                                                         |
+| `--scvi_n_hidden`               | `128`   | Hidden units per layer                                                                                                                                    |
+| `--scvi_n_layers`               | `2`     | Hidden layers                                                                                                                                             |
+| `--scvi_dispersion`             | `gene`  | `gene`, `gene-batch`, `gene-label` or `gene-cell`                                                                                                         |
+| `--scvi_gene_likelihood`        | `zinb`  | `zinb`, `nb`, `poisson` or `normal`                                                                                                                       |
+| `--scvi_max_epochs`             | unset   | Training epochs; unset: scvi-tools' default for the data size; early stopping is on                                                                       |
+| `--scvi_query_max_epochs`       | `100`   | Epochs to map cells onto a pre-trained scVI or scANVI model (no early stopping)                                                                           |
+| `--seurat_integration_method`   | `rpca`  | Seurat method: `rpca` or `cca`                                                                                                                            |
+| `--seurat_normalization_method` | `sct`   | Normalisation inside the Seurat integration: `sct` (SCTransform v2, not kept) or `lognormalize` (the stage's log-normalised data and PCA)                 |
+| `--seurat_dims`                 | `30`    | Dimensions of the Seurat integration (and of `X_seurat_<method>`); fewer than the highly variable genes, and at most `--pca_n_comps` with `lognormalize`  |
+| `--seurat_k_weight`             | `100`   | Neighbours for weighting the anchors (Seurat's `k.weight`); every batch needs more cells than this                                                        |
 
 scVI and scANVI run on a GPU with `-profile gpu` (see [Profiles](#profiles)); without it they run
 on the CPU.
@@ -325,13 +364,14 @@ on the CPU.
 A neighbour graph and a UMAP are built for the PCA (`neighbors_pca`, `obsm["X_umap_pca"]`) and
 for each integration method, and Leiden clustering runs on one of the graphs:
 
-| Parameter                  | Default   | Description                                                                                                                                   |
-| -------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--clustering_resolutions` | `0.5,1.0` | Leiden resolutions, comma-separated: `obs["leiden_<resolution>"]` each, and the first also as `obs["leiden"]` (one resolution: only `leiden`) |
-| `--cluster_neighbors`      | unset     | Graph to cluster on: `neighbors_scvi`, `neighbors_harmony` or `neighbors_pca`; unset: the first graph built, in this order                    |
+| Parameter                  | Default   | Description                                                                                                                                                                 |
+| -------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--clustering_resolutions` | `0.5,1.0` | Leiden resolutions, comma-separated: `obs["leiden_<resolution>"]` each, and the first also as `obs["leiden"]` (one resolution: only `leiden`)                               |
+| `--cluster_neighbors`      | unset     | Graph to cluster on: `neighbors_scvi`, `neighbors_harmony`, `neighbors_seurat_rpca`, `neighbors_seurat_cca` or `neighbors_pca`; unset: the first graph built, in this order |
 
-A graph that the run does not build (e.g. `neighbors_scvi` with `--integration_methods harmony`)
-stops the run at the start, listing the graphs that are built. `obsm["X_umap"]` is a copy of the
+A graph that the run does not build (e.g. `neighbors_scvi` with `--integration_methods harmony`,
+or `neighbors_seurat_cca` with the default `--seurat_integration_method rpca`) stops the run at
+the start, listing the graphs that are built. `obsm["X_umap"]` is a copy of the
 UMAP of the graph Leiden clustered on (e.g. `X_umap_scvi` by default), so plots of `X_umap` show
 the clusters on the matching embedding.
 
@@ -370,14 +410,19 @@ the clusters on the matching embedding.
   `scanpy/merged/` (the fork: `scanpy/integrated_scvi/`, and `combine/integrate/input_hvg/` for
   the PCA HVGs). scVI's per-batch HVG file stays in `combine/integrate/input_hvg/`, now named
   `merged_integration_hvg.h5ad` (the fork: `<id>_hvg.h5ad`).
-- `--integration_methods` takes `scvi`, `harmony` or `none`. scANVI is no longer an integration
+- `--integration_methods` takes `scvi`, `harmony`, `seurat` or `none`. scANVI is no longer an integration
   method: it runs as label transfer when `--scanvi_model` is given, with or without scVI.
   Training scANVI on this run's scVI model (the fork's `scanvi` without a model, which needed
   known labels) is not available in `qc_clustering`; reference models are trained in
   `--stage train_models`.
 - Harmony's results reach the output (`X_pca_harmony`, `neighbors_harmony`, `X_umap_harmony`).
   It corrects the stage's PCA; the fork log-transformed the already log-normalised data a second
-  time and never used the result. BBKNN, ComBat and Seurat integration are not ported.
+  time and never used the result. BBKNN and ComBat are not ported.
+- Seurat integration's results reach the output (`X_seurat_<method>`,
+  `neighbors_seurat_<method>`, `X_umap_seurat_<method>`). It uses Seurat v5 `IntegrateLayers`
+  with RPCA (default) or CCA; the fork used Seurat v4 anchors with CCA only, ran SCTransform on
+  all genes and never used the result. SCTransform now runs on the highly variable genes, or is
+  replaced by the stage's log-normalisation with `--seurat_normalization_method lognormalize`.
 - `obsm["X_umap"]` copies the UMAP of the clustering graph (the fork: always the PCA UMAP).
 - scVI no longer writes `obsm["X_emb"]` (a copy of `X_scvi`) or scvi-tools' internal
   `_scvi_batch` / `_scvi_labels` columns.

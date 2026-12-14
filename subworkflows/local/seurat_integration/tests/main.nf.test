@@ -1,0 +1,93 @@
+nextflow_workflow {
+
+    name "Test Workflow SEURAT_INTEGRATION"
+    script "../main.nf"
+    workflow "SEURAT_INTEGRATION"
+
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "seurat_integration"
+
+    // inputs: ch_h5ad [meta, h5ad] (log-normalised, var['highly_variable'], obsm['X_pca'], the
+    // raw counts in layers['counts'], the batch column), batch_col, method, normalization, dims,
+    // k_weight.
+    // tests/data/h5ad/seurat_small.h5ad (tests/data/h5ad/make_seurat_fixture.py): the stage's PCA
+    // object on two batches of 300 cells (obs batch), 500 HVGs, the first 2 cells without counts.
+    // dims 10 / k_weight 20 as in the module tests: RPCA finds few anchor cells on this fixture
+    // (47 at dims 10), so k.weight stays well below that on every platform. The embedding's
+    // values are not asserted (they depend on the BLAS library).
+
+    test("Seurat RPCA on SCTransform") {
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([
+                    [ id: 'merged' ],
+                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'batch'
+                input[2] = 'rpca'
+                input[3] = 'sct'
+                input[4] = 10
+                input[5] = 20
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(workflow.out.fragment[0][1])
+            def embedding = new io.jhdf.HdfFile(new File(workflow.out.fragment[0][1].toString())).withCloseable { hdf ->
+                hdf.getDatasetByPath('obsm/X_seurat_rpca').getData().collect { row -> row as List }
+            }
+            assertAll(
+                { assert workflow.success },
+                // the fragment: obsm X_seurat_rpca only, no genes, for the cells with counts (SCT
+                // drops the 2 cells without)
+                { assert fragment.n_obs == 598 },
+                { assert fragment.n_vars == 0 },
+                { assert fragment.obsm.size() == 1 },
+                { assert 'X_seurat_rpca' in fragment.obsm },
+                { assert !('X_seurat_cca' in fragment.obsm) },
+                // cells x dims
+                { assert embedding.size() == 598 },
+                { assert embedding.every { row -> row.size() == 10 } },
+                { assert snapshot(
+                    workflow.out.fragment.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+
+    test("Seurat RPCA on SCTransform - stub") {
+
+        options "-stub"
+
+        when {
+            workflow {
+                """
+                input[0] = channel.of([
+                    [ id: 'merged' ],
+                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'batch'
+                input[2] = 'rpca'
+                input[3] = 'sct'
+                input[4] = 10
+                input[5] = 20
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.out.fragment.collect { row -> [row[0], file(row[1]).name] },
+                    workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
+                ).match() }
+            )
+        }
+    }
+}

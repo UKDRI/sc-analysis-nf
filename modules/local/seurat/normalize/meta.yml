@@ -1,0 +1,94 @@
+name: "seurat_normalize"
+description: |
+  Normalisation for the Seurat v5 integration (SEURAT_INTEGRATELAYERS). Reads only the elements it
+  needs from the stage's PCA object (with rhdf5), splits the cells by batch and either runs
+  SCTransform v2 per batch on the counts of the stage's highly variable genes (with log_umi from
+  the totals over all genes as the cell covariate) and a PCA with `dims` components (sct), or
+  scales the stage's log-normalised X on the highly variable genes and takes the first `dims`
+  components of X_pca as the PCA (lognormalize). With sct, cells without counts on the highly
+  variable genes are removed with a warning. Fails before normalising on a missing element, fewer
+  than 2 batches, a batch with no more cells than k_weight, dims or 30, or more non-zero values
+  than one sparse matrix in R holds. Writes the slimmed Seurat object as an uncompressed RDS
+  (never published) with the normalisation recorded in misc.
+keywords:
+  - seurat
+  - sctransform
+  - normalisation
+  - integration
+  - single-cell
+tools:
+  - seurat:
+      description: R toolkit for single cell genomics
+      homepage: https://satijalab.org/seurat
+      documentation: https://satijalab.org/seurat
+      tool_dev_url: https://github.com/satijalab/seurat
+      doi: 10.1016/j.cell.2024.02.034
+      licence: ["MIT"]
+      identifier: biotools:seurat
+  - sctransform:
+      description: Variance stabilizing transformations for single cell UMI data
+      homepage: https://github.com/satijalab/sctransform
+      documentation: https://satijalab.org/seurat/articles/sctransform_v2_vignette
+      tool_dev_url: https://github.com/satijalab/sctransform
+      doi: 10.1186/s13059-021-02584-9
+      licence: ["GPL-3.0-only"]
+      identifier: ""
+  - glmGamPoi:
+      description: Fit Gamma-Poisson generalized linear models
+      homepage: https://bioconductor.org/packages/glmGamPoi
+      documentation: https://bioconductor.org/packages/glmGamPoi
+      tool_dev_url: https://github.com/const-ae/glmGamPoi
+      doi: 10.1093/bioinformatics/btaa1009
+      licence: ["GPL-3.0-only"]
+      identifier: ""
+  - rhdf5:
+      description: R interface to HDF5
+      homepage: https://bioconductor.org/packages/rhdf5
+      documentation: https://bioconductor.org/packages/rhdf5
+      tool_dev_url: https://github.com/grimbough/rhdf5
+      licence: ["Artistic-2.0"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: |
+          The stage's PCA object: obs with the batch column, var['highly_variable'], and
+          layers['counts'] (sct) or X and obsm['X_pca'] (lognormalize)
+        pattern: "*.h5ad"
+  - batch_col:
+      type: string
+      description: obs column with the batches
+  - normalization:
+      type: string
+      description: "'sct' (SCTransform v2 on the counts) or 'lognormalize' (the stage's log-normalised X and X_pca)"
+  - dims:
+      type: integer
+      description: Dimensions SEURAT_INTEGRATELAYERS integrates; the PCA gets this many components
+  - k_weight:
+      type: integer
+      description: k.weight of SEURAT_INTEGRATELAYERS, checked against the batch sizes
+output:
+  rds:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.rds:
+          type: file
+          description: |
+            Seurat object split by batch: the SCT assay (models and residuals) or the RNA assay
+            (data layers per batch and scale.data), the pca reduction, and misc$normalization
+          pattern: "*.rds"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

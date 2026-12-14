@@ -1,0 +1,79 @@
+name: "seurat_integratelayers"
+description: |
+  Seurat v5 integration of the batches of the Seurat object written by SEURAT_NORMALIZE:
+  IntegrateLayers with RPCAIntegration or CCAIntegration on the pca reduction (dims 1:dims,
+  k.weight), on all features of the object (the stage's highly variable genes). Writes a fragment
+  h5ad with obsm X_seurat_<method> (cells x dims, rounded to 6 decimals) on the object's cells,
+  without genes or X, which ADATA_ADD_OBS_OBSM adds to the object. Fails when the object's recorded
+  normalisation differs from `normalization`, and with a pointer to k_weight when Seurat finds
+  fewer anchor cells than k.weight.
+keywords:
+  - seurat
+  - integration
+  - batch correction
+  - rpca
+  - cca
+  - single-cell
+tools:
+  - seurat:
+      description: R toolkit for single cell genomics
+      homepage: https://satijalab.org/seurat
+      documentation: https://satijalab.org/seurat
+      tool_dev_url: https://github.com/satijalab/seurat
+      doi: 10.1016/j.cell.2024.02.034
+      licence: ["MIT"]
+      identifier: biotools:seurat
+  - anndataR:
+      description: AnnData interoperability in R
+      homepage: https://bioconductor.org/packages/anndataR
+      documentation: https://scverse.org/anndataR/
+      tool_dev_url: https://github.com/scverse/anndataR
+      licence: ["MIT"]
+      identifier: ""
+  - rhdf5:
+      description: R interface to HDF5 (anndataR writes the h5ad through it)
+      homepage: https://bioconductor.org/packages/rhdf5
+      documentation: https://bioconductor.org/packages/rhdf5
+      tool_dev_url: https://github.com/grimbough/rhdf5
+      licence: ["Artistic-2.0"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - rds:
+        type: file
+        description: Seurat object of SEURAT_NORMALIZE
+        pattern: "*.rds"
+  - method:
+      type: string
+      description: "'rpca' (RPCAIntegration) or 'cca' (CCAIntegration)"
+  - normalization:
+      type: string
+      description: "The normalisation SEURAT_NORMALIZE used, 'sct' or 'lognormalize'"
+  - dims:
+      type: integer
+      description: Dimensions integrated (1:dims)
+  - k_weight:
+      type: integer
+      description: Number of neighbours (anchors) weighting each cell (IntegrateLayers' k.weight)
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: Fragment with obsm X_seurat_<method> on the object's cells, no genes and no X
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

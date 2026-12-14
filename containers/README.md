@@ -9,7 +9,7 @@ The images here add the tools the base does not ship.
 | Image                                           | Dockerfile                                            | Modules                                                                         |
 | ----------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet`, `celltypes/celltypist`, `adata/upsetgenes`, `scanpy/harmony` |
-| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`                                                                 |
+| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`, `seurat/normalize`, `seurat/integratelayers`                   |
 
 Pinned in the modules as `docker.io/nhecker/scanpy-ukdri-suite@sha256:4516240c15d5e8bf434497904741a6587d8327846f70ca7481843258abeab248`
 (tag `1.11.4-2`) and `docker.io/nhecker/seurat-ukdri-suite@sha256:3c60267acff7e270b9eb579f7c92aebbb55743b28608425efd3a16d0d6683eca`
@@ -47,11 +47,13 @@ the fork's `1.11.4-1` modules (`celltypes/celltypist`, `adata/upsetgenes`, and t
 no longer used.
 
 `seurat-ukdri-suite` is not built on the base: anndataR 1.2.1 needs R >= 4.5 and rhdf5 >= 2.52.1, and the base has
-R 4.4.1. It is a micromamba image like the Wave images, with R 4.5.3, anndataR 1.2.1, celda 1.26.0,
-scds 1.26.1, SoupX 1.6.2 and Seurat 5.5.1. anndataR is pinned to exactly 1.2.1: 1.2.2 and later write R
-character vectors containing `NA` as `nullable-string-array`, which anndata 0.12.2 reads but refuses to write
-back (`allow_write_nullable_strings is False`). Packages of tools that are not ported (scds, SoupX, Seurat,
-glmGamPoi) stay until a later rebuild with a new tag.
+R 4.4.1. It is a micromamba image like the Wave images, with R 4.5.3, anndataR 1.2.1, rhdf5 2.54.1,
+celda 1.26.0, scds 1.26.1, SoupX 1.6.2, Seurat 5.5.1, SeuratObject 5.4.0, glmGamPoi 1.22.0 and, pulled in by
+Seurat, sctransform 0.4.3 (from the image's `conda-meta`). anndataR is pinned to exactly 1.2.1: 1.2.2 and later
+write R character vectors containing `NA` as `nullable-string-array`, which anndata 0.12.2 reads but refuses to
+write back (`allow_write_nullable_strings is False`). Seurat, sctransform and glmGamPoi serve the Seurat
+integration (`seurat/normalize`, `seurat/integratelayers`). Packages of tools that are not ported (scds, SoupX)
+stay until a later rebuild with a new tag.
 
 ## scvi-tools images (`scvitools/scvi`, `scvitools/scanvi`)
 

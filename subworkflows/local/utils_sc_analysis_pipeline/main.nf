@@ -171,7 +171,8 @@ def checkFigureParameters(checks) {
 //
 // Cross-parameter checks of --stage qc_clustering (checks: a map of the values they read:
 // doublet_detection, doublet_removal, pca_n_comps, neighbors_n_pcs, cluster_neighbors,
-// integration_methods, scvi_model)
+// integration_methods, scvi_model, seurat_integration_method, seurat_normalization_method,
+// seurat_dims)
 //
 def checkQcClusteringParameters(checks) {
     if (checks.doublet_removal && checks.doublet_detection == 'none') {
@@ -184,7 +185,10 @@ def checkQcClusteringParameters(checks) {
     if (checks.scvi_model && !methods.contains('scvi')) {
         error("--scvi_model requires scvi in --integration_methods.")
     }
-    clusteringGraph(checks.cluster_neighbors, qcClusteringGraphs(methods))
+    if (methods.contains('seurat') && checks.seurat_normalization_method == 'lognormalize' && checks.seurat_dims > checks.pca_n_comps) {
+        error("--seurat_dims (${checks.seurat_dims}) cannot be larger than --pca_n_comps (${checks.pca_n_comps}) with --seurat_normalization_method lognormalize: Seurat integrates the stage's PCA.")
+    }
+    clusteringGraph(checks.cluster_neighbors, qcClusteringGraphs(methods, checks.seurat_integration_method))
 }
 
 //
@@ -209,15 +213,20 @@ def integrationMethods(value) {
 //
 // The neighbour graphs --stage qc_clustering builds with the integration methods (their uns
 // keys), the default clustering graph first: neighbors_scvi (scvi), neighbors_harmony (harmony),
-// neighbors_pca (always)
+// neighbors_seurat_<seurat_method> (seurat; seurat_method: --seurat_integration_method, rpca or
+// cca), neighbors_pca (always). Seurat comes after Harmony, so adding seurat to a run does not
+// change the default graph
 //
-def qcClusteringGraphs(methods) {
+def qcClusteringGraphs(methods, seurat_method) {
     def graphs = []
     if (methods.contains('scvi')) {
         graphs += ['neighbors_scvi']
     }
     if (methods.contains('harmony')) {
         graphs += ['neighbors_harmony']
+    }
+    if (methods.contains('seurat')) {
+        graphs += ["neighbors_seurat_${seurat_method}".toString()]
     }
     return graphs + ['neighbors_pca']
 }

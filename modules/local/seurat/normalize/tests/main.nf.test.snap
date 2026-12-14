@@ -1,0 +1,75 @@
+{
+    "sct": {
+        "content": [
+            "test_seurat_norm.rds",
+            {
+                "SEURAT_NORMALIZE": {
+                    "r": "4.5.3",
+                    "Seurat": "5.5.1",
+                    "SeuratObject": "5.4.0",
+                    "sctransform": "0.4.3",
+                    "glmGamPoi": "1.22.0",
+                    "rhdf5": "2.54.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-14T15:09:26.668856",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "sct - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_seurat_norm.rds:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,d15f8b51c6239d5bdf8acddc061905ce"
+                ],
+                "rds": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_seurat_norm.rds:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,d15f8b51c6239d5bdf8acddc061905ce"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-14T15:10:02.796677",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "lognormalize": {
+        "content": [
+            "test_seurat_norm.rds",
+            {
+                "SEURAT_NORMALIZE": {
+                    "r": "4.5.3",
+                    "Seurat": "5.5.1",
+                    "SeuratObject": "5.4.0",
+                    "sctransform": "0.4.3",
+                    "glmGamPoi": "1.22.0",
+                    "rhdf5": "2.54.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-14T15:09:34.554528",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

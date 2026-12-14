@@ -1,0 +1,292 @@
+nextflow_process {
+
+    name "Test Process SEURAT_INTEGRATELAYERS"
+    script "../main.nf"
+    process "SEURAT_INTEGRATELAYERS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "seurat"
+    tag "seurat/integratelayers"
+    tag "seurat/normalize"
+
+    // tests/data/h5ad/seurat_small.h5ad (tests/data/h5ad/make_seurat_fixture.py): 600 cells x 1500
+    // genes in 2 batches of 300 (obs 'batch'), 500 HVGs, X_pca with 20 components; the first 2
+    // cells have no counts (SEURAT_NORMALIZE removes them with sct). The RDS comes from
+    // SEURAT_NORMALIZE in the setup (none is committed). The embedding depends on the BLAS library,
+    // so only keys, shapes and cell names are asserted. k_weight 20: with dims 10, RPCA finds fewer
+    // than 50 anchor cells on this small data (osx-arm64, conda: 47).
+    // Inputs: [meta, rds], method, normalization, dims, k_weight
+
+    test("sct + rpca") {
+
+        setup {
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    input[2] = 'sct'
+                    input[3] = 10
+                    input[4] = 20
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SEURAT_NORMALIZE.out.rds
+                input[1] = 'rpca'
+                input[2] = 'sct'
+                input[3] = 10
+                input[4] = 20
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            def source = anndata("${projectDir}/tests/data/h5ad/seurat_small.h5ad")
+            // nft-anndata lists keys only; shapes are read with the jhdf library it ships
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                // a fragment: X_seurat_rpca only, no genes, no obs columns
+                { assert fragment.obsm.toSorted() == ['X_seurat_rpca'] },
+                { assert fragment.obs.colnames == [] },
+                { assert fragment.n_vars == 0 },
+                { assert fragment.layers.size() == 0 },
+                // the cells with counts (the first 2 have none), in the input's order; cells x dims
+                { assert fragment.obs.rownames == source.obs.rownames.drop(2) },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_seurat_rpca').getDimensions() as List } == [598, 10] },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("sct + cca") {
+
+        setup {
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    input[2] = 'sct'
+                    input[3] = 10
+                    input[4] = 20
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SEURAT_NORMALIZE.out.rds
+                input[1] = 'cca'
+                input[2] = 'sct'
+                input[3] = 10
+                input[4] = 20
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            def source = anndata("${projectDir}/tests/data/h5ad/seurat_small.h5ad")
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                { assert fragment.obsm.toSorted() == ['X_seurat_cca'] },
+                { assert fragment.n_vars == 0 },
+                { assert fragment.obs.rownames == source.obs.rownames.drop(2) },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_seurat_cca').getDimensions() as List } == [598, 10] }
+            )
+        }
+    }
+
+    test("lognormalize + rpca") {
+
+        setup {
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    input[2] = 'lognormalize'
+                    input[3] = 10
+                    input[4] = 20
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SEURAT_NORMALIZE.out.rds
+                input[1] = 'rpca'
+                input[2] = 'lognormalize'
+                input[3] = 10
+                input[4] = 20
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            def source = anndata("${projectDir}/tests/data/h5ad/seurat_small.h5ad")
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                { assert fragment.obsm.toSorted() == ['X_seurat_rpca'] },
+                { assert fragment.n_vars == 0 },
+                // no cells removed without SCT
+                { assert fragment.obs.rownames == source.obs.rownames },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_seurat_rpca').getDimensions() as List } == [600, 10] }
+            )
+        }
+    }
+
+    test("fails on a normalisation other than the object's") {
+
+        setup {
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    input[2] = 'sct'
+                    input[3] = 10
+                    input[4] = 20
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SEURAT_NORMALIZE.out.rds
+                input[1] = 'rpca'
+                input[2] = 'lognormalize'
+                input[3] = 10
+                input[4] = 20
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("SEURAT_INTEGRATELAYERS: the object was normalised with 'sct' (SEURAT_NORMALIZE), but normalization is 'lognormalize'") } }
+            )
+        }
+    }
+
+    test("fails with fewer anchor cells than k_weight") {
+
+        setup {
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    input[2] = 'sct'
+                    input[3] = 10
+                    input[4] = 150
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                // the batches (298 and 300 cells) pass SEURAT_NORMALIZE's check, but RPCA finds
+                // far fewer than 150 anchor cells on this data
+                input[0] = SEURAT_NORMALIZE.out.rds
+                input[1] = 'rpca'
+                input[2] = 'sct'
+                input[3] = 10
+                input[4] = 150
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains('SEURAT_INTEGRATELAYERS: Seurat found fewer anchor cells between two batches than --seurat_k_weight (150)') } }
+            )
+        }
+    }
+
+    test("sct + rpca - stub") {
+
+        options "-stub"
+
+        setup {
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    input[2] = 'sct'
+                    input[3] = 10
+                    input[4] = 20
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SEURAT_NORMALIZE.out.rds
+                input[1] = 'rpca'
+                input[2] = 'sct'
+                input[3] = 10
+                input[4] = 20
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

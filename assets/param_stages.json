@@ -173,6 +173,18 @@
             "qc_clustering",
             "train_models"
         ],
+        "seurat_integration_method": [
+            "qc_clustering"
+        ],
+        "seurat_normalization_method": [
+            "qc_clustering"
+        ],
+        "seurat_dims": [
+            "qc_clustering"
+        ],
+        "seurat_k_weight": [
+            "qc_clustering"
+        ],
         "scvi_query_max_epochs": [
             "qc_clustering",
             "train_models",

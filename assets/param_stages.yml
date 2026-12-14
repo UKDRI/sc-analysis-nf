@@ -19,6 +19,7 @@ groups:
   dimensionality_reduction_options: [qc_clustering]
   integration_options: [qc_clustering]
   scvi_options: [qc_clustering, train_models]
+  seurat_options: [qc_clustering]
   reference_mapping_options: [qc_clustering, train_models, annotate]
   clustering_options: [qc_clustering]
   celltype_annotation_options: [qc_clustering, annotate]

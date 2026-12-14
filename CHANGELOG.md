@@ -36,6 +36,12 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   `--integration_hvgs`, `--scvi_*`), each with its own neighbour graph and UMAP; scANVI label
   transfer with a pre-trained model (`--scanvi_model`); Leiden clusters on the scVI graph by
   default. scVI and scANVI run on a GPU with `-profile gpu`. The report and MultiQC follow.
+- `qc_clustering`, Seurat integration: `--integration_methods seurat` with Seurat v5
+  `IntegrateLayers`, RPCA (default) or CCA (`--seurat_integration_method`), on SCTransform v2 of
+  the highly variable genes (not kept) or the stage's log-normalisation
+  (`--seurat_normalization_method`), `--seurat_dims`, `--seurat_k_weight`; it adds
+  `X_seurat_<method>` with its own neighbour graph and UMAP. Meant for small to medium datasets;
+  too small batches and data beyond R's sparse-matrix limit stop the run before normalising.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
@@ -98,12 +104,15 @@ Compared with the fork (details in `DESIGN.md` §5.3):
   fork: `scanpy/integrated_scvi/`).
 - The `.pkl` side outputs of the HVG, PCA, UMAP, Leiden, scVI and scANVI steps are no longer
   written.
-- `--integration_methods` takes `scvi`, `harmony` or `none` (BBKNN, ComBat and Seurat are not
+- `--integration_methods` takes `scvi`, `harmony`, `seurat` or `none` (BBKNN and ComBat are not
   ported). scANVI is no longer an integration method: it runs as label transfer when
   `--scanvi_model` is given, independent of scVI; training scANVI on the run's own scVI model is
   not available in `qc_clustering`.
 - Harmony corrects the stage's PCA, and its embedding, graph and UMAP reach the output (the fork
   applied a second `log1p` and never used the result).
+- Seurat integration uses Seurat v5 `IntegrateLayers` with RPCA (default) or CCA, and its
+  embedding, graph and UMAP reach the output (the fork: Seurat v4 anchors with CCA only and
+  SCTransform on all genes, written as `X_emb` and never used).
 - `obsm["X_umap"]` copies the UMAP of the clustering graph (the fork: always the PCA UMAP);
   `obsm["X_emb"]` and scvi-tools' `_scvi_*` columns are no longer written.
 - The scVI and scANVI `model.pt` files are always published (the fork: scVI only with
