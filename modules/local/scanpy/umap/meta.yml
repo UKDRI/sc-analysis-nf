@@ -1,7 +1,7 @@
 name: "scanpy_umap"
 description: |
   UMAP on a neighbour graph with a fixed seed (sc.tl.umap), stored in obsm[key_added] rounded to
-  10 decimals, and as a copy in obsm[task.ext.alias_key] when that is set (e.g. 'X_umap', which
+  10 decimals, and as a copy in obsm[alias_key] when that is not '' (e.g. 'X_umap', which
   sc.pl.umap expects). X stays on disk (backed) during the computation.
 keywords:
   - single-cell
@@ -40,6 +40,11 @@ input:
   - key_added:
       type: string
       description: obsm key of the embedding, e.g. 'X_umap_pca'
+  - alias_key:
+      type: string
+      description: |
+        Second obsm key for a copy of the embedding (e.g. 'X_umap', which sc.pl.umap expects);
+        '' for none
 output:
   h5ad:
     - - meta:

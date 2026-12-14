@@ -14,18 +14,23 @@
 #
 # (Singularity/Apptainer cannot pull a reference with both a tag and a digest.) The comment line
 # is exactly `// <image>:<tag>`, nothing else; for an oras:// reference it omits the scheme. A
-# statement with several digest-only references (a conditional) has one such comment line per
-# reference, directly above it and in the same order as the references.
+# Singularity image of the Seqera community registry given by its content-addressed blob URL
+# (https://community-cr-prod.seqera.io/docker/registry/v2/blobs/sha256/<xx>/<digest>/data) is
+# pinned the same way: its comment names the Singularity image's tag
+# (`// community.wave.seqera.io/library/<tool>:<tag>`), and the check warns when that tag's
+# manifest no longer has the blob as its layer. A statement with several pinned references (a
+# conditional) has one such comment line per reference, directly above it and in the same order
+# as the references.
 #
 # Fails on:
 #   - a reference whose manifest (or Singularity image URL) does not resolve;
 #   - the literal CONTAINER_REGISTRY_MISSING anywhere in modules/ or the config files;
 #   - a reference with both a tag and a digest;
-#   - a digest-only reference without its `// <image>:<tag>` comment directly above, or whose
-#     comment names another image;
+#   - a digest-only reference or Seqera blob URL without its `// <image>:<tag>` comment directly
+#     above, or whose comment names another image;
 #   - a Docker Hub reference pinned by a mutable tag only (no @sha256 digest).
 # Warns (the pinned digest is what is pulled) when the commented tag no longer exists or now
-# points at another digest.
+# points at another digest (for a Seqera blob URL: no longer has the blob).
 #
 # Registries: Docker Hub (token from auth.docker.io), quay.io (anonymous), ghcr.io (anonymous
 # token), Seqera Wave community registry (token from cerbero.seqera.io), and plain https://
@@ -85,6 +90,11 @@ for path in module_files + config_files:
 
 # An image reference: a registry host with a dot, or an https:// / oras:// URL
 IMAGE = re.compile(r"""['"]((?:https://|oras://)?[a-z0-9-]+(?:\.[a-z0-9-]+)+/[^'"\s$]+)['"]""")
+# A Singularity image of the Seqera community registry by its content-addressed blob URL
+SEQERA_BLOB = re.compile(
+    r"^https://community-cr-prod\.seqera\.io/docker/registry/v2/blobs/sha256/[0-9a-f]{2}/([0-9a-f]{64})/data$"
+)
+SEQERA_REGISTRY = "community.wave.seqera.io"
 # A tag comment: `// <registry>/<repository>:<tag>` and nothing else on the line
 TAG_COMMENT = re.compile(r"^\s*//\s*([a-z0-9-]+(?:\.[a-z0-9-]+)+/[^\s:]+:[^\s/:]+)\s*$")
 
@@ -120,6 +130,8 @@ def container_statements(text: str, setting: bool) -> list[tuple[str, list[str],
 # reference -> files using it; (reference, tag, file) whose tag is checked against the digest
 references: dict[str, list[str]] = {}
 commented_tags: set[tuple[str, str, str]] = set()
+# Seqera blob URL -> (repository, tag, file) of its comment, whose manifest must have the blob
+blob_tags: set[tuple[str, str, str, str]] = set()
 
 for path, setting in [(p, False) for p in module_files] + [(p, True) for p in config_files]:
     for statement, comments, other_comment in container_statements(path.read_text(), setting):
@@ -131,6 +143,9 @@ for path, setting in [(p, False) for p in module_files] + [(p, True) for p in co
         for ref in found:
             references.setdefault(ref, []).append(where)
             if ref.startswith("https://"):
+                # A Seqera blob URL is content-addressed (pinned); it gets a tag comment too
+                if SEQERA_BLOB.match(ref):
+                    digest_only.append(ref)
                 continue
             registry, repository, tag, digest = split_reference(ref)
             if tag and digest:
@@ -160,8 +175,16 @@ for path, setting in [(p, False) for p in module_files] + [(p, True) for p in co
                 )
             continue
         for ref, comment in zip(digest_only, comments):
-            registry, repository, _, _ = split_reference(ref)
             c_registry, c_repository, c_tag, _ = split_reference(comment)
+            if SEQERA_BLOB.match(ref):
+                if c_registry != SEQERA_REGISTRY:
+                    failures.append(
+                        f"{ref}: its comment `// {comment}` must name the Singularity image of {SEQERA_REGISTRY} ({where})"
+                    )
+                else:
+                    blob_tags.add((ref, c_repository, c_tag, where))
+                continue
+            registry, repository, _, _ = split_reference(ref)
             if (c_registry, c_repository) != (registry, repository):
                 failures.append(f"{ref}: its comment `// {comment}` names another image ({where})")
             else:
@@ -259,6 +282,22 @@ def check_registry(ref: str) -> None:
         print(f"OK    {ref}")
 
 
+def manifest_layers(registry: str, repository: str, reference: str, auth: str | None) -> list[str] | None:
+    """The layer digests of a manifest, or None if the registry does not have it."""
+    headers = {"Accept": MANIFEST_TYPES}
+    if auth:
+        headers["Authorization"] = f"Bearer {auth}"
+    url = f"https://{registry}/v2/{repository}/manifests/{reference}"
+    try:
+        with request(url, headers) as response:
+            manifest = json.load(response)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+    return [layer.get("digest", "") for layer in manifest.get("layers", [])]
+
+
 def check_url(ref: str) -> None:
     # The first byte only: a Singularity image is large
     try:
@@ -269,6 +308,20 @@ def check_url(ref: str) -> None:
     except urllib.error.HTTPError as error:
         failures.append(f"{ref}: HTTP {error.code}")
         return
+    # A Seqera blob URL: the tag in its comment still has this blob as its layer
+    if match := SEQERA_BLOB.match(ref):
+        blob = f"sha256:{match.group(1)}"
+        for r, repository, tag, where in sorted(blob_tags):
+            if r != ref:
+                continue
+            access = registry_access(SEQERA_REGISTRY, repository)
+            assert access is not None
+            api, repository, auth = access
+            layers = manifest_layers(api, repository, tag, auth)
+            if layers is None:
+                warnings.append(f"{ref}: tag {SEQERA_REGISTRY}/{repository}:{tag} no longer exists (the blob does; {where})")
+            elif blob not in layers:
+                warnings.append(f"{ref}: tag {SEQERA_REGISTRY}/{repository}:{tag} now has other layers ({where})")
     print(f"OK    {ref}")
 
 

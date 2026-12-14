@@ -1,0 +1,72 @@
+{
+    "from_scvi - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_scanvi.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "model.pt:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "2": [
+                    "versions.yml:md5,304f1486867bc58030f9420269d126e4"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_scanvi.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "model": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "model.pt:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,304f1486867bc58030f9420269d126e4"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-11T13:57:23.343105",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "from_scvi: trained on the labels, starting from the scVI model": {
+        "content": [
+            "test_scanvi.h5ad",
+            "model.pt",
+            "test_scanvi_model",
+            {
+                "SCVITOOLS_SCANVI": {
+                    "anndata": "0.12.1",
+                    "pandas": "2.3.1",
+                    "python": "3.13.5",
+                    "scvi-tools": "1.3.3",
+                    "torch": "2.7.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-11T13:56:04.702708",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

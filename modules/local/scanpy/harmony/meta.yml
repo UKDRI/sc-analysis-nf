@@ -1,0 +1,60 @@
+name: "scanpy_harmony"
+description: |
+  Harmony batch correction of the PCA (scanpy.external.pp.harmony_integrate on obsm X_pca, seed
+  0), rounded to 6 decimals. Only obs and X_pca are read. Writes a fragment h5ad with obsm
+  X_pca_harmony (cells x PCA components) on the input's cells, without genes or X, which
+  ADATA_ADD_OBS_OBSM adds to the object. Fails when the input has no X_pca or no batch column.
+keywords:
+  - harmony
+  - integration
+  - batch correction
+  - single-cell
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+  - harmonypy:
+      description: Python implementation of the Harmony algorithm for data integration
+      homepage: https://github.com/slowkow/harmonypy
+      documentation: https://github.com/slowkow/harmonypy
+      tool_dev_url: https://github.com/slowkow/harmonypy
+      doi: 10.1038/s41592-019-0619-0
+      licence: ["GPL-3.0-or-later"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'merged' ]`
+    - h5ad:
+        type: file
+        description: AnnData object with obsm X_pca
+        pattern: "*.h5ad"
+  - batch_col:
+      type: string
+      description: obs column with the batches
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: |
+            Fragment h5ad: obsm X_pca_harmony on the input's cells, no var, no X and no obs columns
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

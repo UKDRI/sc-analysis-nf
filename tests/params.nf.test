@@ -310,8 +310,28 @@ nextflow_pipeline {
 
     test("qc_clustering: --cluster_neighbors naming a graph that is not built fails, listing the built graphs") {
 
-        // only the PCA graph is built until scVI is ported
-        options "-stub --cluster_neighbors neighbors_scvi"
+        // the test profile's stage and samplesheet; with harmony only, no scVI graph is built
+        options "-stub --cluster_neighbors neighbors_scvi --integration_methods harmony"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_scvi' is not a neighbour graph this run builds; the built graphs are: neighbors_harmony, neighbors_pca.") } }
+            )
+        }
+    }
+
+    test("qc_clustering: --integration_methods none builds only the PCA graph") {
+
+        // no integration: --cluster_neighbors neighbors_scvi fails, naming neighbors_pca only
+        options "-stub --cluster_neighbors neighbors_scvi --integration_methods none"
 
         when {
             params {
@@ -324,6 +344,66 @@ nextflow_pipeline {
                 { assert workflow.failed },
                 { assert workflow.trace.tasks().size() == 0 },
                 { assert workflow.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_scvi' is not a neighbour graph this run builds; the built graphs are: neighbors_pca.") } }
+            )
+        }
+    }
+
+    test("qc_clustering: --integration_methods none with a method fails validation") {
+
+        options "-stub --integration_methods none,scvi"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--integration_methods") && line.contains("does not match regular expression") } }
+            )
+        }
+    }
+
+    test("qc_clustering: scanvi is not an integration method") {
+
+        // scANVI is label transfer with --scanvi_model
+        options "-stub --integration_methods scvi,scanvi"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--integration_methods") && line.contains("does not match regular expression") } }
+            )
+        }
+    }
+
+    test("qc_clustering: --scvi_model without scvi fails") {
+
+        // --scvi_model must exist and end in .pt (schema): an empty file
+        options "-stub --integration_methods harmony"
+
+        when {
+            params {
+                outdir       = "$outputDir"
+                scvi_model   = new File("$outputDir/../model.pt").with { f -> f.text = ''; f.canonicalPath }
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--scvi_model requires scvi in --integration_methods.") } }
             )
         }
     }

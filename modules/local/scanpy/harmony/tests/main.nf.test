@@ -1,0 +1,119 @@
+nextflow_process {
+
+    name "Test Process SCANPY_HARMONY"
+    script "../main.nf"
+    process "SCANPY_HARMONY"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scanpy"
+    tag "scanpy/harmony"
+
+    // tests/data/h5ad/merged_small.h5ad (tests/data/h5ad/make_fixtures.py), 600 cells x 3000 genes
+    // in 6 batches (obs 'batch'), through SCANPY_LOGNORMALIZE and SCANPY_PCA (20 components). The
+    // corrected coordinates depend on the BLAS library, so only keys and shapes are asserted.
+    // Inputs: [meta, h5ad], batch_col
+
+    test("Harmony on the PCA") {
+
+        setup {
+            run("SCANPY_LOGNORMALIZE") {
+                script "../../lognormalize/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                    ])
+                    """
+                }
+            }
+            run("SCANPY_PCA") {
+                script "../../pca/main.nf"
+                process {
+                    """
+                    input[0] = SCANPY_LOGNORMALIZE.out.h5ad
+                    input[1] = 20
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SCANPY_PCA.out.h5ad
+                input[1] = 'batch'
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            def source = anndata("${projectDir}/tests/data/h5ad/merged_small.h5ad")
+            // nft-anndata lists keys only; shapes are read with the jhdf library it ships
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                // a fragment: X_pca_harmony only, the input's cells, no genes, no obs columns
+                { assert fragment.obsm.toSorted() == ['X_pca_harmony'] },
+                { assert fragment.obs.colnames == [] },
+                { assert fragment.obs.rownames == source.obs.rownames },
+                { assert fragment.n_vars == 0 },
+                { assert fragment.layers.size() == 0 },
+                // cells x components of the PCA
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_pca_harmony').getDimensions() as List } == [600, 20] },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("fails without a PCA") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'batch'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: SCANPY_HARMONY: the input has no obsm['X_pca']") } }
+            )
+        }
+    }
+
+    test("Harmony on the PCA - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'batch'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

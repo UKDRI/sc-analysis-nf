@@ -10,11 +10,14 @@ nextflow_pipeline {
     // (tests/data/mtx/v3, committed): a samplesheet path is resolved against the launch
     // directory, so the row needs an absolute path and is written here.
     // The test profile also runs CellTypist with the built-in model Adult_COVID19_PBMC (downloaded:
-    // the real test needs internet). The merged samples are log-normalised and clustered on the
-    // PCA graph; the stage publishes qc_clustering.h5ad (with --project_name, the stub test,
-    // <project_name>_qc_clustering.h5ad). Integration (scVI, scANVI) is not ported yet. The
-    // real test checks the AnnData contract of that object (DESIGN.md §2): its keys, never
-    // cluster labels or coordinates, which depend on the BLAS library.
+    // the real test needs internet). The merged samples are log-normalised and integrated with
+    // scVI (5 epochs) and Harmony (the test profile), and Leiden clusters on the default graph,
+    // neighbors_scvi; the stage publishes qc_clustering.h5ad (with --project_name, the stub test,
+    // <project_name>_qc_clustering.h5ad) and the scVI model. scANVI label transfer
+    // (--scanvi_model) is added in the stub test here and runs for real in
+    // tests/qc_clustering_reference_mapping.nf.test.
+    // The real test checks the AnnData contract of that object (DESIGN.md §2): its keys, never
+    // cluster labels or coordinates, which depend on the BLAS library and the device.
     // The h5 row sets automatic_cell_filtering per sample (N-MAD thresholds). The test samples
     // have no MT- genes, so SCANPY_FILTER skips the mitochondrial criterion there.
     // Conda on Apple Silicon: celda (decontX) and the R readers have no osx-arm64 build, so their
@@ -86,6 +89,9 @@ nextflow_pipeline {
             def x_encoding = result_hdf { hdf -> hdf.getByPath('X').getAttribute('encoding-type').getData() }
             def x_filters = result_hdf { hdf -> hdf.getDatasetByPath('X/data').getFilters().collect { filter -> filter.getName() } }
             def result_leiden = { col -> result.obs.get(col).data.collect { value -> value.toString() } }
+            def result_obsm = { key -> result_hdf { hdf -> hdf.getDatasetByPath("obsm/${key}").getData().collect { row -> row as List } } }
+            // the scVI fragment: the cells with counts on scVI's genes
+            def scvi_fragment = anndata("$outputDir/combine/integrate/scvi/merged_scvi.h5ad")
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
@@ -150,10 +156,11 @@ nextflow_pipeline {
                 // the UpSet plot of the genes: 8 x 5 inches at 100 dpi
                 { assert upset_png.size() == 1 },
                 { assert png_size("combine/merge/${upset_png[0]}") == [800, 500] },
-                // the AnnData contract of qc_clustering.h5ad: every cell and gene of the merged
-                // object (HVGs flagged, not subset), the raw counts in a layer, X sparse CSR with
-                // gzip
-                { assert result.n_obs == merged.n_obs },
+                // the AnnData contract of qc_clustering.h5ad: the cells scVI kept (those with
+                // counts) and every gene of the merged object (HVGs flagged, not subset), the raw
+                // counts in a layer, X sparse CSR with gzip
+                { assert result.n_obs == scvi_fragment.n_obs },
+                { assert result.n_obs > 0 && result.n_obs <= merged.n_obs },
                 { assert result.n_vars == merged.n_vars },
                 { assert 'counts' in result.layers },
                 // X is log-normalised
@@ -165,8 +172,21 @@ nextflow_pipeline {
                 // leiden is the first resolution's clustering
                 { assert result_leiden('leiden') == result_leiden('leiden_0.5') },
                 { assert ['X_pca', 'X_umap_pca', 'X_umap'].every { key -> key in result.obsm } },
-                { assert 'neighbors_pca' in result.uns },
-                { assert ['neighbors_pca_connectivities', 'neighbors_pca_distances'].every { key -> key in result.obsp } }
+                // the integrations: scVI and Harmony
+                { assert ['X_scvi', 'X_umap_scvi', 'X_pca_harmony', 'X_umap_harmony'].every { key -> key in result.obsm } },
+                { assert !('X_scanvi' in result.obsm) },
+                // no duplicate embedding and none of scvi-tools' registry columns
+                { assert !('X_emb' in result.obsm) },
+                { assert !result.obs.colnames.any { col -> col.startsWith('_scvi') } },
+                // the graphs of PCA, scVI and Harmony
+                { assert ['neighbors_pca', 'neighbors_scvi', 'neighbors_harmony'].every { key -> key in result.uns } },
+                { assert ['pca', 'scvi', 'harmony'].every { name -> ["neighbors_${name}_connectivities", "neighbors_${name}_distances"].every { key -> key.toString() in result.obsp } } },
+                // X_umap is the UMAP of the graph Leiden clustered on, the default neighbors_scvi
+                { assert result_obsm('X_umap') == result_obsm('X_umap_scvi') },
+                { assert result_obsm('X_umap') != result_obsm('X_umap_pca') },
+                // the scVI model, always published
+                { assert path("$outputDir/combine/integrate/scvi/model.pt").exists() },
+                { assert !path("$outputDir/combine/integrate/scanvi").exists() }
             )
         }
     }
@@ -177,7 +197,7 @@ nextflow_pipeline {
 
         when {
             params {
-                input        = new File("$outputDir/..").with { dir ->
+                input               = new File("$outputDir/..").with { dir ->
                     // the test profile's samplesheet plus a Matrix Market row with an absolute path
                     def rows = new File("${baseDir}/tests/data/samplesheet.csv").readLines()
                     def mtx = ['mtx', new File("${baseDir}/tests/data/mtx/v3").canonicalPath] + [''] * (rows[0].split(',').size() - 2)
@@ -185,9 +205,11 @@ nextflow_pipeline {
                     sheet.text = (rows + [mtx.join(',')]).join('\n') + '\n'
                     sheet.canonicalPath
                 }
-                outdir       = "$outputDir"
+                outdir              = "$outputDir"
                 // the result is named <project_name>_qc_clustering.h5ad
-                project_name = 'test_project'
+                project_name        = 'test_project'
+                // scANVI label transfer as well
+                scanvi_model        = "${baseDir}/tests/data/models/scanvi_small/model.pt"
             }
         }
 
@@ -202,6 +224,9 @@ nextflow_pipeline {
                     stable_name
                 ).match() },
                 { assert path("$outputDir/test_project_qc_clustering.h5ad").exists() },
+                // the models are published without --save_intermediates
+                { assert path("$outputDir/combine/integrate/scvi/model.pt").exists() },
+                { assert path("$outputDir/combine/integrate/scanvi/model.pt").exists() },
                 { assert path("$outputDir/pipeline_info/params.json").json.stage == 'qc_clustering' }
             )
         }

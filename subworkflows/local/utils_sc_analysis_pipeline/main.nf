@@ -170,7 +170,8 @@ def checkFigureParameters(checks) {
 
 //
 // Cross-parameter checks of --stage qc_clustering (checks: a map of the values they read:
-// doublet_detection, doublet_removal, pca_n_comps, neighbors_n_pcs, cluster_neighbors)
+// doublet_detection, doublet_removal, pca_n_comps, neighbors_n_pcs, cluster_neighbors,
+// integration_methods, scvi_model)
 //
 def checkQcClusteringParameters(checks) {
     if (checks.doublet_removal && checks.doublet_detection == 'none') {
@@ -179,15 +180,46 @@ def checkQcClusteringParameters(checks) {
     if (checks.neighbors_n_pcs != null && checks.neighbors_n_pcs > checks.pca_n_comps) {
         error("--neighbors_n_pcs (${checks.neighbors_n_pcs}) cannot be larger than --pca_n_comps (${checks.pca_n_comps}): the PCA graph can only use PCs that were computed.")
     }
-    clusteringGraph(checks.cluster_neighbors, qcClusteringGraphs())
+    def methods = integrationMethods(checks.integration_methods)
+    if (checks.scvi_model && !methods.contains('scvi')) {
+        error("--scvi_model requires scvi in --integration_methods.")
+    }
+    clusteringGraph(checks.cluster_neighbors, qcClusteringGraphs(methods))
 }
 
 //
-// The neighbour graphs --stage qc_clustering builds (their uns keys), the default clustering
-// graph first
+// The integration methods of --integration_methods (comma-separated): trimmed, lower case,
+// unique, in the given order; [] for 'none', null or ''. 'none' cannot be combined with methods
 //
-def qcClusteringGraphs() {
-    return ['neighbors_pca']
+def integrationMethods(value) {
+    def methods = (value ?: '').toString()
+        .tokenize(',')
+        .collect { method -> method.trim().toLowerCase() }
+        .findAll { method -> method }
+        .unique()
+    if (methods.contains('none')) {
+        if (methods.size() > 1) {
+            error("--integration_methods none cannot be combined with integration methods: give none alone, or the methods without none")
+        }
+        return []
+    }
+    return methods
+}
+
+//
+// The neighbour graphs --stage qc_clustering builds with the integration methods (their uns
+// keys), the default clustering graph first: neighbors_scvi (scvi), neighbors_harmony (harmony),
+// neighbors_pca (always)
+//
+def qcClusteringGraphs(methods) {
+    def graphs = []
+    if (methods.contains('scvi')) {
+        graphs += ['neighbors_scvi']
+    }
+    if (methods.contains('harmony')) {
+        graphs += ['neighbors_harmony']
+    }
+    return graphs + ['neighbors_pca']
 }
 
 //

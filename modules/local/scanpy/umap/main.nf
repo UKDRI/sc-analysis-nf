@@ -12,6 +12,8 @@ process SCANPY_UMAP {
     val(neighbors_key)
     // obsm key of the embedding, e.g. 'X_umap_pca'
     val(key_added)
+    // Second obsm key for a copy of the embedding (e.g. 'X_umap', which sc.pl.umap expects); '' for none
+    val(alias_key)
 
     output:
     tuple val(meta), path("${prefix}.h5ad"), emit: h5ad
@@ -19,8 +21,6 @@ process SCANPY_UMAP {
 
     script:
     prefix = task.ext.prefix ?: "${meta.id}_umap"
-    // The template reads task.ext.alias_key: a second obsm key for a copy of the embedding
-    // (e.g. 'X_umap', which sc.pl.umap expects); unset for none
     template('umap.py')
 
     stub:

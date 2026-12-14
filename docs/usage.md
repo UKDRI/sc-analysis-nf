@@ -2,8 +2,9 @@
 
 > [!WARNING]
 > This is a development version. `--stage qc_clustering` runs loading, per-sample quality
-> control, CellTypist annotation, the merge of all samples, normalisation and clustering on the
-> PCA graph; scVI/scANVI integration, the report and MultiQC are not ported yet. The other stages stop
+> control, CellTypist annotation, the merge of all samples, normalisation, PCA, integration (scVI,
+> Harmony), scANVI label transfer, UMAP and Leiden clustering; the QC report and MultiQC are not
+> ported yet. The other stages stop
 > with `Stage '<stage>' is not yet ported` (exit code 1). The stage sections below are filled in
 > as the stages are ported.
 
@@ -212,6 +213,26 @@ model adds `obs["celltypist:<model>"]` (the predicted cell type) and
 samplesheet's `counts_layer`), normalised to 10,000 counts per cell and log-transformed, and the
 gene names from the samplesheet's `symbol_col`. Without `--celltypist_model` the step is skipped.
 
+`--scanvi_model` transfers cell type labels from a pre-trained [scANVI](https://docs.scvi-tools.org/)
+model (the path to its `model.pt`). After the merge, all cells are mapped onto the model
+(scArches-style query training, `--scvi_query_max_epochs` epochs, on the raw counts of all genes;
+genes the model has but the data lacks are filled with zeros). This is label transfer only:
+scANVI is not an integration method here and runs independently of `--integration_methods`. It
+adds:
+
+- `obs["scanvi:<model>"]` (the predicted cell type) and `obs["scanvi:<model>:conf"]` (its
+  probability), where `<model>` is the name of the folder that holds `model.pt`;
+- `obs["label_input"]`: the data's own values of the model's label column (`obs["label"]` from
+  `label_col` for models trained by this pipeline), which are hidden from the model during
+  mapping; only when the data has that column;
+- `obsm["X_scanvi"]`: the cells in the model's latent space.
+
+The data needs `obs["batch"]` and every covariate the model was trained with. If fewer than half
+of the model's genes are in the data, the run stops (below 80% it warns). Cells without counts on
+the model's genes are left out, with a warning, and then removed from the whole object. The
+mapped model is published (`combine/integrate/scanvi/model.pt`). Training scANVI models on an
+annotated reference comes with `--stage train_models`.
+
 ### Gene harmonisation and merge
 
 Each sample is then brought into a common form:
@@ -246,28 +267,73 @@ share.
 The merged object is log-normalised (counts per cell scaled to the median total, then `log1p`;
 the raw counts stay in `layers["counts"]`). Highly variable genes are selected over all cells:
 
-| Parameter           | Default     | Description                                                                                 |
-| ------------------- | ----------- | ------------------------------------------------------------------------------------------- |
-| `--n_hvgs`          | `3000`      | Number of highly variable genes; `0` = automatic (only with `seurat`); negative = all genes |
-| `--hvg_flavor`      | `seurat_v3` | `seurat_v3` (on the raw counts), `seurat` (on log-normalised data) or `pearson_residuals`   |
-| `--hvg_span`        | `0.3`       | Loess span of `seurat_v3`                                                                   |
-| `--pca_n_comps`     | `50`        | Principal components computed on the highly variable genes (`obsm["X_pca"]`)                |
-| `--neighbors_n_pcs` | unset       | Components used for the neighbour graph and the UMAP; unset: all; at most `--pca_n_comps`   |
+| Parameter           | Default     | Description                                                                                   |
+| ------------------- | ----------- | --------------------------------------------------------------------------------------------- |
+| `--n_hvgs`          | `3000`      | Number of highly variable genes; `0` = automatic (only with `seurat`); negative = all genes   |
+| `--hvg_flavor`      | `seurat_v3` | `seurat_v3` (on the raw counts), `seurat` (on log-normalised data) or `pearson_residuals`     |
+| `--hvg_span`        | `0.3`       | Loess span of `seurat_v3`                                                                     |
+| `--pca_n_comps`     | `50`        | Principal components computed on the highly variable genes (`obsm["X_pca"]`)                  |
+| `--neighbors_n_pcs` | unset       | Components used for the PCA neighbour graph and its UMAP; unset: all; at most `--pca_n_comps` |
 
 All genes stay in the object; `var["highly_variable"]` marks the selected ones.
 
+### Integration
+
+`--integration_methods` chooses how the samples' batch effects are corrected: `scvi` (default),
+`harmony`, both (`scvi,harmony`), or `none` (PCA only). Batches are taken from `obs["batch"]`
+(see the samplesheet's `batch_col`). Each method adds its own embedding, neighbour graph and
+UMAP; the other methods' results stay in the object, so the methods can be compared.
+
+- **scVI** ([scvi-tools](https://docs.scvi-tools.org/)) is trained on the raw counts of
+  `--integration_hvgs` highly variable genes, selected per batch (with `--hvg_flavor` and
+  `--hvg_span`). Cells without counts on these genes are left out, with a warning, and then
+  removed from the whole object. It adds `obsm["X_scvi"]`, the graph `neighbors_scvi` and
+  `obsm["X_umap_scvi"]`; the trained model is published (`combine/integrate/scvi/model.pt`).
+  With `--scvi_model`, the cells are mapped onto a pre-trained scVI model instead (all genes,
+  `--scvi_query_max_epochs` epochs); the data needs the model's batch and covariate columns.
+- **Harmony** ([harmonypy](https://github.com/slowkow/harmonypy) via scanpy) corrects the PCA
+  for the batches: `obsm["X_pca_harmony"]`, the graph `neighbors_harmony` and
+  `obsm["X_umap_harmony"]`. It is fast and needs little memory.
+
+Which to choose: scVI tends to do better on complex integration tasks (many batches, nested batch
+effects, atlases); Harmony is a good choice for a few, simple batches and for small datasets, and
+it is much cheaper to run. There is no fixed cell-count threshold; with a small dataset, run both
+(`scvi,harmony`) and compare the UMAPs. `none` skips integration: clustering then runs on the
+PCA graph. In a parameter file, an empty value (`integration_methods: ''`) also means no
+integration; on the command line use `none`.
+
+| Parameter                       | Default | Description                                                                                                                                  |
+| ------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--integration_methods`         | `scvi`  | `scvi`, `harmony` (comma-separated), or `none`                                                                                               |
+| `--integration_hvgs`            | `5000`  | Highly variable genes for scVI, selected per batch; `0` = automatic (only with `seurat`); negative = all genes; not used with `--scvi_model` |
+| `--scvi_model`                  | unset   | Pre-trained scVI model (`model.pt`) to map the cells onto; needs `scvi`                                                                      |
+| `--scvi_categorical_covariates` | unset   | `obs` columns used as categorical covariates by scVI, comma-separated; only when scVI trains a new model                                     |
+| `--scvi_continuous_covariates`  | unset   | `obs` columns used as continuous covariates by scVI, comma-separated; only when scVI trains a new model                                      |
+| `--scvi_n_latent`               | `30`    | Latent dimensions                                                                                                                            |
+| `--scvi_n_hidden`               | `128`   | Hidden units per layer                                                                                                                       |
+| `--scvi_n_layers`               | `2`     | Hidden layers                                                                                                                                |
+| `--scvi_dispersion`             | `gene`  | `gene`, `gene-batch`, `gene-label` or `gene-cell`                                                                                            |
+| `--scvi_gene_likelihood`        | `zinb`  | `zinb`, `nb`, `poisson` or `normal`                                                                                                          |
+| `--scvi_max_epochs`             | unset   | Training epochs; unset: scvi-tools' default for the data size; early stopping is on                                                          |
+| `--scvi_query_max_epochs`       | `100`   | Epochs to map cells onto a pre-trained scVI or scANVI model (no early stopping)                                                              |
+
+scVI and scANVI run on a GPU with `-profile gpu` (see [Profiles](#profiles)); without it they run
+on the CPU.
+
 ### Clustering
 
-A neighbour graph is built on the PCA (`neighbors_pca`), with a UMAP on it (`obsm["X_umap_pca"]`,
-also stored as `X_umap`), and Leiden clustering runs on the graph:
+A neighbour graph and a UMAP are built for the PCA (`neighbors_pca`, `obsm["X_umap_pca"]`) and
+for each integration method, and Leiden clustering runs on one of the graphs:
 
 | Parameter                  | Default   | Description                                                                                                                                   |
 | -------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--clustering_resolutions` | `0.5,1.0` | Leiden resolutions, comma-separated: `obs["leiden_<resolution>"]` each, and the first also as `obs["leiden"]` (one resolution: only `leiden`) |
-| `--cluster_neighbors`      | unset     | Graph to cluster on; unset: the graph that was built                                                                                          |
+| `--cluster_neighbors`      | unset     | Graph to cluster on: `neighbors_scvi`, `neighbors_harmony` or `neighbors_pca`; unset: the first graph built, in this order                    |
 
-Until scVI is ported, the only graph is `neighbors_pca`; naming another graph in
-`--cluster_neighbors` stops the run at the start, listing the graphs that are built.
+A graph that the run does not build (e.g. `neighbors_scvi` with `--integration_methods harmony`)
+stops the run at the start, listing the graphs that are built. `obsm["X_umap"]` is a copy of the
+UMAP of the graph Leiden clustered on (e.g. `X_umap_scvi` by default), so plots of `X_umap` show
+the clusters on the matching embedding.
 
 ### Changes from the UKDRI/scdownstream fork
 
@@ -300,8 +366,30 @@ Until scVI is ported, the only graph is `neighbors_pca`; naming another graph in
 - `--cluster_neighbors` has no default: it follows the graph that was built. With the fork's
   default `neighbors_scvi` and no scVI, the fork produced no `qc_clustering.h5ad` at all.
   `--neighbors_n_pcs` ≤ `--pca_n_comps` is checked in `qc_clustering` only.
-- The intermediates of the normalisation, HVG and clustering steps are under `scanpy/merged/`
-  (the fork: `scanpy/integrated_scvi/`, and `combine/integrate/input_hvg/` for the HVGs).
+- The intermediates of the normalisation, PCA HVG and clustering steps are under
+  `scanpy/merged/` (the fork: `scanpy/integrated_scvi/`, and `combine/integrate/input_hvg/` for
+  the PCA HVGs). scVI's per-batch HVG file stays in `combine/integrate/input_hvg/`, now named
+  `merged_integration_hvg.h5ad` (the fork: `<id>_hvg.h5ad`).
+- `--integration_methods` takes `scvi`, `harmony` or `none`. scANVI is no longer an integration
+  method: it runs as label transfer when `--scanvi_model` is given, with or without scVI.
+  Training scANVI on this run's scVI model (the fork's `scanvi` without a model, which needed
+  known labels) is not available in `qc_clustering`; reference models are trained in
+  `--stage train_models`.
+- Harmony's results reach the output (`X_pca_harmony`, `neighbors_harmony`, `X_umap_harmony`).
+  It corrects the stage's PCA; the fork log-transformed the already log-normalised data a second
+  time and never used the result. BBKNN, ComBat and Seurat integration are not ported.
+- `obsm["X_umap"]` copies the UMAP of the clustering graph (the fork: always the PCA UMAP).
+- scVI no longer writes `obsm["X_emb"]` (a copy of `X_scvi`) or scvi-tools' internal
+  `_scvi_batch` / `_scvi_labels` columns.
+- The scVI and scANVI models are always published (the fork: the scVI model only with
+  `--save_intermediates`), as `combine/integrate/{scvi,scanvi}/model.pt` (the fork:
+  `combine/integrate/scvi/scvi_model/model.pt`, `…/scanvi/scanvi_model/model.pt`). Because the
+  scANVI prediction columns are named after the model's folder, copy a published model into a
+  folder with a meaningful name before reusing it as `--scanvi_model`.
+- The HVGs and the PCA are computed on all merged cells; cells that scVI or scANVI leave out are
+  removed afterwards, before the neighbour graphs (the fork ran integration first). The result
+  differs only when such cells exist. Cells without counts are now also left out when mapping
+  onto a pre-trained model.
 
 ## Profiles
 
@@ -311,7 +399,7 @@ Choose how software is provided with `-profile`:
   `linux/amd64`);
 - `conda`: build conda environments from each module's `environment.yml`;
 - `gpu`: request a GPU for the steps that can use one (scVI / scANVI), and pass it into their
-  containers;
+  containers (a CUDA 12 image; without the profile they use a CPU image);
 - `test`: a minimal test configuration (combine it with a software profile, e.g.
   `-profile test,docker`);
 - `debug`: keep the work files and print extra information.

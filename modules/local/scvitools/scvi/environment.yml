@@ -1,0 +1,36 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json
+# Same package versions as the CPU image community.wave.seqera.io/library/scvi-tools:1.3.3--df115aabdccb7d6b
+# (its conda lock: https://wave.seqera.io/v1alpha1/builds/bd-df115aabdccb7d6b_1/condalock), including
+# the libraries the result depends on. pandas is pinned explicitly: anndata 0.12.x on conda-forge sets
+# no upper bound on pandas, and pandas >= 3 writes h5ad files the pipeline's anndata 0.12.2 cannot write
+# back. The image's numpy/scipy/pytorch use MKL; conda on osx-arm64 gives other BLAS builds
+# (containers/README.md), so the latent space differs in the last digits.
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.13.5
+  - conda-forge::scvi-tools=1.3.3
+  - conda-forge::anndata=0.12.1
+  - conda-forge::pandas=2.3.1
+  - conda-forge::numpy=2.2.6
+  - conda-forge::scipy=1.16.0
+  - conda-forge::h5py=3.14.0
+  - conda-forge::pytorch=2.7.1
+  - conda-forge::lightning=2.5.2
+  - conda-forge::pytorch-lightning=2.5.2
+  - conda-forge::torchmetrics=1.8.0
+  - conda-forge::jax=0.6.2
+  - conda-forge::jaxlib=0.6.2
+  - conda-forge::flax=0.10.2
+  - conda-forge::numpyro=0.18.0
+  - conda-forge::pyro-ppl=1.9.1
+  - conda-forge::mudata=0.3.1
+  - conda-forge::xarray=2025.7.1
+  - conda-forge::sparse=0.17.0
+  - conda-forge::zarr=3.1.1
+  - conda-forge::numcodecs=0.16.1
+  - conda-forge::scikit-learn=1.7.1
+  - conda-forge::pyyaml=6.0.2
+  - conda-forge::threadpoolctl=3.6.0

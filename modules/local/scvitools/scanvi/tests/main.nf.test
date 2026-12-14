@@ -1,0 +1,229 @@
+nextflow_process {
+
+    name "Test Process SCVITOOLS_SCANVI"
+    script "../main.nf"
+    process "SCVITOOLS_SCANVI"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scvitools"
+    tag "scvitools/scanvi"
+
+    // Fixtures (tests/data/models/make_models.py): scvi_small/model.pt and scanvi_small/model.pt,
+    // models of 500 genes of tests/data/h5ad/merged_small.h5ad (batch key 'batch', counts layer, 8
+    // latent dimensions; scANVI labels 'label', cluster_0..cluster_3, unlabelled 'unknown'), and
+    // labelled_small.h5ad (120 cells of merged_small with those labels, counts in layers['counts'],
+    // the first 3 cells without counts). Training is cut to 2 epochs with a small architecture; the
+    // latent values and predictions depend on BLAS and the device, so only keys, shapes, cell counts
+    // and the label set are asserted.
+    // Inputs: [meta, h5ad], reference_model, mode, batch_col, label_col, unknown_label,
+    // categorical_covariates, continuous_covariates, model_name, scvi (map)
+
+    test("from_scvi: trained on the labels, starting from the scVI model") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/models/labelled_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${projectDir}/tests/data/models/scvi_small/model.pt", checkIfExists: true)
+                input[2] = 'from_scvi'
+                input[3] = 'batch'
+                input[4] = 'label'
+                input[5] = 'unknown'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 'labels'
+                input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            // nft-anndata lists keys only; shapes are read with the jhdf library it ships
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            // the task's own stderr (a successful task's messages are not in process.stderr)
+            def taskErr = path(process.out.h5ad[0][1]).parent.resolve('.command.err').text
+            assertAll(
+                { assert process.success },
+                { assert taskErr.contains('WARNING: SCVITOOLS_SCANVI: 3 of 120 cells have no counts on the 500 genes the model reads') },
+                // a fragment: X_scanvi and the predictions, on the cells with counts, no genes
+                { assert fragment.obsm.toSorted() == ['X_scanvi'] },
+                { assert fragment.obs.colnames.toSorted() == ['scanvi:labels', 'scanvi:labels:conf'] },
+                { assert fragment.n_obs == 117 },
+                { assert fragment.n_vars == 0 },
+                { assert fragment.layers.size() == 0 },
+                { assert fragment.uns.size() == 0 },
+                // the scVI model's architecture (8 latent dimensions)
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_scanvi').getDimensions() as List } == [117, 8] },
+                { assert fragment.obs.get('scanvi:labels').unique().every { label -> label in ['cluster_0', 'cluster_1', 'cluster_2', 'cluster_3'] } },
+                { assert fragment.obs.get('scanvi:labels:conf').data.every { conf -> conf >= 0 && conf <= 1 } },
+                { assert path(process.out.model[0][1]).exists() },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    file(process.out.model[0][1]).name,
+                    path(process.out.model[0][1]).getParent().getFileName().toString(),
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("query: mapped onto the reference scANVI model, own labels kept as label_input") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${projectDir}/tests/data/models/scanvi_small/model.pt", checkIfExists: true)
+                input[2] = 'query'
+                input[3] = 'batch'
+                input[4] = 'label'
+                input[5] = 'unknown'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 'scanvi_small'
+                input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                { assert fragment.obsm.toSorted() == ['X_scanvi'] },
+                { assert fragment.obs.colnames.toSorted() == ['label_input', 'scanvi:scanvi_small', 'scanvi:scanvi_small:conf'] },
+                { assert fragment.n_obs == 600 },
+                { assert fragment.n_vars == 0 },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_scanvi').getDimensions() as List } == [600, 8] },
+                // merged_small's own labels
+                { assert fragment.obs.get('label_input').unique() as List == ['unknown'] },
+                { assert fragment.obs.get('scanvi:scanvi_small').unique().every { label -> label in ['cluster_0', 'cluster_1', 'cluster_2', 'cluster_3'] } },
+                { assert path(process.out.model[0][1]).exists() }
+            )
+        }
+    }
+
+    test("scratch: trained from scratch on the labels") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/models/labelled_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = []
+                input[2] = 'scratch'
+                input[3] = 'batch'
+                input[4] = 'label'
+                input[5] = 'unknown'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 'labels'
+                input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                { assert fragment.obsm.toSorted() == ['X_scanvi'] },
+                { assert fragment.obs.colnames.toSorted() == ['scanvi:labels', 'scanvi:labels:conf'] },
+                { assert fragment.n_obs == 117 },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_scanvi').getDimensions() as List } == [117, 4] },
+                { assert path(process.out.model[0][1]).exists() }
+            )
+        }
+    }
+
+    test("query: fails when the query has less than half of the model's genes") {
+
+        // The 100 most variable genes of merged_small: at most 100 of the model's 500 genes
+        setup {
+            run("SCANPY_HVGS") {
+                script "../../../scanpy/hvgs/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 100
+                    input[2] = 'seurat_v3'
+                    input[3] = 1.0
+                    input[4] = ''
+                    input[5] = true
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SCANPY_HVGS.out.h5ad
+                input[1] = file("${projectDir}/tests/data/models/scanvi_small/model.pt", checkIfExists: true)
+                input[2] = 'query'
+                input[3] = 'batch'
+                input[4] = 'label'
+                input[5] = 'unknown'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 'scanvi_small'
+                input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line =~ /ValueError: SCVITOOLS_SCANVI: only \d+\.\d% of the genes of the reference scANVI model are in the query data/ } }
+            )
+        }
+    }
+
+    test("from_scvi - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/models/labelled_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${projectDir}/tests/data/models/scvi_small/model.pt", checkIfExists: true)
+                input[2] = 'from_scvi'
+                input[3] = 'batch'
+                input[4] = 'label'
+                input[5] = 'unknown'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 'labels'
+                input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

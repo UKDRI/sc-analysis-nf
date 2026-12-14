@@ -30,8 +30,12 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 - `qc_clustering`, third part: log-normalisation, highly variable genes, PCA, the PCA neighbour
   graph, UMAP and Leiden clustering (`--n_hvgs`, `--hvg_flavor`, `--hvg_span`, `--pca_n_comps`,
   `--neighbors_n_pcs`, `--clustering_resolutions`, `--cluster_neighbors`); the stage publishes
-  `[<project_name>_]qc_clustering.h5ad` (`--project_name`). scVI/scANVI, the report and MultiQC
-  follow.
+  `[<project_name>_]qc_clustering.h5ad` (`--project_name`).
+- `qc_clustering`, fourth part: integration with scVI (default; incl. mapping onto a pre-trained
+  model with `--scvi_model`) and/or Harmony (`--integration_methods scvi|harmony|none`,
+  `--integration_hvgs`, `--scvi_*`), each with its own neighbour graph and UMAP; scANVI label
+  transfer with a pre-trained model (`--scanvi_model`); Leiden clusters on the scVI graph by
+  default. scVI and scANVI run on a GPU with `-profile gpu`. The report and MultiQC follow.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
@@ -88,10 +92,25 @@ Compared with the fork (details in `DESIGN.md` §5.3):
 - `--cluster_neighbors` has no default and follows the graph that was built; a graph that is not
   built stops the run. Without scVI the fork produced no `qc_clustering.h5ad` at all (nothing
   after the merge ran); the stage now clusters on the PCA graph.
-- The HVG intermediate is under `scanpy/merged/` (the fork: `combine/integrate/input_hvg/`), and
+- The PCA HVG intermediate is under `scanpy/merged/` (the fork: `combine/integrate/input_hvg/`;
+  scVI's per-batch HVG file stays there, named `merged_integration_hvg.h5ad`), and
   the intermediates folder of the normalisation and clustering steps is `scanpy/merged/` (the
   fork: `scanpy/integrated_scvi/`).
-- The `.pkl` side outputs of the HVG, PCA, UMAP and Leiden steps are no longer written.
+- The `.pkl` side outputs of the HVG, PCA, UMAP, Leiden, scVI and scANVI steps are no longer
+  written.
+- `--integration_methods` takes `scvi`, `harmony` or `none` (BBKNN, ComBat and Seurat are not
+  ported). scANVI is no longer an integration method: it runs as label transfer when
+  `--scanvi_model` is given, independent of scVI; training scANVI on the run's own scVI model is
+  not available in `qc_clustering`.
+- Harmony corrects the stage's PCA, and its embedding, graph and UMAP reach the output (the fork
+  applied a second `log1p` and never used the result).
+- `obsm["X_umap"]` copies the UMAP of the clustering graph (the fork: always the PCA UMAP);
+  `obsm["X_emb"]` and scvi-tools' `_scvi_*` columns are no longer written.
+- The scVI and scANVI `model.pt` files are always published (the fork: scVI only with
+  `--save_intermediates`), at `combine/integrate/{scvi,scanvi}/model.pt` (the fork:
+  `combine/integrate/scvi/scvi_model/model.pt`, `…/scanvi/scanvi_model/model.pt`).
+- The HVGs and PCA are computed on all merged cells; cells left out by scVI/scANVI (no counts) are
+  removed before the neighbour graphs (the fork integrated first).
 
 Planned renames, added with the stages that use them: `--train_name` →
 `--train_model_name`, `--multiqc_title` → a title derived from `--project_name`.
