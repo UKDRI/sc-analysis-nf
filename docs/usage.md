@@ -323,9 +323,12 @@ corrects more strongly, which suits small datasets with similar batches.
 > variable genes go into R, which raises that limit several-fold, and the pipeline stops before
 > normalising, with a message, when the data still exceeds it. The dense SCTransform residuals
 > (or scaled data) of 3000 genes × all cells are the main memory cost: about 24 GB per million
-> cells, held during both Seurat steps (label `process_high`; raise `--memory_scale` if needed).
-> From roughly a million cells (fewer with many detected genes per cell), Seurat is not a good
-> choice.
+> cells, held during the normalisation and integration steps (label `process_high`; raise
+> `--memory_scale` if needed). The Seurat objects passed between the steps are also written
+> uncompressed to the work directory: the converted object holds the counts and the
+> log-normalised values of the highly variable genes (about 24 bytes per non-zero value), the
+> normalised object the dense residuals or scaled data. From roughly a million cells (fewer with
+> many detected genes per cell), Seurat is not a good choice.
 
 Seurat also needs enough cells in every batch: a batch with 30 cells or fewer (Seurat's anchor
 scoring needs more), or with no more cells than `--seurat_k_weight` (default 100) or
@@ -337,24 +340,25 @@ small or very different batches, Seurat can also find fewer anchor cells than
 With `sct`, SCTransform models each cell's total counts over all genes but sees only the counts of
 the highly variable genes. Its results are close to SCTransform on all genes, not identical.
 
-| Parameter                       | Default | Description                                                                                                                                               |
-| ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--integration_methods`         | `scvi`  | `scvi`, `harmony`, `seurat` (comma-separated), or `none`                                                                                                  |
-| `--integration_hvgs`            | `5000`  | Highly variable genes for scVI, selected per batch; `0` = automatic (only with `--hvg_flavor seurat`); negative = all genes; not used with `--scvi_model` |
-| `--scvi_model`                  | unset   | Pre-trained scVI model (`model.pt`) to map the cells onto; needs `scvi`                                                                                   |
-| `--scvi_categorical_covariates` | unset   | `obs` columns used as categorical covariates by scVI, comma-separated; only when scVI trains a new model                                                  |
-| `--scvi_continuous_covariates`  | unset   | `obs` columns used as continuous covariates by scVI, comma-separated; only when scVI trains a new model                                                   |
-| `--scvi_n_latent`               | `30`    | Latent dimensions                                                                                                                                         |
-| `--scvi_n_hidden`               | `128`   | Hidden units per layer                                                                                                                                    |
-| `--scvi_n_layers`               | `2`     | Hidden layers                                                                                                                                             |
-| `--scvi_dispersion`             | `gene`  | `gene`, `gene-batch`, `gene-label` or `gene-cell`                                                                                                         |
-| `--scvi_gene_likelihood`        | `zinb`  | `zinb`, `nb`, `poisson` or `normal`                                                                                                                       |
-| `--scvi_max_epochs`             | unset   | Training epochs; unset: scvi-tools' default for the data size; early stopping is on                                                                       |
-| `--scvi_query_max_epochs`       | `100`   | Epochs to map cells onto a pre-trained scVI or scANVI model (no early stopping)                                                                           |
-| `--seurat_integration_method`   | `rpca`  | Seurat method: `rpca` or `cca`                                                                                                                            |
-| `--seurat_normalization_method` | `sct`   | Normalisation inside the Seurat integration: `sct` (SCTransform v2, not kept) or `lognormalize` (the stage's log-normalised data and PCA)                 |
-| `--seurat_dims`                 | `30`    | Dimensions of the Seurat integration (and of `X_seurat_<method>`); fewer than the highly variable genes, and at most `--pca_n_comps` with `lognormalize`  |
-| `--seurat_k_weight`             | `100`   | Neighbours for weighting the anchors (Seurat's `k.weight`); every batch needs more cells than this                                                        |
+| Parameter                       | Default | Description                                                                                                                                                                                                                                                                    |
+| ------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--integration_methods`         | `scvi`  | `scvi`, `harmony`, `seurat` (comma-separated), or `none`                                                                                                                                                                                                                       |
+| `--integration_hvgs`            | `5000`  | Highly variable genes for scVI, selected per batch; `0` = automatic (only with `--hvg_flavor seurat`); negative = all genes; not used with `--scvi_model`                                                                                                                      |
+| `--scvi_model`                  | unset   | Pre-trained scVI model (`model.pt`) to map the cells onto; needs `scvi`                                                                                                                                                                                                        |
+| `--scvi_categorical_covariates` | unset   | `obs` columns used as categorical covariates by scVI, comma-separated; only when scVI trains a new model                                                                                                                                                                       |
+| `--scvi_continuous_covariates`  | unset   | `obs` columns used as continuous covariates by scVI, comma-separated; only when scVI trains a new model                                                                                                                                                                        |
+| `--scvi_n_latent`               | `30`    | Latent dimensions                                                                                                                                                                                                                                                              |
+| `--scvi_n_hidden`               | `128`   | Hidden units per layer                                                                                                                                                                                                                                                         |
+| `--scvi_n_layers`               | `2`     | Hidden layers                                                                                                                                                                                                                                                                  |
+| `--scvi_dispersion`             | `gene`  | `gene`, `gene-batch`, `gene-label` or `gene-cell`                                                                                                                                                                                                                              |
+| `--scvi_gene_likelihood`        | `zinb`  | `zinb`, `nb`, `poisson` or `normal`                                                                                                                                                                                                                                            |
+| `--scvi_max_epochs`             | unset   | Training epochs; unset: scvi-tools' default for the data size; early stopping is on                                                                                                                                                                                            |
+| `--scvi_query_max_epochs`       | `100`   | Epochs to map cells onto a pre-trained scVI or scANVI model (no early stopping)                                                                                                                                                                                                |
+| `--seurat_integration_method`   | `rpca`  | Seurat method: `rpca` or `cca`                                                                                                                                                                                                                                                 |
+| `--seurat_normalization_method` | `sct`   | Normalisation inside the Seurat integration: `sct` (SCTransform v2, not kept) or `lognormalize` (the stage's log-normalised data and PCA)                                                                                                                                      |
+| `--seurat_dims`                 | `30`    | Dimensions of the Seurat integration (and of `X_seurat_<method>`); fewer than the highly variable genes, and at most `--pca_n_comps` with `lognormalize`                                                                                                                       |
+| `--seurat_k_weight`             | `100`   | Neighbours for weighting the anchors (Seurat's `k.weight`); every batch needs more cells than this                                                                                                                                                                             |
+| `--seurat_seed`                 | `0`     | Random seed of the Seurat normalisation with `sct`: SCTransform's sample of 2000 genes (with more HVGs, e.g. the default 3000) and of 5000 cells per larger batch, and the start of the PCA; no effect with `lognormalize`; Seurat's integration step uses its own fixed seeds |
 
 scVI and scANVI run on a GPU with `-profile gpu` (see [Profiles](#profiles)); without it they run
 on the CPU.

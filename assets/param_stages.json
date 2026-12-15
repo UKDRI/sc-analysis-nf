@@ -185,6 +185,9 @@
         "seurat_k_weight": [
             "qc_clustering"
         ],
+        "seurat_seed": [
+            "qc_clustering"
+        ],
         "scvi_query_max_epochs": [
             "qc_clustering",
             "train_models",

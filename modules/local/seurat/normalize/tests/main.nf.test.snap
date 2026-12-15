@@ -8,12 +8,11 @@
                     "Seurat": "5.5.1",
                     "SeuratObject": "5.4.0",
                     "sctransform": "0.4.3",
-                    "glmGamPoi": "1.22.0",
-                    "rhdf5": "2.54.1"
+                    "glmGamPoi": "1.22.0"
                 }
             }
         ],
-        "timestamp": "2026-12-14T15:09:26.668856",
+        "timestamp": "2026-12-14T16:24:35.254629",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -31,7 +30,7 @@
                     ]
                 ],
                 "1": [
-                    "versions.yml:md5,d15f8b51c6239d5bdf8acddc061905ce"
+                    "versions.yml:md5,04fdb3e319d055ce4928f704899c1e8a"
                 ],
                 "rds": [
                     [
@@ -42,11 +41,11 @@
                     ]
                 ],
                 "versions": [
-                    "versions.yml:md5,d15f8b51c6239d5bdf8acddc061905ce"
+                    "versions.yml:md5,04fdb3e319d055ce4928f704899c1e8a"
                 ]
             }
         ],
-        "timestamp": "2026-12-14T15:10:02.796677",
+        "timestamp": "2026-12-14T16:25:40.867773",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -61,12 +60,11 @@
                     "Seurat": "5.5.1",
                     "SeuratObject": "5.4.0",
                     "sctransform": "0.4.3",
-                    "glmGamPoi": "1.22.0",
-                    "rhdf5": "2.54.1"
+                    "glmGamPoi": "1.22.0"
                 }
             }
         ],
-        "timestamp": "2026-12-14T15:09:34.554528",
+        "timestamp": "2026-12-14T16:24:47.564225",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

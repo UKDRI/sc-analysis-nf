@@ -1,7 +1,7 @@
 {
     "-profile test": {
         "content": [
-            80,
+            81,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "0.12.2",
@@ -47,6 +47,12 @@
                     "python": "3.11.11",
                     "scanpy": "1.11.4",
                     "upsetplot": "0.9.0"
+                },
+                "ANNDATA_TO_SEURAT": {
+                    "Seurat": "5.5.1",
+                    "SeuratObject": "5.4.0",
+                    "r": "4.5.3",
+                    "rhdf5": "2.54.1"
                 },
                 "CELDA_DECONTX": {
                     "anndataR": "1.2.1",
@@ -192,7 +198,6 @@
                     "SeuratObject": "5.4.0",
                     "glmGamPoi": "1.22.0",
                     "r": "4.5.3",
-                    "rhdf5": "2.54.1",
                     "sctransform": "0.4.3"
                 },
                 "Workflow": {
@@ -299,15 +304,15 @@
                 "filtered\t384\t384\t384\t384\t1536"
             ]
         ],
-        "timestamp": "2026-12-14T15:39:44.79218",
+        "timestamp": "2026-12-14T16:36:38.515072",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.10.3"
+            "nextflow": "26.10.7"
         }
     },
     "-profile test -stub": {
         "content": [
-            81,
+            82,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "stub",
@@ -353,6 +358,12 @@
                     "python": "stub",
                     "scanpy": "stub",
                     "upsetplot": "stub"
+                },
+                "ANNDATA_TO_SEURAT": {
+                    "Seurat": "stub",
+                    "SeuratObject": "stub",
+                    "r": "stub",
+                    "rhdf5": "stub"
                 },
                 "CELDA_DECONTX": {
                     "anndataR": "stub",
@@ -505,7 +516,6 @@
                     "SeuratObject": "stub",
                     "glmGamPoi": "stub",
                     "r": "stub",
-                    "rhdf5": "stub",
                     "sctransform": "stub"
                 },
                 "Workflow": {
@@ -544,7 +554,7 @@
                 "test_project_qc_clustering.h5ad"
             ]
         ],
-        "timestamp": "2026-12-14T15:06:11.387232",
+        "timestamp": "2026-12-14T16:21:01.957716",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

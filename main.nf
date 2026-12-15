@@ -92,6 +92,7 @@ params {
     seurat_normalization_method: String
     seurat_dims: Integer
     seurat_k_weight: Integer
+    seurat_seed: Integer
 
     // Reference mapping options
     scvi_query_max_epochs: Integer
@@ -281,6 +282,7 @@ workflow {
             params.seurat_normalization_method,
             params.seurat_dims,
             params.seurat_k_weight,
+            params.seurat_seed,
             params.scanvi_model,
             params.project_name,
             figure,

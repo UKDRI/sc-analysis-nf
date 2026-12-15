@@ -1,11 +1,12 @@
 name: "seurat_integration"
 description: |
-  Batch integration with Seurat v5: the cells split by batch and normalised (SCTransform v2 on
-  the counts of the highly variable genes, or the stage's log-normalised values and PCA), then
-  IntegrateLayers with RPCA or CCA. The normalised Seurat object goes from one process to the
-  next as an RDS file, which is not emitted. The result is a slim h5ad fragment with
-  obsm['X_seurat_<method>'] for ADATA_ADD_OBS_OBSM. Replaces the fork's SEURAT_INTEGRATION
-  module (Seurat v4 anchors, always CCA).
+  Batch integration with Seurat v5: the AnnData object converted to a Seurat object (the highly
+  variable genes, X_pca, the batch and the per-cell totals over all genes), the cells split by
+  batch and normalised (SCTransform v2 on the counts of the highly variable genes, or the stage's
+  log-normalised values and PCA), then IntegrateLayers with RPCA or CCA. The Seurat objects go
+  from one process to the next as RDS files, which are not emitted. The result is a slim h5ad
+  fragment with obsm['X_seurat_<method>'] for ADATA_ADD_OBS_OBSM. Replaces the fork's
+  SEURAT_INTEGRATION module (Seurat v4 anchors, always CCA).
 keywords:
   - single-cell
   - integration
@@ -13,6 +14,7 @@ keywords:
   - rpca
   - cca
 components:
+  - anndata/to_seurat
   - seurat/normalize
   - seurat/integratelayers
 input:
@@ -40,6 +42,13 @@ input:
       description: |
         Seurat's k.weight. Every batch needs more cells than k_weight, dims and 30 (Seurat's
         k.score), or the normalisation step stops with a message listing the batch sizes
+  - seed:
+      type: integer
+      description: |
+        Random seed of the normalisation with 'sct': SCTransform's sample of 2000 genes for the
+        model fit (when there are more genes) and of 5000 cells (batches with more cells), and the
+        random start of the PCA. No effect with 'lognormalize'; Seurat's integration step uses its
+        own fixed seeds
 output:
   - fragment:
       type: file

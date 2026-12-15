@@ -100,8 +100,8 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
 - `combine/integrate/scvi/merged_scvi.h5ad`, `combine/integrate/harmony/merged_harmony.h5ad`,
   `combine/integrate/seurat/merged_seurat.h5ad`, `combine/integrate/scanvi/merged_scanvi.h5ad`:
   each method's results only (`obsm`, and the scANVI predictions and `label_input` in `obs`),
-  with no `X`. The Seurat object between Seurat's normalisation and integration steps is not
-  published.
+  with no `X`. The Seurat objects passed between the Seurat steps (conversion, normalisation,
+  integration) are not published.
 - `combine/integrate/merged_integrated.h5ad`: the PCA object with these results added (only the
   cells every step kept).
 - `scanpy/merged/merged_log_normalize.h5ad`, `merged_hvg.h5ad`, `merged_pca.h5ad`,

@@ -130,7 +130,7 @@ test, through a normal feature branch.
 | Gene harmonisation | symbols, duplicates, isoforms | `adata/unify`, `adata/upsetgenes` | no MyGene, no HUGO |
 | Merge | | `adata/merge` | |
 | Normalisation, HVGs, PCA, neighbours, UMAP | scanpy | `scanpy/{normalization,hvgs,pca,neighbors,umap}` | |
-| Integration | **scVI** (incl. reference mapping with `--scvi_model`), **Harmony** (user decision 2026-12-11), **Seurat RPCA / CCA** (Seurat v5 `IntegrateLayers`; user decisions 2026-12-11 / 2026-12-14) | `scvitools/scvi`, `scanpy/harmony`, `seurat/normalize` + `seurat/integratelayers` | scVI is the default; Harmony and Seurat branch off the stage's PCA object; Seurat normalises with SCTransform (default, used only inside the integration, not stored) or reuses the stage's log-normalisation; Seurat suits small to medium datasets (R's sparse-matrix limit, dense residuals) |
+| Integration | **scVI** (incl. reference mapping with `--scvi_model`), **Harmony** (user decision 2026-12-11), **Seurat RPCA / CCA** (Seurat v5 `IntegrateLayers`; user decisions 2026-12-11 / 2026-12-14) | `scvitools/scvi`, `scanpy/harmony`, `anndata/to_seurat` + `seurat/normalize` + `seurat/integratelayers` | scVI is the default; Harmony and Seurat branch off the stage's PCA object; Seurat normalises with SCTransform (default, used only inside the integration, not stored) or reuses the stage's log-normalisation; Seurat suits small to medium datasets (R's sparse-matrix limit, dense residuals) |
 | Clustering | **Leiden** | `scanpy/leiden` | |
 | Cell type annotation | **CellTypist**, **scANVI** | `celltypes/celltypist`, `scvitools/scanvi` | scANVI is label transfer with a pre-trained model (`--scanvi_model`) only, not an integration method (user decision 2026-12-11) |
 | Marker genes | **presto**, **COSG** | `markers/{presto,cosg}`, `scanpy/export_markers` | |
@@ -516,7 +516,7 @@ AN = `annotate`.
 | Parameters | Stages |
 |---|---|
 | `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `figure_width`, `figure_height`, `figure_dpi`, `figure_fontsize`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
-| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates` (the fork's `train_models` also reads these two; they are added to TR when it is ported), `scvi_model`, `seurat_integration_method`, `seurat_normalization_method`, `seurat_dims`, `seurat_k_weight`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
+| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates` (the fork's `train_models` also reads these two; they are added to TR when it is ported), `scvi_model`, `seurat_integration_method`, `seurat_normalization_method`, `seurat_dims`, `seurat_k_weight`, `seurat_seed` (user request 2026-12-14), `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
 | `celltypist_model`, `scanvi_model` | QC, AN |
 | `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs` | QC, TR |
 | `scvi_query_max_epochs` | QC, TR, AN |
@@ -537,13 +537,16 @@ AN = `annotate`.
   `--celltypist_model`, because `.pkl` is CellTypist's own model format. No other tool's model or
   result is stored as a pickle (scVI/scANVI models stay `model.pt` files, scvi-tools' format); a
   new exception needs a `DESIGN.md` change.
-- **The one RDS hand-off** (user decision 2026-12-14): `SEURAT_NORMALIZE` passes the split,
-  normalised Seurat object (SCT assay with its models and residuals, or the scaled data, plus
-  the PCA) to `SEURAT_INTEGRATELAYERS` as an `.rds`, because SCTransform's models cannot go
-  through an h5ad and refitting them would double the cost. The RDS stays in the work directory
-  and is never published, not even with `--save_intermediates` (SCTransform is not stored, §12);
-  no other process reads or writes an RDS between processes. A new exception needs a
-  `DESIGN.md` change.
+- **The RDS hand-offs inside `SEURAT_INTEGRATION`** (user decisions 2026-12-14):
+  `ANNDATA_TO_SEURAT` passes the Seurat object it built from the h5ad (HVG counts and log
+  data, `pca`, batch, per-cell totals) to `SEURAT_NORMALIZE`, which passes the split, normalised
+  object (SCT assay with its models and residuals, or the scaled data, plus the PCA) to
+  `SEURAT_INTEGRATELAYERS`, each as an `.rds`. SCTransform's models cannot go through an h5ad,
+  and splitting the conversion from the normalisation keeps the steps separate (user decision
+  for modularity). The RDS files stay in the work directory and are never published, not even
+  with `--save_intermediates` (SCTransform is not stored, §12); no process outside this
+  subworkflow reads or writes an RDS between processes. A new exception needs a `DESIGN.md`
+  change.
 - **Fragments.** A module that adds results to an object writes either the full object (when the
   next step needs it) or a slim **fragment** h5ad holding its new obs columns and obsm entries,
   with empty `X`. A fragment may cover a subset of the base's cells and genes (e.g. scVI runs on
@@ -587,7 +590,7 @@ AN = `annotate`.
     4d) are used again.
 - **Exceptions** to "built FROM the base":
   - `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1` for decontX and the Seurat integration
-    (`seurat/normalize`, `seurat/integratelayers`; Seurat, sctransform and glmGamPoi therefore
+    (`anndata/to_seurat`, `seurat/normalize`, `seurat/integratelayers`; Seurat, sctransform and glmGamPoi therefore
     stay in it): a micromamba image with R 4.5,
     because anndataR needs R ≥ 4.5 and the base has R 4.4.1; anndataR pinned to 1.2.1 so it
     writes no nullable strings. R modules pin their `environment.yml` from
@@ -853,7 +856,7 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | `scanvi` in `--integration_methods` trains scANVI from this run's scVI model (needs ≥ 2 known labels) or maps onto `--scanvi_model` | scANVI is label transfer only: it runs when `--scanvi_model` is given, onto the merged object (all genes), independent of scVI; training scANVI (`from_scvi` / `scratch`, kept in the module) belongs to `train_models` (user decision 2026-12-11) |
 | `SCANPY_HARMONY` applies `log1p` (and its own PCA) to the already log-normalised HVG matrix (a double log), writes only `X_emb`, and its result never reaches the output | Harmony corrects the stage's `X_pca` (`basis X_pca`, `adjusted_basis X_pca_harmony`), and gets its own graph and UMAP (`neighbors_harmony`, `X_umap_harmony`); user decision 2026-12-11. Changes results (the fork's Harmony output was unused) |
 | cells removed before scVI by a separate `SCANPY_FILTER` call (`min_counts` 1 on the summed log-normalised HVG `X`, and `pct_counts_mt < 100`); none removed in query mode | removed inside the scVI/scANVI templates: cells with no raw counts on the genes the model reads, with a warning giving the count; `ADATA_ADD_OBS_OBSM` cuts the base to those cells as before. This also applies in query mode (`--scvi_model`, and scANVI label transfer with `--scanvi_model`), where the fork removed none, so label transfer alone can now remove cells from the output. Nearly the same cells as the fork (the fork also dropped cells with counts whose log-normalised HVG sum was below 1, and cells whose log-normalised HVG signal was all mitochondrial); the same cells on the test data |
-| `SEURAT_INTEGRATION` (one module): Seurat v4 anchors (`FindIntegrationAnchors` / `IntegrateData`), always CCA, SCTransform on all genes of the whole object read into R, the whole object written back with `obsm["X_emb"]`, which never reaches the output | the `SEURAT_INTEGRATION` subworkflow (user decisions 2026-12-11 / 2026-12-14): `SEURAT_NORMALIZE` (split by batch; SCTransform v2 on the counts of the stage HVGs with the per-cell totals of all genes as its covariate, or the stage's log-normalised HVGs and `X_pca` with `--seurat_normalization_method lognormalize`) → RDS (§6) → `SEURAT_INTEGRATELAYERS` (Seurat v5 `IntegrateLayers`, `--seurat_integration_method rpca` (default) or `cca`). R reads only the elements it needs; the result is a fragment with `X_seurat_<method>`, with its own graph and UMAP. With SCTransform, cells without counts on the HVGs are removed (as for scVI); a batch of 30 cells or fewer (Seurat's `k.score`) or too small for `--seurat_k_weight` / `--seurat_dims`, or counts beyond R's sparse-matrix limit, stop the run before normalisation with a clear message; too few anchor cells for `k.weight` stop the integration step with one. Changes results (the fork's Seurat output was unused) |
+| `SEURAT_INTEGRATION` (one module): Seurat v4 anchors (`FindIntegrationAnchors` / `IntegrateData`), always CCA, SCTransform on all genes of the whole object read into R, the whole object written back with `obsm["X_emb"]`, which never reaches the output | the `SEURAT_INTEGRATION` subworkflow (user decisions 2026-12-11 / 2026-12-14): `ANNDATA_TO_SEURAT` (reads the stage HVGs' counts and log data, `X_pca`, the batch and the per-cell totals over all genes into a Seurat object, independent of the normalisation) → RDS (§6) → `SEURAT_NORMALIZE` (split by batch; SCTransform v2 on the HVG counts with the all-gene totals as its covariate, or the stage's log-normalised HVGs and `X_pca` with `--seurat_normalization_method lognormalize`; `--seurat_seed`) → RDS → `SEURAT_INTEGRATELAYERS` (Seurat v5 `IntegrateLayers`, `--seurat_integration_method rpca` (default) or `cca`). R reads only the elements it needs; the result is a fragment with `X_seurat_<method>`, with its own graph and UMAP. With SCTransform, cells without counts on the HVGs are removed (as for scVI); a batch of 30 cells or fewer (Seurat's `k.score`) or too small for `--seurat_k_weight` / `--seurat_dims`, or counts beyond R's sparse-matrix limit (checked by `ANNDATA_TO_SEURAT` before loading), stop the run before normalisation with a clear message; too few anchor cells for `k.weight` stop the integration step with one. Changes results (the fork's Seurat output was unused) |
 | scVI writes `obsm["X_emb"]` (a copy of `X_scvi`) and scvi-tools' `_scvi_batch` / `_scvi_labels` obs columns reach the output | not written (user decision 2026-12-11). No effect on results |
 | `X_umap` is always a copy of the PCA UMAP (`ext.alias_key`), also when Leiden clusters on scVI | `X_umap` copies the UMAP of the clustering graph (user decision 2026-12-11); `SCANPY_UMAP` takes the alias as an input instead of `ext.alias_key`, because it now depends on parameters (§8) |
 | integration ran first (log-normalisation, HVG subset, scVI, merge), and the stage's log-normalisation, HVGs and PCA then ran on the cells scVI kept | one log-normalisation for both; HVGs and PCA run on all merged cells, the fragments are added (which cuts the base to the cells scVI kept), and all neighbour graphs and UMAPs are computed after that, so every graph covers the same cells. Differs from the fork only when scVI drops cells (zero counts on the integration HVGs); the pipeline test drops none |

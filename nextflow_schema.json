@@ -438,6 +438,15 @@
                     "description": "Number of neighbours that weight the anchors of the Seurat integration",
                     "help_text": "Seurat's `k.weight`. Every batch needs more cells than this number, than `--seurat_dims` and than 30 (Seurat's `k.score`): a smaller batch stops the run before Seurat starts, with a message listing the batch sizes. Lower it for small batches; with few cells per batch, RPCA can also stop with \"fewer anchor cells\" than `k.weight`, which a lower value fixes too.",
                     "fa_icon": "fas fa-weight-hanging"
+                },
+                "seurat_seed": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Random seed of the Seurat normalisation",
+                    "help_text": "Random seed of the Seurat normalisation with `--seurat_normalization_method sct`: SCTransform's sample of 2000 genes for the model fit (when there are more highly variable genes, e.g. the default 3000) and of 5000 cells (batches with more cells), and the random start of the PCA. No effect with `lognormalize`. Seurat's integration step uses its own fixed seeds.",
+                    "fa_icon": "fas fa-seedling"
                 }
             }
         },

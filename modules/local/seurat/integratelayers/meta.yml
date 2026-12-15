@@ -59,6 +59,12 @@ input:
   - k_weight:
       type: integer
       description: Number of neighbours (anchors) weighting each cell (IntegrateLayers' k.weight)
+  - seed:
+      type: integer
+      description: |
+        Random seed (set.seed). The random steps inside IntegrateLayers (RPCA's per-batch RunPCA,
+        RunCCA) set fixed seeds of their own (42) that cannot be passed, so with Seurat 5.5.1 it
+        does not change the result; the embedding depends on SEURAT_NORMALIZE's seed
 output:
   h5ad:
     - - meta:

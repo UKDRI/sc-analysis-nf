@@ -39,7 +39,7 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 - `qc_clustering`, Seurat integration: `--integration_methods seurat` with Seurat v5
   `IntegrateLayers`, RPCA (default) or CCA (`--seurat_integration_method`), on SCTransform v2 of
   the highly variable genes (not kept) or the stage's log-normalisation
-  (`--seurat_normalization_method`), `--seurat_dims`, `--seurat_k_weight`; it adds
+  (`--seurat_normalization_method`), `--seurat_dims`, `--seurat_k_weight`, `--seurat_seed`; it adds
   `X_seurat_<method>` with its own neighbour graph and UMAP. Meant for small to medium datasets;
   too small batches and data beyond R's sparse-matrix limit stop the run before normalising.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).

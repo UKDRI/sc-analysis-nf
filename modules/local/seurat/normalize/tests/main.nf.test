@@ -8,28 +8,42 @@ nextflow_process {
     tag "modules_local"
     tag "seurat"
     tag "seurat/normalize"
+    tag "anndata/to_seurat"
 
+    // The RDS comes from ANNDATA_TO_SEURAT in the setup (none is committed), converted from
     // tests/data/h5ad/seurat_small.h5ad (tests/data/h5ad/make_seurat_fixture.py): 600 cells x 1500
     // genes in 2 batches of 300 (obs 'batch'), the counts in layers['counts'], log-normalised X,
-    // 500 HVGs, X_pca with 20 components; the first 2 cells have no counts; layers['counts'] (int32) and X
-    // are CSR with unsorted indices within rows (as ADATA_MERGE's concat can leave them). The RDS is not stable
-    // between runs and nf-test cannot read it: its content is checked through the summary the
-    // module logs, and by SEURAT_INTEGRATELAYERS's tests, which read it.
-    // Inputs: [meta, h5ad], batch_col, normalization, dims, k_weight
+    // 500 HVGs, X_pca with 20 components; the first 2 cells have no counts. seurat_small_x_only.h5ad
+    // (make_seurat_fixture_x_only.py) has no layers['counts'] and no X_pca. The RDS written here is
+    // not stable between runs and nf-test cannot read it: its content is checked through the
+    // summary the module logs, and by SEURAT_INTEGRATELAYERS's tests, which read it.
+    // Inputs: [meta, rds], normalization, dims, k_weight, seed
 
     test("sct") {
+
+        setup {
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    """
+                }
+            }
+        }
 
         when {
             process {
                 """
-                input[0] = channel.of([
-                    [ id: 'test' ],
-                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
-                ])
-                input[1] = 'batch'
-                input[2] = 'sct'
-                input[3] = 10
-                input[4] = 20
+                input[0] = ANNDATA_TO_SEURAT.out.rds
+                input[1] = 'sct'
+                input[2] = 10
+                input[3] = 20
+                input[4] = 0
                 """
             }
         }
@@ -52,17 +66,29 @@ nextflow_process {
 
     test("lognormalize") {
 
+        setup {
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    """
+                }
+            }
+        }
+
         when {
             process {
                 """
-                input[0] = channel.of([
-                    [ id: 'test' ],
-                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
-                ])
-                input[1] = 'batch'
-                input[2] = 'lognormalize'
-                input[3] = 10
-                input[4] = 20
+                input[0] = ANNDATA_TO_SEURAT.out.rds
+                input[1] = 'lognormalize'
+                input[2] = 10
+                input[3] = 20
+                input[4] = 0
                 """
             }
         }
@@ -83,17 +109,29 @@ nextflow_process {
 
     test("fails on a batch too small for k_weight") {
 
+        setup {
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    """
+                }
+            }
+        }
+
         when {
             process {
                 """
-                input[0] = channel.of([
-                    [ id: 'test' ],
-                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
-                ])
-                input[1] = 'batch'
-                input[2] = 'sct'
-                input[3] = 10
-                input[4] = 300
+                input[0] = ANNDATA_TO_SEURAT.out.rds
+                input[1] = 'sct'
+                input[2] = 10
+                input[3] = 300
+                input[4] = 0
                 """
             }
         }
@@ -101,7 +139,7 @@ nextflow_process {
         then {
             assertAll(
                 { assert process.failed },
-                { assert process.stderr.any { line -> line.contains("SEURAT_NORMALIZE: the smallest batch in 'batch' has 300 cells; Seurat integration needs more cells per batch than --seurat_k_weight (300)") } },
+                { assert process.stderr.any { line -> line.contains("SEURAT_NORMALIZE: the smallest batch has 300 cells; Seurat integration needs more cells per batch than --seurat_k_weight (300)") } },
                 { assert process.stderr.any { line -> line.contains('Batch sizes: SRR28679756: 300, SRR28679759: 300.') } }
             )
         }
@@ -109,18 +147,29 @@ nextflow_process {
 
     test("fails without X_pca with lognormalize") {
 
+        setup {
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small_x_only.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    """
+                }
+            }
+        }
+
         when {
             process {
                 """
-                // merged_small.h5ad: obs 'batch', X, no X_pca
-                input[0] = channel.of([
-                    [ id: 'test' ],
-                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
-                ])
-                input[1] = 'batch'
-                input[2] = 'lognormalize'
-                input[3] = 10
-                input[4] = 20
+                input[0] = ANNDATA_TO_SEURAT.out.rds
+                input[1] = 'lognormalize'
+                input[2] = 10
+                input[3] = 20
+                input[4] = 0
                 """
             }
         }
@@ -135,18 +184,29 @@ nextflow_process {
 
     test("fails without a counts layer with sct") {
 
+        setup {
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small_x_only.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    """
+                }
+            }
+        }
+
         when {
             process {
                 """
-                // merged_small.h5ad: the counts in X, no layers
-                input[0] = channel.of([
-                    [ id: 'test' ],
-                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
-                ])
-                input[1] = 'batch'
-                input[2] = 'sct'
-                input[3] = 10
-                input[4] = 20
+                input[0] = ANNDATA_TO_SEURAT.out.rds
+                input[1] = 'sct'
+                input[2] = 10
+                input[3] = 20
+                input[4] = 0
                 """
             }
         }
@@ -159,21 +219,70 @@ nextflow_process {
         }
     }
 
-    test("sct - stub") {
+    test("fails on a seed that is not an integer") {
 
-        options "-stub"
+        setup {
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    """
+                }
+            }
+        }
 
         when {
             process {
                 """
-                input[0] = channel.of([
-                    [ id: 'test' ],
-                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
-                ])
-                input[1] = 'batch'
-                input[2] = 'sct'
-                input[3] = 10
-                input[4] = 20
+                input[0] = ANNDATA_TO_SEURAT.out.rds
+                input[1] = 'sct'
+                input[2] = 10
+                input[3] = 20
+                input[4] = '1.5'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("SEURAT_NORMALIZE: seed (--seurat_seed) must be an integer between -2147483647 and 2147483647, not '1.5'.") } }
+            )
+        }
+    }
+
+    test("sct - stub") {
+
+        options "-stub"
+
+        setup {
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = ANNDATA_TO_SEURAT.out.rds
+                input[1] = 'sct'
+                input[2] = 10
+                input[3] = 20
+                input[4] = 0
                 """
             }
         }

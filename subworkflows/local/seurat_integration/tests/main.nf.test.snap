@@ -11,6 +11,14 @@
             ],
             [
                 {
+                    "SEURAT_INTEGRATION:ANNDATA_TO_SEURAT": {
+                        "r": "4.5.3",
+                        "Seurat": "5.5.1",
+                        "SeuratObject": "5.4.0",
+                        "rhdf5": "2.54.1"
+                    }
+                },
+                {
                     "SEURAT_INTEGRATION:SEURAT_INTEGRATELAYERS": {
                         "r": "4.5.3",
                         "Seurat": "5.5.1",
@@ -25,16 +33,15 @@
                         "Seurat": "5.5.1",
                         "SeuratObject": "5.4.0",
                         "sctransform": "0.4.3",
-                        "glmGamPoi": "1.22.0",
-                        "rhdf5": "2.54.1"
+                        "glmGamPoi": "1.22.0"
                     }
                 }
             ]
         ],
-        "timestamp": "2026-12-14T15:52:20.297549",
+        "timestamp": "2026-12-14T16:29:49.434092",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.10.3"
+            "nextflow": "26.10.7"
         }
     },
     "Seurat RPCA on SCTransform - stub": {
@@ -48,6 +55,14 @@
                 ]
             ],
             [
+                {
+                    "SEURAT_INTEGRATION:ANNDATA_TO_SEURAT": {
+                        "r": "stub",
+                        "Seurat": "stub",
+                        "SeuratObject": "stub",
+                        "rhdf5": "stub"
+                    }
+                },
                 {
                     "SEURAT_INTEGRATION:SEURAT_INTEGRATELAYERS": {
                         "r": "stub",
@@ -63,16 +78,15 @@
                         "Seurat": "stub",
                         "SeuratObject": "stub",
                         "sctransform": "stub",
-                        "glmGamPoi": "stub",
-                        "rhdf5": "stub"
+                        "glmGamPoi": "stub"
                     }
                 }
             ]
         ],
-        "timestamp": "2026-12-14T15:52:26.882095",
+        "timestamp": "2026-12-14T16:19:06.972846",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.10.3"
+            "nextflow": "26.10.7"
         }
     }
 }

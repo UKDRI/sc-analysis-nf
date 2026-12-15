@@ -9,20 +9,21 @@ nextflow_process {
     tag "seurat"
     tag "seurat/integratelayers"
     tag "seurat/normalize"
+    tag "anndata/to_seurat"
 
     // tests/data/h5ad/seurat_small.h5ad (tests/data/h5ad/make_seurat_fixture.py): 600 cells x 1500
     // genes in 2 batches of 300 (obs 'batch'), 500 HVGs, X_pca with 20 components; the first 2
     // cells have no counts (SEURAT_NORMALIZE removes them with sct). The RDS comes from
-    // SEURAT_NORMALIZE in the setup (none is committed). The embedding depends on the BLAS library,
-    // so only keys, shapes and cell names are asserted. k_weight 20: with dims 10, RPCA finds fewer
-    // than 50 anchor cells on this small data (osx-arm64, conda: 47).
-    // Inputs: [meta, rds], method, normalization, dims, k_weight
+    // ANNDATA_TO_SEURAT and SEURAT_NORMALIZE in the setup (none is committed). The embedding
+    // depends on the BLAS library, so only keys, shapes and cell names are asserted. k_weight 20:
+    // with dims 10, RPCA finds fewer than 50 anchor cells on this small data (osx-arm64, conda: 47).
+    // Inputs: [meta, rds], method, normalization, dims, k_weight, seed
 
     test("sct + rpca") {
 
         setup {
-            run("SEURAT_NORMALIZE") {
-                script "../../normalize/main.nf"
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
                 process {
                     """
                     input[0] = channel.of([
@@ -30,9 +31,18 @@ nextflow_process {
                         file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
                     ])
                     input[1] = 'batch'
-                    input[2] = 'sct'
-                    input[3] = 10
-                    input[4] = 20
+                    """
+                }
+            }
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = ANNDATA_TO_SEURAT.out.rds
+                    input[1] = 'sct'
+                    input[2] = 10
+                    input[3] = 20
+                    input[4] = 0
                     """
                 }
             }
@@ -46,6 +56,7 @@ nextflow_process {
                 input[2] = 'sct'
                 input[3] = 10
                 input[4] = 20
+                input[5] = 0
                 """
             }
         }
@@ -76,8 +87,8 @@ nextflow_process {
     test("sct + cca") {
 
         setup {
-            run("SEURAT_NORMALIZE") {
-                script "../../normalize/main.nf"
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
                 process {
                     """
                     input[0] = channel.of([
@@ -85,9 +96,18 @@ nextflow_process {
                         file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
                     ])
                     input[1] = 'batch'
-                    input[2] = 'sct'
-                    input[3] = 10
-                    input[4] = 20
+                    """
+                }
+            }
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = ANNDATA_TO_SEURAT.out.rds
+                    input[1] = 'sct'
+                    input[2] = 10
+                    input[3] = 20
+                    input[4] = 0
                     """
                 }
             }
@@ -101,6 +121,7 @@ nextflow_process {
                 input[2] = 'sct'
                 input[3] = 10
                 input[4] = 20
+                input[5] = 0
                 """
             }
         }
@@ -122,8 +143,8 @@ nextflow_process {
     test("lognormalize + rpca") {
 
         setup {
-            run("SEURAT_NORMALIZE") {
-                script "../../normalize/main.nf"
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
                 process {
                     """
                     input[0] = channel.of([
@@ -131,9 +152,18 @@ nextflow_process {
                         file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
                     ])
                     input[1] = 'batch'
-                    input[2] = 'lognormalize'
-                    input[3] = 10
-                    input[4] = 20
+                    """
+                }
+            }
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = ANNDATA_TO_SEURAT.out.rds
+                    input[1] = 'lognormalize'
+                    input[2] = 10
+                    input[3] = 20
+                    input[4] = 0
                     """
                 }
             }
@@ -147,6 +177,7 @@ nextflow_process {
                 input[2] = 'lognormalize'
                 input[3] = 10
                 input[4] = 20
+                input[5] = 0
                 """
             }
         }
@@ -166,11 +197,11 @@ nextflow_process {
         }
     }
 
-    test("fails on a normalisation other than the object's") {
+    test("seed: the same seed reproduces the embedding, another seed changes it") {
 
         setup {
-            run("SEURAT_NORMALIZE") {
-                script "../../normalize/main.nf"
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
                 process {
                     """
                     input[0] = channel.of([
@@ -178,9 +209,79 @@ nextflow_process {
                         file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
                     ])
                     input[1] = 'batch'
-                    input[2] = 'sct'
-                    input[3] = 10
-                    input[4] = 20
+                    """
+                }
+            }
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    // three tasks on the one object, paired in order with the seeds 0, 0 and 1
+                    input[0] = ANNDATA_TO_SEURAT.out.rds.flatMap { _meta, rds -> [ [ [ id: 'seed0_a' ], rds ], [ [ id: 'seed0_b' ], rds ], [ [ id: 'seed1' ], rds ] ] }
+                    input[1] = 'sct'
+                    input[2] = 10
+                    input[3] = 20
+                    input[4] = channel.of(0, 0, 1)
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = SEURAT_NORMALIZE.out.rds
+                input[1] = 'rpca'
+                input[2] = 'sct'
+                input[3] = 10
+                input[4] = 20
+                input[5] = 0
+                """
+            }
+        }
+
+        then {
+            // The seed reaches the embedding through SEURAT_NORMALIZE (the random start of its
+            // PCA); IntegrateLayers' own random steps keep fixed seeds
+            def embedding = { id ->
+                def h5ad = process.out.h5ad.find { out -> out[0].id == id }[1]
+                new io.jhdf.HdfFile(new File(h5ad.toString())).withCloseable { hdf ->
+                    hdf.getDatasetByPath('obsm/X_seurat_rpca').getData().collect { row -> row as List }
+                }
+            }
+            assertAll(
+                { assert process.success },
+                { assert process.out.h5ad.size() == 3 },
+                { assert embedding('seed0_a') == embedding('seed0_b') },
+                { assert embedding('seed0_a') != embedding('seed1') }
+            )
+        }
+    }
+
+    test("fails on a normalisation other than the object's") {
+
+        setup {
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([
+                        [ id: 'test' ],
+                        file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                    ])
+                    input[1] = 'batch'
+                    """
+                }
+            }
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = ANNDATA_TO_SEURAT.out.rds
+                    input[1] = 'sct'
+                    input[2] = 10
+                    input[3] = 20
+                    input[4] = 0
                     """
                 }
             }
@@ -194,6 +295,7 @@ nextflow_process {
                 input[2] = 'lognormalize'
                 input[3] = 10
                 input[4] = 20
+                input[5] = 0
                 """
             }
         }
@@ -209,8 +311,8 @@ nextflow_process {
     test("fails with fewer anchor cells than k_weight") {
 
         setup {
-            run("SEURAT_NORMALIZE") {
-                script "../../normalize/main.nf"
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
                 process {
                     """
                     input[0] = channel.of([
@@ -218,9 +320,18 @@ nextflow_process {
                         file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
                     ])
                     input[1] = 'batch'
-                    input[2] = 'sct'
-                    input[3] = 10
-                    input[4] = 150
+                    """
+                }
+            }
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = ANNDATA_TO_SEURAT.out.rds
+                    input[1] = 'sct'
+                    input[2] = 10
+                    input[3] = 150
+                    input[4] = 0
                     """
                 }
             }
@@ -236,6 +347,7 @@ nextflow_process {
                 input[2] = 'sct'
                 input[3] = 10
                 input[4] = 150
+                input[5] = 0
                 """
             }
         }
@@ -253,8 +365,8 @@ nextflow_process {
         options "-stub"
 
         setup {
-            run("SEURAT_NORMALIZE") {
-                script "../../normalize/main.nf"
+            run("ANNDATA_TO_SEURAT") {
+                script "../../../anndata/to_seurat/main.nf"
                 process {
                     """
                     input[0] = channel.of([
@@ -262,9 +374,18 @@ nextflow_process {
                         file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
                     ])
                     input[1] = 'batch'
-                    input[2] = 'sct'
-                    input[3] = 10
-                    input[4] = 20
+                    """
+                }
+            }
+            run("SEURAT_NORMALIZE") {
+                script "../../normalize/main.nf"
+                process {
+                    """
+                    input[0] = ANNDATA_TO_SEURAT.out.rds
+                    input[1] = 'sct'
+                    input[2] = 10
+                    input[3] = 20
+                    input[4] = 0
                     """
                 }
             }
@@ -278,6 +399,7 @@ nextflow_process {
                 input[2] = 'sct'
                 input[3] = 10
                 input[4] = 20
+                input[5] = 0
                 """
             }
         }

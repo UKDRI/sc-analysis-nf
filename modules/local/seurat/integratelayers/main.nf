@@ -1,5 +1,6 @@
 process SEURAT_INTEGRATELAYERS {
     tag "${meta.id}"
+    // process_high for the memory; its CPUs are mostly idle (single-threaded R)
     label 'process_high'
 
     conda "${moduleDir}/environment.yml"
@@ -17,6 +18,8 @@ process SEURAT_INTEGRATELAYERS {
     // Dimensions integrated (1:dims) and IntegrateLayers' k.weight
     val(dims)
     val(k_weight)
+    // Random seed (--seurat_seed): set.seed; IntegrateLayers' own random steps keep fixed seeds
+    val(seed)
 
     output:
     // Fragment: obsm X_seurat_<method> on the object's cells, no genes and no X

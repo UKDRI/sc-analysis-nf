@@ -11,6 +11,16 @@
 # (IntegrateLayers keeps those in every batch's scaled data), not Seurat's default of 2000
 # (LogNormalize) or 3000 (SCT) of them.
 #
+# Seed (val(seed), --seurat_seed): set with set.seed(), so it covers every draw from R's RNG in
+# this step (and future's RNG streams when Seurat runs the anchor search on several future
+# workers). The random steps inside IntegrateLayers set fixed seeds of their own that cannot be
+# passed: IntegrateLayers' `...` reaches only FindIntegrationAnchors, which takes no seed and no
+# `...`. They are RPCAIntegration's per-batch RunPCA (seed.use = 42, the random start of its
+# truncated SVD) and the RunCCA that FindIntegrationAnchors runs for each pair of batches with CCA
+# (seed.use = 42). The Annoy neighbour searches use Annoy's own fixed seed, not R's RNG. With
+# Seurat 5.5.1 the seed therefore does not change the result of this step; the integrated
+# embedding depends on it through SEURAT_NORMALIZE (SCTransform and its PCA).
+#
 # Replaces the integration part of the fork's SEURAT_INTEGRATION (Seurat v4
 # FindIntegrationAnchors / IntegrateData, always CCA, the whole object written back with
 # obsm['X_emb']; DESIGN.md §9).
@@ -26,9 +36,7 @@ method <- "${method}"
 normalization <- "${normalization}"
 dims <- suppressWarnings(as.integer("${dims}"))
 k_weight <- suppressWarnings(as.integer("${k_weight}"))
-
-# Fixed seed, so that everything random in this step is reproducible between runs
-set.seed(0)
+seed_text <- "${seed}"
 
 # Names of the reductions and the output key (structure, not parameters)
 orig_reduction <- "pca"
@@ -53,6 +61,12 @@ if (is.na(dims) || dims < 2) {
 if (is.na(k_weight) || k_weight < 1) {
     fail("k_weight (--seurat_k_weight) must be a positive integer, not '${k_weight}'.")
 }
+# A whole number that fits R's integers (set.seed's range); as.integer alone would cut "1.5" to 1
+seed <- if (grepl("^-?[0-9]+\$", seed_text)) suppressWarnings(as.integer(seed_text)) else NA_integer_
+if (is.na(seed)) {
+    fail("seed (--seurat_seed) must be an integer between -2147483647 and 2147483647, not '", seed_text, "'.")
+}
+set.seed(seed)
 
 obj <- readRDS(rds)
 

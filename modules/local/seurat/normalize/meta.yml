@@ -1,15 +1,15 @@
 name: "seurat_normalize"
 description: |
-  Normalisation for the Seurat v5 integration (SEURAT_INTEGRATELAYERS). Reads only the elements it
-  needs from the stage's PCA object (with rhdf5), splits the cells by batch and either runs
-  SCTransform v2 per batch on the counts of the stage's highly variable genes (with log_umi from
-  the totals over all genes as the cell covariate) and a PCA with `dims` components (sct), or
-  scales the stage's log-normalised X on the highly variable genes and takes the first `dims`
-  components of X_pca as the PCA (lognormalize). With sct, cells without counts on the highly
-  variable genes are removed with a warning. Fails before normalising on a missing element, fewer
-  than 2 batches, a batch with no more cells than k_weight, dims or 30, or more non-zero values
-  than one sparse matrix in R holds. Writes the slimmed Seurat object as an uncompressed RDS
-  (never published) with the normalisation recorded in misc.
+  Normalisation for the Seurat v5 integration (SEURAT_INTEGRATELAYERS), on the Seurat object of
+  ANNDATA_TO_SEURAT. Splits the cells by batch and either runs SCTransform v2 per batch on the
+  counts of the stage's highly variable genes (with log_umi from the totals over all genes as the
+  cell covariate) and a PCA with `dims` components (sct), or scales the stage's log-normalised
+  highly variable genes and takes the first `dims` components of the stage's PCA (lognormalize).
+  With sct, cells without counts on the highly variable genes are removed with a warning. Fails
+  before normalising when an element the normalisation needs is missing (counts and totals for
+  sct, data and pca for lognormalize), on fewer than 2 batches, or a batch with no more cells than
+  k_weight, dims or 30. Writes the slimmed Seurat object as an uncompressed RDS (never published)
+  with the normalisation recorded in misc.
 keywords:
   - seurat
   - sctransform
@@ -41,37 +41,34 @@ tools:
       doi: 10.1093/bioinformatics/btaa1009
       licence: ["GPL-3.0-only"]
       identifier: ""
-  - rhdf5:
-      description: R interface to HDF5
-      homepage: https://bioconductor.org/packages/rhdf5
-      documentation: https://bioconductor.org/packages/rhdf5
-      tool_dev_url: https://github.com/grimbough/rhdf5
-      licence: ["Artistic-2.0"]
-      identifier: ""
 input:
   - - meta:
         type: map
         description: |
           Groovy Map containing sample information
           e.g. `[ id:'merged' ]`
-    - h5ad:
+    - rds:
         type: file
         description: |
-          The stage's PCA object: obs with the batch column, var['highly_variable'], and
-          layers['counts'] (sct) or X and obsm['X_pca'] (lognormalize)
-        pattern: "*.h5ad"
-  - batch_col:
-      type: string
-      description: obs column with the batches
+          Seurat object of ANNDATA_TO_SEURAT: RNA counts and data layers on the stage's highly
+          variable genes, the pca reduction, meta.data batch and total_counts
+        pattern: "*.rds"
   - normalization:
       type: string
-      description: "'sct' (SCTransform v2 on the counts) or 'lognormalize' (the stage's log-normalised X and X_pca)"
+      description: "'sct' (SCTransform v2 on the counts) or 'lognormalize' (the stage's log-normalised data and PCA)"
   - dims:
       type: integer
       description: Dimensions SEURAT_INTEGRATELAYERS integrates; the PCA gets this many components
   - k_weight:
       type: integer
       description: k.weight of SEURAT_INTEGRATELAYERS, checked against the batch sizes
+  - seed:
+      type: integer
+      description: |
+        Random seed (set.seed, and seed.use of SCTransform and RunPCA). With sct: SCTransform's
+        sample of 2000 genes for the model fit (when there are more, e.g. the default 3000 HVGs)
+        and of 5000 cells (batches with more cells), and the random start of RunPCA; no random
+        step with lognormalize
 output:
   rds:
     - - meta:

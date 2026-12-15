@@ -9,8 +9,6 @@ channels:
   - bioconda
 dependencies:
   - conda-forge::r-base=4.5.3
-  # The h5ad is read with rhdf5 directly (only the elements needed)
-  - bioconda::bioconductor-rhdf5=2.54.1
   # SCTransform v2 fits its models with glmGamPoi when it is installed
   - bioconda::bioconductor-glmgampoi=1.22.0
   - conda-forge::r-seurat=5.5.1

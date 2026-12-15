@@ -83,6 +83,7 @@ workflow QC_CLUSTERING {
     seurat_normalization_method   //  string: 'sct' or 'lognormalize'
     seurat_dims                   // integer: number of dimensions of the Seurat integration
     seurat_k_weight               // integer: Seurat's k.weight; every batch needs more cells
+    seurat_seed                   // integer: random seed of the Seurat normalisation (sct: SCTransform's sampling and the PCA)
     scanvi_model                  //  string: pre-trained scANVI model (.pt) for label transfer, or null for none
     project_name                  //  string: prefix of the stage's result file name, or null
     figure                        //     map: plot settings [width: float or '', height: float or '', dpi:, fontsize:]
@@ -218,6 +219,7 @@ workflow QC_CLUSTERING {
             seurat_normalization_method,
             seurat_dims,
             seurat_k_weight,
+            seurat_seed,
         )
         ch_versions    = ch_versions.mix(seurat_integration.versions)
         ch_fragments   = ch_fragments.mix(seurat_integration.fragment)

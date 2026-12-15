@@ -10,7 +10,7 @@ nextflow_workflow {
 
     // inputs: ch_h5ad [meta, h5ad] (log-normalised, var['highly_variable'], obsm['X_pca'], the
     // raw counts in layers['counts'], the batch column), batch_col, method, normalization, dims,
-    // k_weight.
+    // k_weight, seed.
     // tests/data/h5ad/seurat_small.h5ad (tests/data/h5ad/make_seurat_fixture.py): the stage's PCA
     // object on two batches of 300 cells (obs batch), 500 HVGs, the first 2 cells without counts.
     // dims 10 / k_weight 20 as in the module tests: RPCA finds few anchor cells on this fixture
@@ -31,6 +31,7 @@ nextflow_workflow {
                 input[3] = 'sct'
                 input[4] = 10
                 input[5] = 20
+                input[6] = 0
                 """
             }
         }
@@ -76,6 +77,7 @@ nextflow_workflow {
                 input[3] = 'sct'
                 input[4] = 10
                 input[5] = 20
+                input[6] = 0
                 """
             }
         }
