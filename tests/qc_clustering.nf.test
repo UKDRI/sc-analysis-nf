@@ -11,11 +11,11 @@ nextflow_pipeline {
     // directory, so the row needs an absolute path and is written here.
     // The test profile also runs CellTypist with the built-in model Adult_COVID19_PBMC (downloaded:
     // the real test needs internet). The merged samples are log-normalised and integrated with
-    // scVI (5 epochs) and Harmony (the test profile), and Leiden clusters on the default graph,
-    // neighbors_scvi; the stage publishes qc_clustering.h5ad (with --project_name, the stub test,
-    // <project_name>_qc_clustering.h5ad) and the scVI model. scANVI label transfer
-    // (--scanvi_model) is added in the stub test here and runs for real in
-    // tests/qc_clustering_reference_mapping.nf.test.
+    // scVI (5 epochs), Harmony and Seurat (RPCA on SCTransform; the test profile), and Leiden
+    // clusters on the default graph, neighbors_scvi; the stage publishes qc_clustering.h5ad
+    // (with --project_name, the stub test, <project_name>_qc_clustering.h5ad) and the scVI
+    // model. scANVI label transfer (--scanvi_model) is added in the stub test here and runs for
+    // real in tests/qc_clustering_reference_mapping.nf.test.
     // The real test checks the AnnData contract of that object (DESIGN.md §2): its keys, never
     // cluster labels or coordinates, which depend on the BLAS library and the device.
     // The h5 row sets automatic_cell_filtering per sample (N-MAD thresholds). The test samples
@@ -92,6 +92,7 @@ nextflow_pipeline {
             def result_obsm = { key -> result_hdf { hdf -> hdf.getDatasetByPath("obsm/${key}").getData().collect { row -> row as List } } }
             // the scVI fragment: the cells with counts on scVI's genes
             def scvi_fragment = anndata("$outputDir/combine/integrate/scvi/merged_scvi.h5ad")
+            def seurat_embedding = result_obsm('X_seurat_rpca')
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
@@ -157,8 +158,11 @@ nextflow_pipeline {
                 { assert upset_png.size() == 1 },
                 { assert png_size("combine/merge/${upset_png[0]}") == [800, 500] },
                 // the AnnData contract of qc_clustering.h5ad: the cells scVI kept (those with
-                // counts) and every gene of the merged object (HVGs flagged, not subset), the raw
-                // counts in a layer, X sparse CSR with gzip
+                // counts on its genes) and every gene of the merged object (HVGs flagged, not
+                // subset), the raw counts in a layer, X sparse CSR with gzip. Seurat drops only
+                // cells without counts on the stage HVGs; the default --n_hvgs 3000 exceeds the
+                // ~1000 genes the test samples share, so every gene is an HVG and Seurat drops no
+                // cell that scVI keeps
                 { assert result.n_obs == scvi_fragment.n_obs },
                 { assert result.n_obs > 0 && result.n_obs <= merged.n_obs },
                 { assert result.n_vars == merged.n_vars },
@@ -172,15 +176,23 @@ nextflow_pipeline {
                 // leiden is the first resolution's clustering
                 { assert result_leiden('leiden') == result_leiden('leiden_0.5') },
                 { assert ['X_pca', 'X_umap_pca', 'X_umap'].every { key -> key in result.obsm } },
-                // the integrations: scVI and Harmony
+                // the integrations: scVI, Harmony and Seurat (the default method, rpca)
                 { assert ['X_scvi', 'X_umap_scvi', 'X_pca_harmony', 'X_umap_harmony'].every { key -> key in result.obsm } },
+                { assert ['X_seurat_rpca', 'X_umap_seurat_rpca'].every { key -> key in result.obsm } },
+                // X_seurat_rpca: cells x --seurat_dims (30)
+                { assert seurat_embedding.size() == result.n_obs },
+                { assert seurat_embedding.every { row -> row.size() == 30 } },
+                // one Seurat method per run: no CCA keys
+                { assert !['X_seurat_cca', 'X_umap_seurat_cca'].any { key -> key in result.obsm } },
+                { assert !('neighbors_seurat_cca' in result.uns) },
+                { assert !['neighbors_seurat_cca_connectivities', 'neighbors_seurat_cca_distances'].any { key -> key in result.obsp } },
                 { assert !('X_scanvi' in result.obsm) },
                 // no duplicate embedding and none of scvi-tools' registry columns
                 { assert !('X_emb' in result.obsm) },
                 { assert !result.obs.colnames.any { col -> col.startsWith('_scvi') } },
-                // the graphs of PCA, scVI and Harmony
-                { assert ['neighbors_pca', 'neighbors_scvi', 'neighbors_harmony'].every { key -> key in result.uns } },
-                { assert ['pca', 'scvi', 'harmony'].every { name -> ["neighbors_${name}_connectivities", "neighbors_${name}_distances"].every { key -> key.toString() in result.obsp } } },
+                // the graphs of PCA, scVI, Harmony and Seurat
+                { assert ['neighbors_pca', 'neighbors_scvi', 'neighbors_harmony', 'neighbors_seurat_rpca'].every { key -> key in result.uns } },
+                { assert ['pca', 'scvi', 'harmony', 'seurat_rpca'].every { name -> ["neighbors_${name}_connectivities", "neighbors_${name}_distances"].every { key -> key.toString() in result.obsp } } },
                 // X_umap is the UMAP of the graph Leiden clustered on, the default neighbors_scvi
                 { assert result_obsm('X_umap') == result_obsm('X_umap_scvi') },
                 { assert result_obsm('X_umap') != result_obsm('X_umap_pca') },

@@ -1,0 +1,53 @@
+{
+    "counts, X and X_pca - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_seurat_object.rds:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,a7da9f11f15483ea88326b5243cbb9c6"
+                ],
+                "rds": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_seurat_object.rds:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,a7da9f11f15483ea88326b5243cbb9c6"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-14T16:23:35.242475",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "counts, X and X_pca": {
+        "content": [
+            "test_seurat_object.rds",
+            {
+                "ANNDATA_TO_SEURAT": {
+                    "r": "4.5.3",
+                    "Seurat": "5.5.1",
+                    "SeuratObject": "5.4.0",
+                    "rhdf5": "2.54.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-14T16:23:07.918069",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

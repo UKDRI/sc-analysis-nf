@@ -1,0 +1,66 @@
+name: "seurat_integration"
+description: |
+  Batch integration with Seurat v5: the AnnData object converted to a Seurat object (the highly
+  variable genes, X_pca, the batch and the per-cell totals over all genes), the cells split by
+  batch and normalised (SCTransform v2 on the counts of the highly variable genes, or the stage's
+  log-normalised values and PCA), then IntegrateLayers with RPCA or CCA. The Seurat objects go
+  from one process to the next as RDS files, which are not emitted. The result is a slim h5ad
+  fragment with obsm['X_seurat_<method>'] for ADATA_ADD_OBS_OBSM. Replaces the fork's
+  SEURAT_INTEGRATION module (Seurat v4 anchors, always CCA).
+keywords:
+  - single-cell
+  - integration
+  - seurat
+  - rpca
+  - cca
+components:
+  - anndata/to_seurat
+  - seurat/normalize
+  - seurat/integratelayers
+input:
+  - ch_h5ad:
+      type: file
+      description: |
+        Channel: [ val(meta), path(h5ad) ]. Log-normalised AnnData object with
+        var['highly_variable'], obsm['X_pca'], the raw counts in layers['counts'] and the batch
+        column in obs
+      pattern: "*.h5ad"
+  - batch_col:
+      type: string
+      description: Obs column with the batches
+  - method:
+      type: string
+      description: Integration method, 'rpca' or 'cca'
+  - normalization:
+      type: string
+      description: Normalisation, 'sct' (SCTransform v2) or 'lognormalize'
+  - dims:
+      type: integer
+      description: Number of dimensions of the integration (and of the embedding)
+  - k_weight:
+      type: integer
+      description: |
+        Seurat's k.weight. Every batch needs more cells than k_weight, dims and 30 (Seurat's
+        k.score), or the normalisation step stops with a message listing the batch sizes
+  - seed:
+      type: integer
+      description: |
+        Random seed of the normalisation with 'sct': SCTransform's sample of 2000 genes for the
+        model fit (when there are more genes) and of 5000 cells (batches with more cells), and the
+        random start of the PCA. No effect with 'lognormalize'; Seurat's integration step uses its
+        own fixed seeds
+output:
+  - fragment:
+      type: file
+      description: |
+        Channel: [ val(meta), path(h5ad) ]. Fragment with obsm['X_seurat_<method>'], for the
+        cells Seurat integrated (with sct, cells with zero counts are left out)
+      pattern: "*.h5ad"
+  - versions:
+      type: file
+      description: "Channel: [ path(versions.yml) ]. Software versions"
+      pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

@@ -408,6 +408,85 @@ nextflow_pipeline {
         }
     }
 
+    test("qc_clustering: --cluster_neighbors neighbors_seurat_rpca without seurat fails, listing the built graphs") {
+
+        // the test profile's stage and samplesheet, without seurat
+        options "-stub --cluster_neighbors neighbors_seurat_rpca --integration_methods scvi,harmony"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_seurat_rpca' is not a neighbour graph this run builds; the built graphs are: neighbors_scvi, neighbors_harmony, neighbors_pca.") } }
+            )
+        }
+    }
+
+    test("qc_clustering: --cluster_neighbors neighbors_seurat_cca with the default --seurat_integration_method rpca fails") {
+
+        // the test profile runs seurat with the default method, rpca
+        options "-stub --cluster_neighbors neighbors_seurat_cca"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_seurat_cca' is not a neighbour graph this run builds; the built graphs are: neighbors_scvi, neighbors_harmony, neighbors_seurat_rpca, neighbors_pca.") } }
+            )
+        }
+    }
+
+    test("qc_clustering: an unknown --seurat_integration_method fails validation") {
+
+        options "-stub --seurat_integration_method harmony"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--seurat_integration_method (harmony): Expected any of [rpca, cca]") } }
+            )
+        }
+    }
+
+    test("qc_clustering: --seurat_dims larger than --pca_n_comps with lognormalize fails") {
+
+        // the test profile runs seurat; lognormalize integrates the stage's PCA
+        options "-stub --seurat_normalization_method lognormalize --seurat_dims 40 --pca_n_comps 30"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--seurat_dims (40) cannot be larger than --pca_n_comps (30) with --seurat_normalization_method lognormalize: Seurat integrates the stage's PCA.") } }
+            )
+        }
+    }
+
     test("a missing stage fails") {
 
         // null in the -params-file unsets the test profile's stage

@@ -102,6 +102,9 @@ special stages may be added.
     `scanvi:<model>:conf`, `label_input` (the query's own labels); no scANVI graph or UMAP, as
     in the fork;
   - when Harmony ran: obsm `X_pca_harmony`, `X_umap_harmony`; graph `neighbors_harmony`;
+  - when Seurat ran: obsm `X_seurat_<method>`, `X_umap_seurat_<method>`; graph
+    `neighbors_seurat_<method>`, with `<method>` = `rpca` or `cca` from
+    `--seurat_integration_method` (one per run; user decision 2026-12-14);
   - when CellTypist ran: obs `celltypist:<model>`, `celltypist:<model>:conf`;
   - when scrublet ran: obs `doublet_score`, `predicted_doublet` (kept by `ADATA_MERGE` only as
     columns common to all samples).
@@ -127,7 +130,7 @@ test, through a normal feature branch.
 | Gene harmonisation | symbols, duplicates, isoforms | `adata/unify`, `adata/upsetgenes` | no MyGene, no HUGO |
 | Merge | | `adata/merge` | |
 | Normalisation, HVGs, PCA, neighbours, UMAP | scanpy | `scanpy/{normalization,hvgs,pca,neighbors,umap}` | |
-| Integration | **scVI** (incl. reference mapping with `--scvi_model`), **Harmony** (user decision 2026-12-11) | `scvitools/scvi`, `scanpy/harmony` | scVI is the default; Harmony runs on the stage's PCA |
+| Integration | **scVI** (incl. reference mapping with `--scvi_model`), **Harmony** (user decision 2026-12-11), **Seurat RPCA / CCA** (Seurat v5 `IntegrateLayers`; user decisions 2026-12-11 / 2026-12-14) | `scvitools/scvi`, `scanpy/harmony`, `anndata/to_seurat` + `seurat/normalize` + `seurat/integratelayers` | scVI is the default; Harmony and Seurat branch off the stage's PCA object; Seurat normalises with SCTransform (default, used only inside the integration, not stored) or reuses the stage's log-normalisation; Seurat suits small to medium datasets (R's sparse-matrix limit, dense residuals) |
 | Clustering | **Leiden** | `scanpy/leiden` | |
 | Cell type annotation | **CellTypist**, **scANVI** | `celltypes/celltypist`, `scvitools/scanvi` | scANVI is label transfer with a pre-trained model (`--scanvi_model`) only, not an integration method (user decision 2026-12-11) |
 | Marker genes | **presto**, **COSG** | `markers/{presto,cosg}`, `scanpy/export_markers` | |
@@ -174,7 +177,7 @@ The samplesheet schema and the reader branch in `LOAD_H5AD` accept a directory f
 | solo, scds, doubletdetection | not in the tested set; solo's placement is wrong (fork PLAN #40/#41) |
 | SoupX, scAR, CellBender (ambient) | not in the tested set |
 | CellBender empty-droplet removal (unfiltered-only rows) | a `filtered` matrix is required instead; `DropletUtils::emptyDrops` in the R image is the candidate if ever needed |
-| BBKNN, ComBat, Seurat integration | not in the tested set; their outputs never reached clustering in the fork (Harmony is ported, §3) |
+| BBKNN, ComBat | not in the tested set; their outputs never reached clustering in the fork (Harmony and Seurat integration are ported, §3) |
 | HUGO unifier (`--unify_gene_symbols`), `adata/setindex`, `UPSET_GENES_RAW` | retired in the fork |
 | MyGene (`symbol_col = none`) | online, human only, runs too late (fork #49/#50); a GTF route is planned (fork PLAN "gene symbols from a GTF") |
 | `--base_adata` extension in qc_clustering, `adata/mergeembeddings` | broken in the fork (#31), output never used |
@@ -462,8 +465,8 @@ Renamed or changed:
 | `memory_scale` integer | number (≥ 1) | allow e.g. 1.5 |
 | `--doublet_detection` loose pattern | enum `none`, `scrublet` | kept tools only |
 | `--ambient_correction` enum with 5 methods | enum `none`, `decontx` | kept tools only |
-| `--integration_methods` pattern with 6 methods | values `scvi`, `harmony`, or `none` = PCA only (user decisions 2026-12-11: `scanvi` is not an integration method, scANVI runs when `--scanvi_model` is given; `none` because `--integration_methods ''` on the command line arrives as `true`); empty in a params file also = PCA only | kept tools only; allowed combinations checked as in the fork |
-| `--cluster_neighbors` default `neighbors_scvi` | enum `neighbors_scvi`, `neighbors_harmony`, `neighbors_pca`; unset = the first graph built in that order; a graph that is not built is an error | #3 |
+| `--integration_methods` pattern with 6 methods | values `scvi`, `harmony`, `seurat` (user decision 2026-12-14; the Seurat method is chosen with `--seurat_integration_method` `rpca` (default) or `cca`), or `none` = PCA only (user decisions 2026-12-11: `scanvi` is not an integration method, scANVI runs when `--scanvi_model` is given; `none` because `--integration_methods ''` on the command line arrives as `true`); empty in a params file also = PCA only | kept tools only; allowed combinations checked as in the fork |
+| `--cluster_neighbors` default `neighbors_scvi` | enum `neighbors_scvi`, `neighbors_harmony`, `neighbors_seurat_rpca`, `neighbors_seurat_cca`, `neighbors_pca`; unset = the first graph built in that order (Seurat after Harmony, so adding seurat to a run never changes the clustered graph); a graph that is not built is an error | #3 |
 | `--umap_for_plots` default `X_umap_scvi`, `--umap_color_by_embeddings` default `X_umap_pca,X_umap_scvi` | follow the embeddings that were built (or are checked against them) | same scVI dependency as #3 |
 | `--name` fallbacks (`stage`, `scdownstream`, `markers`, `reference`) | as in §2: no prefix when unset; `project_name` = stage name; model name `reference` | no "scdownstream"; no doubled names |
 | `help` boolean | `help` `String?`, default null, config-only | `--help <param>` must work (§5.1) |
@@ -481,7 +484,9 @@ go):
 - `validateInputParameters` (qc_clustering): `--scvi_model` needs `scvi` (the `base_adata`
   checks go; `--scanvi_model` needs `scanvi` and `scanvi` needs `scvi` go with `scanvi` as an
   integration method, user decision 2026-12-11);
-- `validatePcaParameters` (`neighbors_n_pcs ≤ pca_n_comps`): qc_clustering only;
+- `validatePcaParameters` (`neighbors_n_pcs ≤ pca_n_comps`): qc_clustering only; new with 4d:
+  `seurat_dims ≤ pca_n_comps` with `seurat` and `--seurat_normalization_method lognormalize`
+  (Seurat then integrates the stage's PCA; `SEURAT_NORMALIZE` checks it again);
 - `validateTrainParameters`: `train_test_fraction` in (0, 1), min/max cells per label ≥ 1,
   `train_celltypist_mini_batch` needs `train_celltypist_use_sgd`, the evaluate/final-on-all
   warning, `--train_label_col` required;
@@ -511,7 +516,7 @@ AN = `annotate`.
 | Parameters | Stages |
 |---|---|
 | `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `figure_width`, `figure_height`, `figure_dpi`, `figure_fontsize`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
-| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates` (the fork's `train_models` also reads these two; they are added to TR when it is ported), `scvi_model`, `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
+| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates` (the fork's `train_models` also reads these two; they are added to TR when it is ported), `scvi_model`, `seurat_integration_method`, `seurat_normalization_method`, `seurat_dims`, `seurat_k_weight`, `seurat_seed` (user request 2026-12-14), `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
 | `celltypist_model`, `scanvi_model` | QC, AN |
 | `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs` | QC, TR |
 | `scvi_query_max_epochs` | QC, TR, AN |
@@ -532,6 +537,16 @@ AN = `annotate`.
   `--celltypist_model`, because `.pkl` is CellTypist's own model format. No other tool's model or
   result is stored as a pickle (scVI/scANVI models stay `model.pt` files, scvi-tools' format); a
   new exception needs a `DESIGN.md` change.
+- **The RDS hand-offs inside `SEURAT_INTEGRATION`** (user decisions 2026-12-14):
+  `ANNDATA_TO_SEURAT` passes the Seurat object it built from the h5ad (HVG counts and log
+  data, `pca`, batch, per-cell totals) to `SEURAT_NORMALIZE`, which passes the split, normalised
+  object (SCT assay with its models and residuals, or the scaled data, plus the PCA) to
+  `SEURAT_INTEGRATELAYERS`, each as an `.rds`. SCTransform's models cannot go through an h5ad,
+  and splitting the conversion from the normalisation keeps the steps separate (user decision
+  for modularity). The RDS files stay in the work directory and are never published, not even
+  with `--save_intermediates` (SCTransform is not stored, §12); no process outside this
+  subworkflow reads or writes an RDS between processes. A new exception needs a `DESIGN.md`
+  change.
 - **Fragments.** A module that adds results to an object writes either the full object (when the
   next step needs it) or a slim **fragment** h5ad holding its new obs columns and obsm entries,
   with empty `X`. A fragment may cover a subset of the base's cells and genes (e.g. scVI runs on
@@ -570,10 +585,13 @@ AN = `annotate`.
     celltypist 1.6.3 and upsetplot 0.9.0 are the same in both tags, and the `pip list` diff
     shows only scikit-image with its dependencies and httpx 0.28.1 → 0.29.0).
   - The existing tags are used unchanged where possible (parity with the fork).
-    Removing the packages of not-ported tools (harmonypy, mygene, hugo-unifier; scds, SoupX,
-    Seurat, glmGamPoi) is a later rebuild with a new tag, and a renamed R image if Seurat leaves it.
+    Removing the packages of not-ported tools (mygene, hugo-unifier; scds, SoupX) is a later
+    rebuild with a new tag. harmonypy (Harmony, 4c) and Seurat / glmGamPoi (Seurat integration,
+    4d) are used again.
 - **Exceptions** to "built FROM the base":
-  - `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1` for decontX: a micromamba image with R 4.5,
+  - `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1` for decontX and the Seurat integration
+    (`anndata/to_seurat`, `seurat/normalize`, `seurat/integratelayers`; Seurat, sctransform and glmGamPoi therefore
+    stay in it): a micromamba image with R 4.5,
     because anndataR needs R ≥ 4.5 and the base has R 4.4.1; anndataR pinned to 1.2.1 so it
     writes no nullable strings. R modules pin their `environment.yml` from
     `containers/seurat-ukdri-suite/environment.yml`.
@@ -834,10 +852,11 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | `ADATA_MERGE` writes an outer-join object (all genes) and a gene-intersection `.pkl` that nothing reads, and an `integrate` output that, without `--base_adata` (not ported), is a symlink to the inner object, read by `INTEGRATE` | only the inner (gene intersection) merge is written; `INTEGRATE` (step 4c) reads it directly. No effect on results |
 | scVI/scANVI findings #28–#39 | re-checked at `794a37e` (step 4c): #28–#36 are fixed in the fork code (PR #30) and ported as they are; #37 (unify labels) stays as in the row above; #38 see the next rows; #39 belongs to the reports (step 5) |
 | #38 the scVI `model.pt` is published only with `--save_intermediates` (the docs say always) | `combine/integrate/scvi/model.pt` and `combine/integrate/scanvi/model.pt` are always published. The paths drop the fork's extra folder (`combine/integrate/scvi/scvi_model/model.pt`, `…/scanvi/scanvi_model/model.pt`); a published scANVI model reused as `--scanvi_model` therefore gives columns `scanvi:scanvi` (the name is the model's folder) |
-| the fork's `INTEGRATE` subworkflow runs scVI/scANVI and four other methods whose results never reach the output | scVI is the `SCVI_INTEGRATION` subworkflow (HVG subset → scVI, trained or a query on `--scvi_model`); Harmony is one module call in `qc_clustering` (BBKNN, ComBat, Seurat not ported) |
+| the fork's `INTEGRATE` subworkflow runs scVI/scANVI and four other methods whose results never reach the output | scVI is the `SCVI_INTEGRATION` subworkflow (HVG subset → scVI, trained or a query on `--scvi_model`); Harmony is one module call in `qc_clustering`; Seurat is the `SEURAT_INTEGRATION` subworkflow (4d); BBKNN and ComBat are not ported |
 | `scanvi` in `--integration_methods` trains scANVI from this run's scVI model (needs ≥ 2 known labels) or maps onto `--scanvi_model` | scANVI is label transfer only: it runs when `--scanvi_model` is given, onto the merged object (all genes), independent of scVI; training scANVI (`from_scvi` / `scratch`, kept in the module) belongs to `train_models` (user decision 2026-12-11) |
 | `SCANPY_HARMONY` applies `log1p` (and its own PCA) to the already log-normalised HVG matrix (a double log), writes only `X_emb`, and its result never reaches the output | Harmony corrects the stage's `X_pca` (`basis X_pca`, `adjusted_basis X_pca_harmony`), and gets its own graph and UMAP (`neighbors_harmony`, `X_umap_harmony`); user decision 2026-12-11. Changes results (the fork's Harmony output was unused) |
 | cells removed before scVI by a separate `SCANPY_FILTER` call (`min_counts` 1 on the summed log-normalised HVG `X`, and `pct_counts_mt < 100`); none removed in query mode | removed inside the scVI/scANVI templates: cells with no raw counts on the genes the model reads, with a warning giving the count; `ADATA_ADD_OBS_OBSM` cuts the base to those cells as before. This also applies in query mode (`--scvi_model`, and scANVI label transfer with `--scanvi_model`), where the fork removed none, so label transfer alone can now remove cells from the output. Nearly the same cells as the fork (the fork also dropped cells with counts whose log-normalised HVG sum was below 1, and cells whose log-normalised HVG signal was all mitochondrial); the same cells on the test data |
+| `SEURAT_INTEGRATION` (one module): Seurat v4 anchors (`FindIntegrationAnchors` / `IntegrateData`), always CCA, SCTransform on all genes of the whole object read into R, the whole object written back with `obsm["X_emb"]`, which never reaches the output | the `SEURAT_INTEGRATION` subworkflow (user decisions 2026-12-11 / 2026-12-14): `ANNDATA_TO_SEURAT` (reads the stage HVGs' counts and log data, `X_pca`, the batch and the per-cell totals over all genes into a Seurat object, independent of the normalisation) → RDS (§6) → `SEURAT_NORMALIZE` (split by batch; SCTransform v2 on the HVG counts with the all-gene totals as its covariate, or the stage's log-normalised HVGs and `X_pca` with `--seurat_normalization_method lognormalize`; `--seurat_seed`) → RDS → `SEURAT_INTEGRATELAYERS` (Seurat v5 `IntegrateLayers`, `--seurat_integration_method rpca` (default) or `cca`). R reads only the elements it needs; the result is a fragment with `X_seurat_<method>`, with its own graph and UMAP. With SCTransform, cells without counts on the HVGs are removed (as for scVI); a batch of 30 cells or fewer (Seurat's `k.score`) or too small for `--seurat_k_weight` / `--seurat_dims`, or counts beyond R's sparse-matrix limit (checked by `ANNDATA_TO_SEURAT` before loading), stop the run before normalisation with a clear message; too few anchor cells for `k.weight` stop the integration step with one. Changes results (the fork's Seurat output was unused) |
 | scVI writes `obsm["X_emb"]` (a copy of `X_scvi`) and scvi-tools' `_scvi_batch` / `_scvi_labels` obs columns reach the output | not written (user decision 2026-12-11). No effect on results |
 | `X_umap` is always a copy of the PCA UMAP (`ext.alias_key`), also when Leiden clusters on scVI | `X_umap` copies the UMAP of the clustering graph (user decision 2026-12-11); `SCANPY_UMAP` takes the alias as an input instead of `ext.alias_key`, because it now depends on parameters (§8) |
 | integration ran first (log-normalisation, HVG subset, scVI, merge), and the stage's log-normalisation, HVGs and PCA then ran on the cells scVI kept | one log-normalisation for both; HVGs and PCA run on all merged cells, the fragments are added (which cuts the base to the cells scVI kept), and all neighbour graphs and UMAPs are computed after that, so every graph covers the same cells. Differs from the fork only when scVI drops cells (zero counts on the integration HVGs); the pipeline test drops none |
@@ -944,7 +963,7 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
      decontX, filtering, sizes. Until step 4, `qc_clustering` stops after QC: it publishes the
      per-sample filtered h5ads, the QC plots and the cell-count table, logs that integration and
      clustering are not ported yet, and succeeds.
-  4. Integration and clustering, split into three branches (decision 2026-12-07); together they
+  4. Integration and clustering, split into branches (decision 2026-12-07; 4d added 2026-12-11); together they
      fill in the AnnData contract (§2):
      - 4a `feature/unify-and-merge`: CellTypist (QC), `ADATA_ADD_OBS_OBSM`, unify, the gene
        upset plot, merge. Until 4b the stage ends after merging and publishes the merged h5ad.
@@ -953,6 +972,8 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
      - 4c `feature/scvi-scanvi`: the `SCVI_INTEGRATION` subworkflow (scVI, reference mapping,
        GPU), Harmony, and scANVI label transfer with `--scanvi_model` (user decisions
        2026-12-11); clustering on `neighbors_scvi` by default, as in the fork.
+     - 4d `feature/seurat-integration`: the `SEURAT_INTEGRATION` subworkflow (Seurat v5 RPCA or
+       CCA, SCTransform or LogNormalize; user decisions 2026-12-11 / 2026-12-14).
   5. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
   6. `feature/downstream`.
   7. `feature/differential-genes`.
@@ -963,7 +984,8 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 ## 12. Out of scope for now
 
 Planned in the fork's `PLAN.md` and not part of the port: normalisation methods (Pearson
-residuals, SCTransform), gene symbols from a GTF, the doublet-detection stage split and further
+residuals, SCTransform as the stage normalisation; SCTransform is used only inside the Seurat
+integration and is not stored, §9), gene symbols from a GTF, the doublet-detection stage split and further
 doublet methods, the pandas 3 / anndata 0.13 migration, marker genes at large scale, custom
 mitochondrial gene lists, a skip option for enrichment. Each comes as its own feature branch with a
 `DESIGN.md` update.

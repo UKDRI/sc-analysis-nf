@@ -87,6 +87,13 @@ params {
     scvi_gene_likelihood: String
     scvi_max_epochs: Integer?
 
+    // Seurat integration options
+    seurat_integration_method: String
+    seurat_normalization_method: String
+    seurat_dims: Integer
+    seurat_k_weight: Integer
+    seurat_seed: Integer
+
     // Reference mapping options
     scvi_query_max_epochs: Integer
 
@@ -146,6 +153,9 @@ workflow {
             cluster_neighbors: params.cluster_neighbors,
             integration_methods: params.integration_methods,
             scvi_model: params.scvi_model,
+            seurat_integration_method: params.seurat_integration_method,
+            seurat_normalization_method: params.seurat_normalization_method,
+            seurat_dims: params.seurat_dims,
         ]
         : [:]
     def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks
@@ -206,6 +216,7 @@ workflow {
     ch_pca_h5ad             = channel.empty()
     ch_integration_hvg_h5ad = channel.empty()
     ch_harmony_h5ad         = channel.empty()
+    ch_seurat_h5ad          = channel.empty()
     ch_scvi_h5ad            = channel.empty()
     ch_scanvi_h5ad          = channel.empty()
     ch_scvi_model           = channel.empty()
@@ -267,6 +278,11 @@ workflow {
                 max_epochs: params.scvi_max_epochs,
                 query_max_epochs: params.scvi_query_max_epochs,
             ],
+            params.seurat_integration_method,
+            params.seurat_normalization_method,
+            params.seurat_dims,
+            params.seurat_k_weight,
+            params.seurat_seed,
             params.scanvi_model,
             params.project_name,
             figure,
@@ -291,6 +307,7 @@ workflow {
         ch_pca_h5ad             = qc_clustering.pca_h5ad
         ch_integration_hvg_h5ad = qc_clustering.integration_hvg_h5ad
         ch_harmony_h5ad         = qc_clustering.harmony_h5ad
+        ch_seurat_h5ad          = qc_clustering.seurat_h5ad
         ch_scvi_h5ad            = qc_clustering.scvi_h5ad
         ch_scanvi_h5ad          = qc_clustering.scanvi_h5ad
         ch_scvi_model           = qc_clustering.scvi_model
@@ -355,6 +372,7 @@ workflow {
     pca_h5ad             = ch_pca_h5ad
     integration_hvg_h5ad = ch_integration_hvg_h5ad
     harmony_h5ad         = ch_harmony_h5ad
+    seurat_h5ad          = ch_seurat_h5ad
     scvi_h5ad            = ch_scvi_h5ad
     scanvi_h5ad          = ch_scanvi_h5ad
     scvi_model           = ch_scvi_model
@@ -438,6 +456,10 @@ output {
     }
     harmony_h5ad {
         path 'combine/integrate/harmony'
+        enabled params.save_intermediates
+    }
+    seurat_h5ad {
+        path 'combine/integrate/seurat'
         enabled params.save_intermediates
     }
     scvi_h5ad {

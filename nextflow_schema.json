@@ -307,15 +307,15 @@
             "title": "Integration options",
             "type": "object",
             "fa_icon": "fas fa-object-group",
-            "description": "Batch integration of the merged object with scVI and Harmony.",
-            "help_text": "The batches are the obs column `batch` (the samplesheet's `batch_col`). Each method adds its embedding to the object, and scVI and Harmony get their own neighbour graph and UMAP.",
+            "description": "Batch integration of the merged object with scVI, Harmony and Seurat.",
+            "help_text": "The batches are the obs column `batch` (the samplesheet's `batch_col`). Each method adds its embedding to the object and gets its own neighbour graph and UMAP.",
             "properties": {
                 "integration_methods": {
                     "type": "string",
                     "default": "scvi",
-                    "pattern": "^(none|((scvi|harmony)(,(scvi|harmony))*)?)$",
-                    "description": "Integration methods, comma-separated: scvi, harmony; none for no integration",
-                    "help_text": "`scvi`: scVI on the raw counts of the `--integration_hvgs` genes (obsm `X_scvi`, graph `neighbors_scvi`, UMAP `X_umap_scvi`). `harmony`: Harmony on the PCA (obsm `X_pca_harmony`, graph `neighbors_harmony`, UMAP `X_umap_harmony`). `none` (alone; or an empty value in a `-params-file`): no integration, Leiden clusters on the PCA graph. scANVI label transfer is not an integration method: it runs with `--scanvi_model`.",
+                    "pattern": "^(none|((scvi|harmony|seurat)(,(scvi|harmony|seurat))*)?)$",
+                    "description": "Integration methods, comma-separated: scvi, harmony, seurat; none for no integration",
+                    "help_text": "`scvi`: scVI on the raw counts of the `--integration_hvgs` genes (obsm `X_scvi`, graph `neighbors_scvi`, UMAP `X_umap_scvi`). `harmony`: Harmony on the PCA (obsm `X_pca_harmony`, graph `neighbors_harmony`, UMAP `X_umap_harmony`). `seurat`: Seurat v5 integration of the stage's highly variable genes with the method of `--seurat_integration_method` (obsm `X_seurat_<method>`, graph `neighbors_seurat_<method>`, UMAP `X_umap_seurat_<method>`, e.g. `X_seurat_rpca`); for small to medium datasets, see the usage documentation. `none` (alone; or an empty value in a `-params-file`): no integration, Leiden clusters on the PCA graph. scANVI label transfer is not an integration method: it runs with `--scanvi_model`.",
                     "fa_icon": "fas fa-object-group"
                 },
                 "integration_hvgs": {
@@ -400,6 +400,56 @@
                 }
             }
         },
+        "seurat_options": {
+            "title": "Seurat integration options",
+            "type": "object",
+            "fa_icon": "fas fa-object-ungroup",
+            "description": "Seurat v5 integration (`IntegrateLayers`) with seurat in `--integration_methods`.",
+            "help_text": "Seurat integrates the stage's highly variable genes, split by batch. It suits small to medium datasets: R's sparse matrices hold at most 2^31 - 1 (about 2.1 billion) non-zero values, and the normalised values it integrates are dense (genes x cells). From roughly a million cells, use scVI or Harmony; see the usage documentation. Ignored without seurat in `--integration_methods`.",
+            "properties": {
+                "seurat_integration_method": {
+                    "type": "string",
+                    "default": "rpca",
+                    "enum": ["rpca", "cca"],
+                    "description": "Seurat integration method: rpca or cca",
+                    "help_text": "`rpca` (reciprocal PCA, the default): faster and more conservative; for larger datasets (within Seurat's size limit, see the group help), or batches that do not share all cell types. `cca` (canonical correlation analysis): for small datasets whose batches have similar cell types; it aligns more strongly and can over-correct. The method names the keys: obsm `X_seurat_<method>`, graph `neighbors_seurat_<method>`, UMAP `X_umap_seurat_<method>`.",
+                    "fa_icon": "fas fa-object-ungroup"
+                },
+                "seurat_normalization_method": {
+                    "type": "string",
+                    "default": "sct",
+                    "enum": ["sct", "lognormalize"],
+                    "description": "Normalisation for the Seurat integration: sct or lognormalize",
+                    "help_text": "`sct` (the default): SCTransform v2 on the counts of the highly variable genes, per batch, used only inside the integration and not stored. `lognormalize`: the stage's log-normalised values and its PCA (`X_pca`); the cheaper option in time and memory.",
+                    "fa_icon": "fas fa-balance-scale"
+                },
+                "seurat_dims": {
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 2,
+                    "description": "Number of dimensions of the Seurat integration",
+                    "help_text": "The principal components used to find the anchors, and the number of dimensions of `X_seurat_<method>`. With `--seurat_normalization_method lognormalize` it cannot be larger than `--pca_n_comps`. Every batch needs more cells than this number.",
+                    "fa_icon": "fas fa-compress"
+                },
+                "seurat_k_weight": {
+                    "type": "integer",
+                    "default": 100,
+                    "minimum": 1,
+                    "description": "Number of neighbours that weight the anchors of the Seurat integration",
+                    "help_text": "Seurat's `k.weight`. Every batch needs more cells than this number, than `--seurat_dims` and than 30 (Seurat's `k.score`): a smaller batch stops the run before Seurat starts, with a message listing the batch sizes. Lower it for small batches; with few cells per batch, RPCA can also stop with \"fewer anchor cells\" than `k.weight`, which a lower value fixes too.",
+                    "fa_icon": "fas fa-weight-hanging"
+                },
+                "seurat_seed": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Random seed of the Seurat normalisation",
+                    "help_text": "Random seed of the Seurat normalisation with `--seurat_normalization_method sct`: SCTransform's sample of 2000 genes for the model fit (when there are more highly variable genes, e.g. the default 3000) and of 5000 cells (batches with more cells), and the random start of the PCA. No effect with `lognormalize`. Seurat's integration step uses its own fixed seeds.",
+                    "fa_icon": "fas fa-seedling"
+                }
+            }
+        },
         "reference_mapping_options": {
             "title": "Reference mapping options",
             "type": "object",
@@ -432,9 +482,15 @@
                 },
                 "cluster_neighbors": {
                     "type": "string",
-                    "enum": ["neighbors_scvi", "neighbors_harmony", "neighbors_pca"],
+                    "enum": [
+                        "neighbors_scvi",
+                        "neighbors_harmony",
+                        "neighbors_seurat_rpca",
+                        "neighbors_seurat_cca",
+                        "neighbors_pca"
+                    ],
                     "description": "Neighbour graph that Leiden clusters on; unset uses the first graph built",
-                    "help_text": "`neighbors_scvi` (built with scvi in `--integration_methods`), `neighbors_harmony` (with harmony) or `neighbors_pca` (always built). Unset (the default), Leiden clusters on the first of them that is built, in that order. `X_umap` is a copy of the UMAP of this graph. A graph that is not built stops the run at the start, with a message listing the graphs that are built.",
+                    "help_text": "`neighbors_scvi` (built with scvi in `--integration_methods`), `neighbors_harmony` (with harmony), `neighbors_seurat_rpca` or `neighbors_seurat_cca` (with seurat and that `--seurat_integration_method`) or `neighbors_pca` (always built). Unset (the default), Leiden clusters on the first of them that is built, in that order. `X_umap` is a copy of the UMAP of this graph. A graph that is not built stops the run at the start, with a message listing the graphs that are built.",
                     "fa_icon": "fas fa-project-diagram"
                 }
             }
@@ -603,6 +659,9 @@
         },
         {
             "$ref": "#/$defs/scvi_options"
+        },
+        {
+            "$ref": "#/$defs/seurat_options"
         },
         {
             "$ref": "#/$defs/reference_mapping_options"

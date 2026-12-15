@@ -1,0 +1,148 @@
+nextflow_process {
+
+    name "Test Process ANNDATA_TO_SEURAT"
+    script "../main.nf"
+    process "ANNDATA_TO_SEURAT"
+
+    tag "modules"
+    tag "modules_local"
+    tag "anndata"
+    tag "anndata/to_seurat"
+
+    // tests/data/h5ad/seurat_small.h5ad (tests/data/h5ad/make_seurat_fixture.py): 600 cells x 1500
+    // genes in 2 batches of 300 (obs 'batch'), the counts in layers['counts'] (int32), log-normalised
+    // X, 500 HVGs, X_pca with 20 components; layers['counts'] and X are CSR with unsorted indices
+    // within rows (as ADATA_MERGE's concat can leave them). On the HVGs the counts sum to 38,138, on
+    // all genes to 112,832. seurat_small_x_only.h5ad (make_seurat_fixture_x_only.py) is the same
+    // without layers['counts'] and X_pca. The RDS is not stable between runs and nf-test cannot read
+    // it: its content is checked through the summary the module logs, and by SEURAT_NORMALIZE's
+    // and SEURAT_INTEGRATELAYERS's tests, which read it. The non-zero limit (2^31 - 1) is checked
+    // in a rendered copy of the template with a lowered limit, not here.
+    // Inputs: [meta, h5ad], batch_col
+
+    test("counts, X and X_pca") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'batch'
+                """
+            }
+        }
+
+        then {
+            // the task's own stderr (a successful task's messages are not in process.stderr)
+            def taskErr = path(process.out.rds[0][1]).parent.resolve('.command.err').readLines()
+            assertAll(
+                { assert process.success },
+                // the HVGs with both layers, the full PCA, the batch and the totals over all genes
+                { assert taskErr.any { line -> line.contains('ANNDATA_TO_SEURAT: test_seurat_object.rds: 600 cells x 500 features, layers counts, data, reduction pca with 20 components, meta.data orig.ident, nCount_RNA, nFeature_RNA, batch, total_counts') } },
+                // the int32 counts with unsorted indices read in full: their sums on the HVGs and over all genes
+                { assert taskErr.any { line -> line.contains('ANNDATA_TO_SEURAT: sum of the counts layer 38,138, sum of total_counts (all genes) 112,832') } },
+                { assert !taskErr.any { line -> line.contains('ANNDATA_TO_SEURAT: no ') } },
+                { assert snapshot(
+                    file(process.out.rds[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("without counts and X_pca") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/seurat_small_x_only.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'batch'
+                """
+            }
+        }
+
+        then {
+            def taskErr = path(process.out.rds[0][1]).parent.resolve('.command.err').readLines()
+            assertAll(
+                { assert process.success },
+                // recorded as missing, left to SEURAT_NORMALIZE
+                { assert taskErr.any { line -> line.contains('ANNDATA_TO_SEURAT: test_seurat_object.rds: 600 cells x 500 features, layers data, meta.data orig.ident, batch') } },
+                { assert taskErr.any { line -> line.contains("ANNDATA_TO_SEURAT: no counts layer and no total_counts (the input has no layers['counts']); no pca reduction (the input has no obsm['X_pca'])") } }
+            )
+        }
+    }
+
+    test("fails without the batch column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'donor'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ANNDATA_TO_SEURAT: the batch column 'donor' is not in the input's obs.") } }
+            )
+        }
+    }
+
+    test("fails without var highly_variable") {
+
+        when {
+            process {
+                """
+                // merged_small.h5ad: obs 'batch', no var['highly_variable']
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'batch'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ANNDATA_TO_SEURAT: the input has no var['highly_variable']; Seurat integration uses the stage's highly variable genes") } }
+            )
+        }
+    }
+
+    test("counts, X and X_pca - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${projectDir}/tests/data/h5ad/seurat_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = 'batch'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

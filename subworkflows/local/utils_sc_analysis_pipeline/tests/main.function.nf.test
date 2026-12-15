@@ -307,7 +307,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null]
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -326,7 +326,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 30, neighbors_n_pcs: 30, cluster_neighbors: 'neighbors_pca', integration_methods: 'scvi', scvi_model: null]
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 30, neighbors_n_pcs: 30, cluster_neighbors: 'neighbors_pca', integration_methods: 'scvi', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -345,7 +345,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: 60, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null]
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: 60, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -365,7 +365,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'none', doublet_removal: true, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null]
+                input[0] = [doublet_detection: 'none', doublet_removal: true, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -385,7 +385,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'harmony', scvi_model: 'model.pt']
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'harmony', scvi_model: 'model.pt', seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -405,7 +405,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: 'scvi/model.pt']
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: 'scvi/model.pt', seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -424,7 +424,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_pca', integration_methods: '', scvi_model: null]
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_pca', integration_methods: '', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -443,7 +443,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_scvi', integration_methods: 'harmony', scvi_model: null]
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_scvi', integration_methods: 'harmony', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -453,6 +453,101 @@ nextflow_function {
                 { assert function.failed },
                 { assert function.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_scvi' is not a neighbour graph this run builds; the built graphs are: neighbors_harmony, neighbors_pca. Leave out --cluster_neighbors to cluster on neighbors_harmony.") } }
             )
+        }
+    }
+
+    test("checkQcClusteringParameters: --cluster_neighbors neighbors_seurat_rpca with seurat and rpca passes") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_seurat_rpca', integration_methods: 'scvi,seurat', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
+                """
+            }
+        }
+
+        then {
+            assert function.success
+        }
+    }
+
+    test("checkQcClusteringParameters: --cluster_neighbors neighbors_seurat_rpca without seurat fails, listing the built graphs") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_seurat_rpca', integration_methods: 'scvi,harmony', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_seurat_rpca' is not a neighbour graph this run builds; the built graphs are: neighbors_scvi, neighbors_harmony, neighbors_pca.") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --cluster_neighbors neighbors_seurat_cca with seurat and rpca fails, listing the built graphs") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_seurat_cca', integration_methods: 'seurat', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--cluster_neighbors 'neighbors_seurat_cca' is not a neighbour graph this run builds; the built graphs are: neighbors_seurat_rpca, neighbors_pca. Leave out --cluster_neighbors to cluster on neighbors_seurat_rpca.") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --seurat_dims larger than --pca_n_comps with lognormalize fails") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 20, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'seurat', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'lognormalize', seurat_dims: 30]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--seurat_dims (30) cannot be larger than --pca_n_comps (20) with --seurat_normalization_method lognormalize: Seurat integrates the stage's PCA.") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --seurat_dims larger than --pca_n_comps with sct passes") {
+
+        // SCTransform runs its own PCA
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 20, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'seurat', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
+                """
+            }
+        }
+
+        then {
+            assert function.success
         }
     }
 
@@ -563,7 +658,7 @@ nextflow_function {
         when {
             function {
                 """
-                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_scvi', integration_methods: 'none', scvi_model: null]
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: 'neighbors_scvi', integration_methods: 'none', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30]
                 """
             }
         }
@@ -584,6 +679,7 @@ nextflow_function {
             function {
                 """
                 input[0] = []
+                input[1] = 'rpca'
                 """
             }
         }
@@ -604,6 +700,7 @@ nextflow_function {
             function {
                 """
                 input[0] = ['harmony', 'scvi']
+                input[1] = 'rpca'
                 """
             }
         }
@@ -612,6 +709,48 @@ nextflow_function {
             assertAll(
                 { assert function.success },
                 { assert function.result == ['neighbors_scvi', 'neighbors_harmony', 'neighbors_pca'] }
+            )
+        }
+    }
+
+    test("qcClusteringGraphs: Seurat after scVI and Harmony, named after its method") {
+
+        function "qcClusteringGraphs"
+
+        when {
+            function {
+                """
+                input[0] = ['seurat', 'harmony', 'scvi']
+                input[1] = 'cca'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['neighbors_scvi', 'neighbors_harmony', 'neighbors_seurat_cca', 'neighbors_pca'] }
+            )
+        }
+    }
+
+    test("qcClusteringGraphs: Seurat alone comes before the PCA graph") {
+
+        function "qcClusteringGraphs"
+
+        when {
+            function {
+                """
+                input[0] = ['seurat']
+                input[1] = 'rpca'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['neighbors_seurat_rpca', 'neighbors_pca'] }
             )
         }
     }

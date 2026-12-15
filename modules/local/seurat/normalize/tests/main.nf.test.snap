@@ -1,0 +1,73 @@
+{
+    "sct": {
+        "content": [
+            "test_seurat_norm.rds",
+            {
+                "SEURAT_NORMALIZE": {
+                    "r": "4.5.3",
+                    "Seurat": "5.5.1",
+                    "SeuratObject": "5.4.0",
+                    "sctransform": "0.4.3",
+                    "glmGamPoi": "1.22.0"
+                }
+            }
+        ],
+        "timestamp": "2026-12-14T16:24:35.254629",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "sct - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_seurat_norm.rds:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,04fdb3e319d055ce4928f704899c1e8a"
+                ],
+                "rds": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_seurat_norm.rds:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,04fdb3e319d055ce4928f704899c1e8a"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-14T16:25:40.867773",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "lognormalize": {
+        "content": [
+            "test_seurat_norm.rds",
+            {
+                "SEURAT_NORMALIZE": {
+                    "r": "4.5.3",
+                    "Seurat": "5.5.1",
+                    "SeuratObject": "5.4.0",
+                    "sctransform": "0.4.3",
+                    "glmGamPoi": "1.22.0"
+                }
+            }
+        ],
+        "timestamp": "2026-12-14T16:24:47.564225",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

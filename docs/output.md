@@ -41,10 +41,11 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
     `<sample>_<barcode>`.
   - `var["highly_variable"]`.
   - `obsm`: `X_pca`, `X_umap_pca`; with scVI `X_scvi`, `X_umap_scvi`; with Harmony
-    `X_pca_harmony`, `X_umap_harmony`; with `--scanvi_model` `X_scanvi`; and `X_umap`, a copy of
-    the UMAP of the graph Leiden clustered on.
-  - Neighbour graphs `neighbors_pca`, and `neighbors_scvi` / `neighbors_harmony` for the
-    integration methods that ran (each in `uns`, and `obsp["<graph>_connectivities"]` /
+    `X_pca_harmony`, `X_umap_harmony`; with Seurat `X_seurat_<method>`,
+    `X_umap_seurat_<method>` (`<method>` = `rpca` or `cca`); with `--scanvi_model` `X_scanvi`;
+    and `X_umap`, a copy of the UMAP of the graph Leiden clustered on.
+  - Neighbour graphs `neighbors_pca`, and `neighbors_scvi` / `neighbors_harmony` /
+    `neighbors_seurat_<method>` for the integration methods that ran (each in `uns`, and `obsp["<graph>_connectivities"]` /
     `obsp["<graph>_distances"]`).
 
 </details>
@@ -97,15 +98,18 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
   object cut to the per-batch highly variable genes (counts in `layers["counts"]`; not with
   `--scvi_model`).
 - `combine/integrate/scvi/merged_scvi.h5ad`, `combine/integrate/harmony/merged_harmony.h5ad`,
-  `combine/integrate/scanvi/merged_scanvi.h5ad`: each method's results only (`obsm`, and the
-  scANVI predictions and `label_input` in `obs`), with no `X`.
+  `combine/integrate/seurat/merged_seurat.h5ad`, `combine/integrate/scanvi/merged_scanvi.h5ad`:
+  each method's results only (`obsm`, and the scANVI predictions and `label_input` in `obs`),
+  with no `X`. The Seurat objects passed between the Seurat steps (conversion, normalisation,
+  integration) are not published.
 - `combine/integrate/merged_integrated.h5ad`: the PCA object with these results added (only the
   cells every step kept).
 - `scanpy/merged/merged_log_normalize.h5ad`, `merged_hvg.h5ad`, `merged_pca.h5ad`,
   `merged_neighbors_PCA.h5ad`, `merged_umap_PCA.h5ad`, `merged_neighbors_SCVI.h5ad`,
   `merged_umap_SCVI.h5ad`, `merged_neighbors_HARMONY.h5ad`, `merged_umap_HARMONY.h5ad`,
-  `merged_leiden.h5ad`: after each normalisation, graph, UMAP and clustering step (the SCVI and
-  HARMONY files only with that method).
+  `merged_neighbors_SEURAT.h5ad`, `merged_umap_SEURAT.h5ad`, `merged_leiden.h5ad`: after each
+  normalisation, graph, UMAP and clustering step (the SCVI, HARMONY and SEURAT files only with
+  that method).
 
 </details>
 
