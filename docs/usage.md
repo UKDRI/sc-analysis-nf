@@ -125,7 +125,7 @@ flowchart TD
     pca --> harmony["Harmony<br/>harmonypy: X_pca_harmony"]
     pca --> seurat_convert
     subgraph seurat ["Seurat integration (Seurat v5)"]
-        seurat_convert["Convert to a Seurat object<br/>HVGs, PCA, batch"] --> seurat_norm["Normalise per batch<br/>SCTransform v2 or LogNormalize"]
+        seurat_convert["Convert to a Seurat object<br/>HVGs, PCA, batch"] --> seurat_norm["Normalise per batch<br/>sct: SCTransform v2, new PCA on the residuals<br/>lognormalize: stage PCA reused"]
         seurat_norm --> seurat_int["IntegrateLayers<br/>RPCA or CCA: X_seurat_method"]
     end
     lognorm --> scvi_hvg
