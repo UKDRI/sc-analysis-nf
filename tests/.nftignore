@@ -1,0 +1,4 @@
+pipeline_info/*.{html,json,txt}
+multiqc/*_data/**
+multiqc/*_plots
+multiqc/*_plots/**

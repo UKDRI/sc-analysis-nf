@@ -172,7 +172,7 @@ def checkFigureParameters(checks) {
 // Cross-parameter checks of --stage qc_clustering (checks: a map of the values they read:
 // doublet_detection, doublet_removal, pca_n_comps, neighbors_n_pcs, cluster_neighbors,
 // integration_methods, scvi_model, seurat_integration_method, seurat_normalization_method,
-// seurat_dims)
+// seurat_dims, umap_for_plots, umap_color_by_embeddings)
 //
 def checkQcClusteringParameters(checks) {
     if (checks.doublet_removal && checks.doublet_detection == 'none') {
@@ -189,6 +189,9 @@ def checkQcClusteringParameters(checks) {
         error("--seurat_dims (${checks.seurat_dims}) cannot be larger than --pca_n_comps (${checks.pca_n_comps}) with --seurat_normalization_method lognormalize: Seurat integrates the stage's PCA.")
     }
     clusteringGraph(checks.cluster_neighbors, qcClusteringGraphs(methods, checks.seurat_integration_method))
+    def built_umaps = qcClusteringUmaps(methods, checks.seurat_integration_method)
+    umapForPlots(checks.umap_for_plots, built_umaps)
+    umapColorByEmbeddings(checks.umap_color_by_embeddings, built_umaps)
 }
 
 //
@@ -244,6 +247,57 @@ def clusteringGraph(cluster_neighbors, built_graphs) {
         error("--cluster_neighbors '${cluster_neighbors}' is not a neighbour graph this run builds; the built graphs are: ${built_graphs.join(', ')}. Leave out --cluster_neighbors to cluster on ${built_graphs[0]}.")
     }
     return cluster_neighbors
+}
+
+//
+// The UMAPs (obsm keys) --stage qc_clustering builds with the integration methods: X_umap (a
+// copy of the UMAP of the graph Leiden clusters on), X_umap_pca, then the UMAP of each
+// integration graph in the order of qcClusteringGraphs: X_umap_scvi, X_umap_harmony,
+// X_umap_seurat_<seurat_method>
+//
+def qcClusteringUmaps(methods, seurat_method) {
+    def integrated = qcClusteringGraphs(methods, seurat_method)
+        .findAll { graph -> graph != 'neighbors_pca' }
+        .collect { graph -> graph.replaceFirst('^neighbors_', 'X_umap_') }
+    return ['X_umap', 'X_umap_pca'] + integrated
+}
+
+//
+// The UMAP of the report's default plots and clusters: --umap_for_plots when set (null or ''
+// is unset), which must be one of built_umaps, otherwise X_umap. Fails, listing the built
+// UMAPs, on a UMAP that is not built.
+//
+def umapForPlots(umap_for_plots, built_umaps) {
+    if (umap_for_plots == null || umap_for_plots == '') {
+        return 'X_umap'
+    }
+    if (!(umap_for_plots in built_umaps)) {
+        error("--umap_for_plots '${umap_for_plots}' is not a UMAP this run builds; the built UMAPs are: ${built_umaps.join(', ')}. Leave out --umap_for_plots to use X_umap, the UMAP of the clustered graph.")
+    }
+    return umap_for_plots
+}
+
+//
+// The UMAPs the report plots the --umap_color_by columns on: the entries of
+// --umap_color_by_embeddings (comma-separated; trimmed, unique, in the given order) when set
+// (null or '' is unset), each of which must be one of built_umaps, otherwise every built UMAP
+// but X_umap (a copy of one of the others). Fails, listing the built UMAPs, on UMAPs that are
+// not built.
+//
+def umapColorByEmbeddings(umap_color_by_embeddings, built_umaps) {
+    def umaps = (umap_color_by_embeddings ?: '').toString()
+        .tokenize(',')
+        .collect { umap -> umap.trim() }
+        .findAll { umap -> umap }
+        .unique()
+    if (!umaps) {
+        return built_umaps.findAll { umap -> umap != 'X_umap' }
+    }
+    def missing = umaps.findAll { umap -> !(umap in built_umaps) }
+    if (missing) {
+        error("--umap_color_by_embeddings: ${missing.join(', ')} ${missing.size() == 1 ? 'is not a UMAP' : 'are not UMAPs'} this run builds; the built UMAPs are: ${built_umaps.join(', ')}. Leave out --umap_color_by_embeddings to use every UMAP built.")
+    }
+    return umaps
 }
 
 //
@@ -324,4 +378,143 @@ def checkStageParameters(stage, supplied_params, param_stages) {
             "Parameters of other stages are not accepted by --stage ${stage}:\n" + lines.join('\n') + "\nRemove them from the command line or the -params-file."
         )
     }
+}
+
+//
+// The tools --stage qc_clustering cites in the MultiQC methods description, from its
+// parameters: Scanpy, Leiden and MultiQC always; scrublet (doublet_detection 'scrublet'),
+// CellTypist (celltypist_model set), scVI, Harmony, Seurat (methods: the integration methods),
+// scANVI (scanvi_model set). decontX runs per sample (samplesheet override), so the stage
+// workflow adds it when a sample ran it.
+//
+def qcClusteringTools(doublet_detection, celltypist_model, methods, scanvi_model) {
+    def tools = ['scanpy']
+    if (doublet_detection == 'scrublet') {
+        tools += ['scrublet']
+    }
+    if (celltypist_model) {
+        tools += ['celltypist']
+    }
+    tools += ['scvi', 'harmony', 'seurat'].findAll { method -> methods.contains(method) }
+    if (scanvi_model) {
+        tools += ['scanvi']
+    }
+    return tools + ['leiden', 'multiqc']
+}
+
+//
+// In-text citation and reference of each tool the methods description can cite, in the order
+// they are listed
+//
+def toolReferences() {
+    return [
+        scanpy: [
+            citation: 'Scanpy (Wolf et al. 2018)',
+            reference: 'Wolf, F. A., Angerer, P., & Theis, F. J. (2018). SCANPY: large-scale single-cell gene expression data analysis. Genome Biology, 19(1), 15. doi: <a href="https://doi.org/10.1186/s13059-017-1382-0">10.1186/s13059-017-1382-0</a>',
+        ],
+        scrublet: [
+            citation: 'Scrublet (Wolock et al. 2019)',
+            reference: 'Wolock, S. L., Lopez, R., & Klein, A. M. (2019). Scrublet: computational identification of cell doublets in single-cell transcriptomic data. Cell Systems, 8(4), 281-291.e9. doi: <a href="https://doi.org/10.1016/j.cels.2018.11.005">10.1016/j.cels.2018.11.005</a>',
+        ],
+        decontx: [
+            citation: 'decontX (Yang et al. 2020)',
+            reference: 'Yang, S., Corbett, S. E., Koga, Y., Wang, Z., Johnson, W. E., Yajima, M., & Campbell, J. D. (2020). Decontamination of ambient RNA in single-cell RNA-seq with DecontX. Genome Biology, 21(1), 57. doi: <a href="https://doi.org/10.1186/s13059-020-1950-6">10.1186/s13059-020-1950-6</a>',
+        ],
+        celltypist: [
+            citation: 'CellTypist (Domínguez Conde et al. 2022)',
+            reference: 'Domínguez Conde, C., Xu, C., Jarvis, L. B., Rainbow, D. B., Wells, S. B., Gomes, T., et al. (2022). Cross-tissue immune cell analysis reveals tissue-specific features in humans. Science, 376(6594), eabl5197. doi: <a href="https://doi.org/10.1126/science.abl5197">10.1126/science.abl5197</a>',
+        ],
+        scvi: [
+            citation: 'scVI (Lopez et al. 2018)',
+            reference: 'Lopez, R., Regier, J., Cole, M. B., Jordan, M. I., & Yosef, N. (2018). Deep generative modeling for single-cell transcriptomics. Nature Methods, 15(12), 1053-1058. doi: <a href="https://doi.org/10.1038/s41592-018-0229-2">10.1038/s41592-018-0229-2</a>',
+        ],
+        harmony: [
+            citation: 'Harmony (Korsunsky et al. 2019)',
+            reference: 'Korsunsky, I., Millard, N., Fan, J., Slowikowski, K., Zhang, F., Wei, K., Baglaenko, Y., Brenner, M., Loh, P., & Raychaudhuri, S. (2019). Fast, sensitive and accurate integration of single-cell data with Harmony. Nature Methods, 16(12), 1289-1296. doi: <a href="https://doi.org/10.1038/s41592-019-0619-0">10.1038/s41592-019-0619-0</a>',
+        ],
+        seurat: [
+            citation: 'Seurat v5 (Hao et al. 2024)',
+            reference: 'Hao, Y., Stuart, T., Kowalski, M. H., Choudhary, S., Hoffman, P., Hartman, A., et al. (2024). Dictionary learning for integrative, multimodal and scalable single-cell analysis. Nature Biotechnology, 42(2), 293-304. doi: <a href="https://doi.org/10.1038/s41587-023-01767-y">10.1038/s41587-023-01767-y</a>',
+        ],
+        scanvi: [
+            citation: 'scANVI (Xu et al. 2021)',
+            reference: 'Xu, C., Lopez, R., Mehlman, E., Regier, J., Jordan, M. I., & Yosef, N. (2021). Probabilistic harmonization and annotation of single-cell transcriptomics data with deep generative models. Molecular Systems Biology, 17(1), e9620. doi: <a href="https://doi.org/10.15252/msb.20209620">10.15252/msb.20209620</a>',
+        ],
+        leiden: [
+            citation: 'Leiden (Traag et al. 2019)',
+            reference: 'Traag, V. A., Waltman, L., & van Eck, N. J. (2019). From Louvain to Leiden: guaranteeing well-connected communities. Scientific Reports, 9(1), 5233. doi: <a href="https://doi.org/10.1038/s41598-019-41695-z">10.1038/s41598-019-41695-z</a>',
+        ],
+        multiqc: [
+            citation: 'MultiQC (Ewels et al. 2016)',
+            reference: 'Ewels, P., Magnusson, M., Lundin, S., & Käller, M. (2016). MultiQC: summarize analysis results for multiple tools and samples in a single report. Bioinformatics, 32(19), 3047-3048. doi: <a href="https://doi.org/10.1093/bioinformatics/btw354">10.1093/bioinformatics/btw354</a>',
+        ],
+    ]
+}
+
+//
+// The in-text citations of the tools (keys of toolReferences; any order, unknown keys fail)
+// as one sentence, '' for none. One line: it is inserted into a YAML block scalar
+//
+def toolCitationText(tools) {
+    def citations = selectToolReferences(tools).collect { reference -> reference.citation }
+    if (!citations) {
+        return ''
+    }
+    def listed = citations.size() == 1 ? citations[0] : citations[0..-2].join(', ') + ' and ' + citations[-1]
+    return "Tools used in the workflow included: ${listed}.".toString()
+}
+
+//
+// The references of the tools (keys of toolReferences; any order, unknown keys fail) as HTML
+// list items, '' for none. One line: it is inserted into a YAML block scalar
+//
+def toolBibliographyText(tools) {
+    return selectToolReferences(tools).collect { reference -> "<li>${reference.reference}</li>" }.join(' ')
+}
+
+//
+// The references of the given tools, in the order of toolReferences
+//
+def selectToolReferences(tools) {
+    def references = toolReferences()
+    def unknown = tools.findAll { tool -> !references.containsKey(tool) }
+    if (unknown) {
+        error("No citation for the tools ${unknown.join(', ')}")
+    }
+    return references.findAll { tool, _reference -> tool in tools }.collect { _tool, reference -> reference }
+}
+
+//
+// The MultiQC methods description: the template mqc_methods_yaml (a path; the pipeline's
+// assets/methods_description_template.yml or --multiqc_methods_description) filled in with the
+// workflow metadata, the pipeline DOI, and the tool citations and bibliography of the run
+//
+def methodsDescriptionText(mqc_methods_yaml, tool_citations, tool_bibliography) {
+    // Convert to a named map so can be used as with familiar NXF ${workflow} variable syntax in the MultiQC YML file
+    def meta = [:]
+    meta.workflow = workflow.toMap()
+    meta["manifest_map"] = workflow.manifest.toMap()
+
+    // Pipeline DOI
+    meta["doi_text"] = ""
+    if (meta.manifest_map.doi) {
+        // Removing `https://doi.org/` to handle pipelines using DOIs vs DOI resolvers
+        def doi_refs = meta.manifest_map.doi.tokenize(",").collect { doi_ref ->
+            def doi = doi_ref.replace("https://doi.org/", "").replace(" ", "")
+            "(doi: <a href=\'https://doi.org/${doi}\'>${doi}</a>)"
+        }
+        meta["doi_text"] = doi_refs.join(", ")
+    }
+    meta["nodoi_text"] = meta.manifest_map.doi ? "" : "<li>If available, make sure to update the text to include the Zenodo DOI of version of the pipeline used. </li>"
+
+    // Tool references
+    meta["tool_citations"] = tool_citations
+    meta["tool_bibliography"] = tool_bibliography
+
+    def methods_text = mqc_methods_yaml.text
+
+    def engine = new groovy.text.SimpleTemplateEngine()
+    def description_html = engine.createTemplate(methods_text).make(meta)
+
+    return description_html.toString()
 }

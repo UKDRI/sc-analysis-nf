@@ -1,0 +1,9 @@
+{
+    "id": "s1_raw",
+    "parent_id": "Unfiltered_QC_plots",
+    "parent_name": "Unfiltered QC plots",
+    "parent_description": "Unfiltered QC plots (test fixture).",
+    "section_name": "s1",
+    "plot_type": "html",
+    "data": "<p>QC_RAW section of s1</p>"
+}

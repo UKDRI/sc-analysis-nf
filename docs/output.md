@@ -113,6 +113,30 @@ as the stages are ported. `<sample>` is the samplesheet `sample` id.
 
 </details>
 
+### Reports
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `report/[<project_name>_]qc_clustering_report.html`: the QC and clustering report (Quarto),
+  made from the main result: cells per sample, highly variable genes, PCA, QC metrics, doublet
+  scores and QC outliers on the UMAP, the `--umap_color_by` columns, the CellTypist and scANVI
+  predictions, and the Leiden clusters. One self-contained HTML file.
+- `multiqc/<project_name or qc_clustering>_multiqc_report.html`: the MultiQC report, titled
+  "QC and clustering: <project_name or qc_clustering>": per-sample QC plots, scrublet, filtering,
+  cell counts per QC step, the gene UpSet plot, the software versions, the parameter summary and
+  a methods description with the tools' references.
+- `multiqc/<project_name or qc_clustering>_multiqc_report_data/`: the data behind the MultiQC
+  report (e.g. `multiqc_sizes.txt`, the cell counts).
+- `multiqc/<project_name or qc_clustering>_multiqc_report_plots/`: the MultiQC plots as image
+  files.
+
+</details>
+
+The Quarto report is the view of the clustering and the predictions; MultiQC collects the
+per-sample QC. With `--email`, the MultiQC report is attached to the completion email (up to
+`--max_multiqc_email_size`).
+
 ## Pipeline information
 
 <details markdown="1">

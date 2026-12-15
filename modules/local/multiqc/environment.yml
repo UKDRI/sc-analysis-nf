@@ -1,0 +1,14 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json
+# Same versions as the container, quay.io/biocontainers/multiqc:1.30--pyhdfd78af_0 (its conda-meta:
+# python 3.13.5, plotly 6.2.0, python-kaleido 0.2.1). plotly is pinned because the bioconda recipe of
+# multiqc 1.30 sets no upper bound, and plotly >= 7 needs kaleido >= 1 to export the plots
+# (export_plots: true in assets/multiqc_config.yml): with it, every plot export fails
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.13.5
+  - bioconda::multiqc=1.30
+  - conda-forge::plotly=6.2.0
+  - conda-forge::python-kaleido=0.2.1

@@ -207,6 +207,33 @@
             "qc_clustering",
             "annotate"
         ],
+        "report_max_celltype_labels": [
+            "qc_clustering",
+            "downstream",
+            "annotate"
+        ],
+        "umap_for_plots": [
+            "qc_clustering",
+            "downstream",
+            "annotate"
+        ],
+        "umap_color_by": [
+            "qc_clustering",
+            "downstream"
+        ],
+        "umap_color_by_embeddings": [
+            "qc_clustering",
+            "downstream"
+        ],
+        "multiqc_config": [
+            "qc_clustering"
+        ],
+        "multiqc_logo": [
+            "qc_clustering"
+        ],
+        "multiqc_methods_description": [
+            "qc_clustering"
+        ],
         "figure_width": [
             "qc_clustering",
             "downstream",

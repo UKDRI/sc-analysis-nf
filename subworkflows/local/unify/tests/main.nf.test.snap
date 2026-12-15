@@ -72,6 +72,9 @@
                 ]
             ],
             [
+                "upset_mqc.json"
+            ],
+            [
                 {
                     "UNIFY:ADATA_UNIFY": {
                         "python": "stub",
@@ -98,10 +101,10 @@
                 }
             ]
         ],
-        "timestamp": "2026-12-07T14:02:16.349316",
+        "timestamp": "2026-12-15T15:12:30.61592",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.10.3"
+            "nextflow": "26.10.7"
         }
     }
 }

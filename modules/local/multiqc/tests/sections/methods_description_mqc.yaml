@@ -1,0 +1,8 @@
+id: "ukdri-sc-analysis-nf-methods-description"
+description: "Suggested text and references to use when describing pipeline usage within the methods section of a publication."
+section_name: "ukdri/sc-analysis-nf Methods Description"
+section_href: "https://github.com/ukdri/sc-analysis-nf"
+plot_type: "html"
+data: |
+  <h4>Methods</h4>
+  <p>Test fixture of the methods description.</p>

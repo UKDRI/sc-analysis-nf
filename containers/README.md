@@ -6,10 +6,10 @@ anndata 0.12.2, pandas 2.3.2, numpy 2.2.6). Most modules run on the base image i
 (`docker.io/gcfntnu/scanpy@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44`, tag `1.11.4`).
 The images here add the tools the base does not ship.
 
-| Image                                           | Dockerfile                                            | Modules                                                                            |
-| ----------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet`, `celltypes/celltypist`, `adata/upsetgenes`, `scanpy/harmony`    |
-| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`, `anndata/to_seurat`, `seurat/normalize`, `seurat/integratelayers` |
+| Image                                           | Dockerfile                                            | Modules                                                                                                 |
+| ----------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet`, `celltypes/celltypist`, `adata/upsetgenes`, `scanpy/harmony`, `report/qc_clustering` |
+| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`, `anndata/to_seurat`, `seurat/normalize`, `seurat/integratelayers`                      |
 
 Pinned in the modules as `docker.io/nhecker/scanpy-ukdri-suite@sha256:4516240c15d5e8bf434497904741a6587d8327846f70ca7481843258abeab248`
 (tag `1.11.4-2`) and `docker.io/nhecker/seurat-ukdri-suite@sha256:3c60267acff7e270b9eb579f7c92aebbb55743b28608425efd3a16d0d6683eca`
@@ -76,6 +76,18 @@ pandas). The Singularity build of the same environment (manifest digest
 layer, as the fork and nf-core modules do: the URL is content-addressed, so it is as fixed as a digest, and
 Singularity/Apptainer download it as a file. The GPU image is built by scverse, not from this lock.
 
+## MultiQC image (`multiqc`)
+
+MultiQC reads no h5ad, so it runs on its BioContainer, not on an image built from the base:
+`quay.io/biocontainers/multiqc:1.30--pyhdfd78af_0`, pinned as
+`quay.io/biocontainers/multiqc@sha256:705b850db50035fd8a6973cf8c8280f0c2a1869930a14f0184a087b13f6596da`, and for
+Singularity/Apptainer its Galaxy depot build `https://depot.galaxyproject.org/singularity/multiqc:1.30--pyhdfd78af_0`
+(a fixed build string, not a mutable tag). The image has python 3.13.5, plotly 6.2.0 and python-kaleido 0.2.1 (from its
+`conda-meta`); the module's `environment.yml` pins the same three, because the bioconda recipe of multiqc 1.30 has no
+upper bound on plotly, and plotly 7 (what conda resolves without the pin) needs kaleido >= 1, so every plot export
+(`export_plots: true`) fails. conda-forge's multiqc 1.30 build is `pyhdfd78af_1`, the image's `pyhdfd78af_0`; both are
+the same noarch release.
+
 ## Known differences between the images and conda
 
 Each module's `environment.yml` matches its image wherever conda can provide the image's version.
@@ -95,6 +107,14 @@ Where it cannot, the difference is accepted and listed here:
   do not assert on the predictions. The same goes for the PCA (`scanpy/pca`) and everything built on
   it: the neighbour graph, the UMAP coordinates and the Leiden clusters can differ between conda and
   the containers, so their tests assert keys, shapes and encodings, not values.
+
+- **Quarto report (`report/qc_clustering`)**: the image installs Quarto 1.9.38 from its `.deb` and has the full
+  `matplotlib` 3.10.5 of the base; the conda environment has conda-forge's `quarto` 1.9.38 and `matplotlib-base`
+  3.10.5 (the report draws with the non-interactive backend). The versions are the same. nbclient, nbformat and the
+  other Jupyter dependencies of papermill and nbconvert are not pinned in the image either (pip resolved them at
+  build time), so they can differ; the HTML is checked by its text, not by md5. conda-forge's quarto needs its
+  activation script (`QUARTO_*` variables), which Nextflow's conda activation runs; a manual `quarto` call in the
+  environment needs `conda activate` (or `conda run`) too.
 
 - **scvi-tools (`scvitools/scvi`, `scvitools/scanvi`)**: the CPU image's numpy, scipy and pytorch use MKL
   (`pytorch 2.7.1 cpu_mkl`); conda-forge on osx-arm64 gives the `cpu_generic` pytorch build and other BLAS

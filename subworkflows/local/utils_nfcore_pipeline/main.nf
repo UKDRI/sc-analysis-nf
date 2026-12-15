@@ -5,7 +5,7 @@
 // report list collected with subscribe in PIPELINE_COMPLETION; --plaintext_email sends plain
 // text; the reports written straight into pipeline_info/; imNotification for --hook_url
 // from the fork's copy; getWorkflowVersion from utils_nextflow_pipeline;
-// paramsSummaryMultiqc returns with the first MultiQC call)
+// paramsSummaryMultiqc shows false and 0, and closes its N/A span correctly)
 //
 
 include { getWorkflowVersion } from '../utils_nextflow_pipeline'
@@ -58,6 +58,42 @@ def checkProfileProvided(nextflow_cli_args) {
             "The pipeline does not accept positional arguments. The positional argument `${positional_args[0]}` has been detected.\n" + "HINT: A common mistake is to provide multiple values separated by spaces e.g. `-profile test, docker`.\n"
         )
     }
+}
+
+//
+// Get workflow summary for MultiQC (summary_params: paramsSummaryMap with the stage's schema)
+//
+def paramsSummaryMultiqc(summary_params) {
+    def summary_section = ''
+    summary_params
+        .keySet()
+        .each { group ->
+            def group_params = summary_params.get(group)
+            // This gets the parameters of that particular group
+            if (group_params) {
+                summary_section += "    <p style=\"font-size:110%\"><b>${group}</b></p>\n"
+                summary_section += "    <dl class=\"dl-horizontal\">\n"
+                group_params
+                    .keySet()
+                    .toSorted()
+                    .each { param ->
+                        // a changed false or 0 is shown; only an unset (null) value is N/A
+                        def value = group_params.get(param)
+                        summary_section += "        <dt>${param}</dt><dd><samp>${value != null ? value : '<span style=\"color:#999999;\">N/A</span>'}</samp></dd>\n"
+                    }
+                summary_section += "    </dl>\n"
+            }
+        }
+
+    def yaml_file_text = "id: '${workflow.manifest.name.replace('/', '-')}-summary'\n"
+    yaml_file_text += "description: ' - this information is collected when the pipeline is started.'\n"
+    yaml_file_text += "section_name: '${workflow.manifest.name} Workflow Summary'\n"
+    yaml_file_text += "section_href: 'https://github.com/${workflow.manifest.name}'\n"
+    yaml_file_text += "plot_type: 'html'\n"
+    yaml_file_text += "data: |\n"
+    yaml_file_text += "${summary_section}"
+
+    return yaml_file_text
 }
 
 //

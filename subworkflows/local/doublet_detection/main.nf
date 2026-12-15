@@ -16,6 +16,7 @@ workflow DOUBLET_DETECTION {
     ch_scrublet    = channel.empty()
     ch_plots       = channel.empty()
     ch_dedoubleted = channel.empty()
+    ch_multiqc     = channel.empty()
 
     if (method == 'none') {
         if (doublet_removal) {
@@ -32,6 +33,7 @@ workflow DOUBLET_DETECTION {
         ch_out      = scrublet.h5ad
         ch_scrublet = scrublet.h5ad
         ch_plots    = scrublet.plots
+        ch_multiqc  = scrublet.multiqc_files
         ch_versions = ch_versions.mix(scrublet.versions)
 
         // Remove the cells in obs['predicted_doublet'] (--doublet_removal); otherwise no cells
@@ -40,6 +42,7 @@ workflow DOUBLET_DETECTION {
             removed = ADATA_REMOVEDOUBLETS(ch_scrublet)
             ch_out         = removed.h5ad
             ch_dedoubleted = removed.h5ad
+            ch_multiqc     = ch_multiqc.mix(removed.multiqc_files)
             ch_versions    = ch_versions.mix(removed.versions)
         }
     }
@@ -48,9 +51,10 @@ workflow DOUBLET_DETECTION {
     }
 
     emit:
-    h5ad        = ch_out         // channel: [ val(meta), path(h5ad) ]; the input with 'none'
-    scrublet    = ch_scrublet    // channel: [ val(meta), path(h5ad) ]; empty with 'none'
-    plots       = ch_plots       // channel: [ val(meta), path(png) ]; empty with 'none'
-    dedoubleted = ch_dedoubleted // channel: [ val(meta), path(h5ad) ]; empty without doublet_removal
-    versions    = ch_versions    // channel: [ path(versions.yml) ]
+    h5ad          = ch_out         // channel: [ val(meta), path(h5ad) ]; the input with 'none'
+    scrublet      = ch_scrublet    // channel: [ val(meta), path(h5ad) ]; empty with 'none'
+    plots         = ch_plots       // channel: [ val(meta), path(png) ]; empty with 'none'
+    dedoubleted   = ch_dedoubleted // channel: [ val(meta), path(h5ad) ]; empty without doublet_removal
+    multiqc_files = ch_multiqc     // channel: path(*_mqc.json), scrublet's and doublet removal's per sample; empty with 'none'
+    versions      = ch_versions    // channel: [ path(versions.yml) ]
 }

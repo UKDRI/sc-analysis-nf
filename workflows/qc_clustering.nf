@@ -4,37 +4,50 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { LOAD_H5AD                                    } from '../subworkflows/local/load_h5ad'
-include { ADATA_ADDSAMPLE                              } from '../modules/local/adata/addsample'
-include { ADATA_ADDMETADATA                            } from '../modules/local/adata/addmetadata'
-include { QUALITY_CONTROL                              } from '../subworkflows/local/quality_control'
-include { CELLTYPE_ASSIGNMENT                          } from '../subworkflows/local/celltype_assignment'
-include { UNIFY                                        } from '../subworkflows/local/unify'
-include { ADATA_MERGE                                  } from '../modules/local/adata/merge'
-include { SCANPY_LOGNORMALIZE                          } from '../modules/local/scanpy/lognormalize'
-include { SCANPY_HVGS                                  } from '../modules/local/scanpy/hvgs'
-include { SCANPY_PCA                                   } from '../modules/local/scanpy/pca'
-include { SCANPY_HARMONY                               } from '../modules/local/scanpy/harmony'
-include { SEURAT_INTEGRATION                           } from '../subworkflows/local/seurat_integration'
-include { SCVI_INTEGRATION                             } from '../subworkflows/local/scvi_integration'
-include { SCVITOOLS_SCANVI                             } from '../modules/local/scvitools/scanvi'
-include { ADATA_ADD_OBS_OBSM                           } from '../modules/local/adata/add_obs_obsm'
-include { SCANPY_NEIGHBORS                             } from '../modules/local/scanpy/neighbors'
-include { SCANPY_UMAP                                  } from '../modules/local/scanpy/umap'
-include { SCANPY_NEIGHBORS as SCANPY_NEIGHBORS_SCVI    } from '../modules/local/scanpy/neighbors'
-include { SCANPY_UMAP as SCANPY_UMAP_SCVI              } from '../modules/local/scanpy/umap'
-include { SCANPY_NEIGHBORS as SCANPY_NEIGHBORS_HARMONY } from '../modules/local/scanpy/neighbors'
-include { SCANPY_UMAP as SCANPY_UMAP_HARMONY           } from '../modules/local/scanpy/umap'
-include { SCANPY_NEIGHBORS as SCANPY_NEIGHBORS_SEURAT  } from '../modules/local/scanpy/neighbors'
-include { SCANPY_UMAP as SCANPY_UMAP_SEURAT            } from '../modules/local/scanpy/umap'
-include { SCANPY_LEIDEN                                } from '../modules/local/scanpy/leiden'
-include { ADATA_PUBLISH                                } from '../modules/local/adata/publish'
-include { CUSTOM_COLLATEVERSIONS                       } from '../modules/local/custom/collateversions'
-include { mergeForceObsCols                            } from '../subworkflows/local/utils_sc_analysis_pipeline'
-include { orEmpty                                      } from '../subworkflows/local/utils_sc_analysis_pipeline'
-include { clusteringGraph                              } from '../subworkflows/local/utils_sc_analysis_pipeline'
-include { qcClusteringGraphs                           } from '../subworkflows/local/utils_sc_analysis_pipeline'
-include { integrationMethods                           } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { LOAD_H5AD                                          } from '../subworkflows/local/load_h5ad'
+include { ADATA_ADDSAMPLE                                    } from '../modules/local/adata/addsample'
+include { ADATA_ADDMETADATA                                  } from '../modules/local/adata/addmetadata'
+include { QUALITY_CONTROL                                    } from '../subworkflows/local/quality_control'
+include { CELLTYPE_ASSIGNMENT                                } from '../subworkflows/local/celltype_assignment'
+include { UNIFY                                              } from '../subworkflows/local/unify'
+include { ADATA_MERGE                                        } from '../modules/local/adata/merge'
+include { SCANPY_LOGNORMALIZE                                } from '../modules/local/scanpy/lognormalize'
+include { SCANPY_HVGS                                        } from '../modules/local/scanpy/hvgs'
+include { SCANPY_PCA                                         } from '../modules/local/scanpy/pca'
+include { SCANPY_HARMONY                                     } from '../modules/local/scanpy/harmony'
+include { SEURAT_INTEGRATION                                 } from '../subworkflows/local/seurat_integration'
+include { SCVI_INTEGRATION                                   } from '../subworkflows/local/scvi_integration'
+include { SCVITOOLS_SCANVI                                   } from '../modules/local/scvitools/scanvi'
+include { ADATA_ADD_OBS_OBSM                                 } from '../modules/local/adata/add_obs_obsm'
+include { SCANPY_NEIGHBORS                                   } from '../modules/local/scanpy/neighbors'
+include { SCANPY_UMAP                                        } from '../modules/local/scanpy/umap'
+include { SCANPY_NEIGHBORS as SCANPY_NEIGHBORS_SCVI          } from '../modules/local/scanpy/neighbors'
+include { SCANPY_UMAP as SCANPY_UMAP_SCVI                    } from '../modules/local/scanpy/umap'
+include { SCANPY_NEIGHBORS as SCANPY_NEIGHBORS_HARMONY       } from '../modules/local/scanpy/neighbors'
+include { SCANPY_UMAP as SCANPY_UMAP_HARMONY                 } from '../modules/local/scanpy/umap'
+include { SCANPY_NEIGHBORS as SCANPY_NEIGHBORS_SEURAT        } from '../modules/local/scanpy/neighbors'
+include { SCANPY_UMAP as SCANPY_UMAP_SEURAT                  } from '../modules/local/scanpy/umap'
+include { SCANPY_LEIDEN                                      } from '../modules/local/scanpy/leiden'
+include { ADATA_PUBLISH                                      } from '../modules/local/adata/publish'
+include { REPORT_QC_CLUSTERING                               } from '../modules/local/report/qc_clustering'
+include { CUSTOM_WRITEFILE as WRITE_WORKFLOW_SUMMARY         } from '../modules/local/custom/writefile'
+include { CUSTOM_WRITEFILE as WRITE_METHODS_DESCRIPTION      } from '../modules/local/custom/writefile'
+include { CUSTOM_COLLATEVERSIONS as COLLATE_MULTIQC_VERSIONS } from '../modules/local/custom/collateversions'
+include { MULTIQC                                            } from '../modules/local/multiqc'
+include { CUSTOM_COLLATEVERSIONS                             } from '../modules/local/custom/collateversions'
+include { paramsSummaryMultiqc                               } from '../subworkflows/local/utils_nfcore_pipeline'
+include { mergeForceObsCols                                  } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { orEmpty                                            } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { clusteringGraph                                    } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { qcClusteringGraphs                                 } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { qcClusteringUmaps                                  } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { umapForPlots                                       } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { umapColorByEmbeddings                              } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { integrationMethods                                 } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { qcClusteringTools                                  } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { methodsDescriptionText                             } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { toolCitationText                                   } from '../subworkflows/local/utils_sc_analysis_pipeline'
+include { toolBibliographyText                               } from '../subworkflows/local/utils_sc_analysis_pipeline'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -85,8 +98,16 @@ workflow QC_CLUSTERING {
     seurat_k_weight               // integer: Seurat's k.weight; every batch needs more cells
     seurat_seed                   // integer: random seed of the Seurat normalisation (sct: SCTransform's sampling and the PCA)
     scanvi_model                  //  string: pre-trained scANVI model (.pt) for label transfer, or null for none
-    project_name                  //  string: prefix of the stage's result file name, or null
+    project_name                  //  string: prefix of the stage's result file name and the report's, the MultiQC report's name, or null
     figure                        //     map: plot settings [width: float or '', height: float or '', dpi:, fontsize:]
+    report_max_celltype_labels    // integer: predicted cell type labels shown per model in the report
+    umap_for_plots                //  string: UMAP of the report's default plots and clusters, or null for X_umap
+    umap_color_by                 //  string: obs columns the report colours the UMAPs by, comma-separated, or null
+    umap_color_by_embeddings      //  string: the report's comparison UMAPs (the umap_color_by columns and the samples plotted on each), comma-separated, or null for every UMAP built
+    multiqc_config                //  string: --multiqc_config (MultiQC config added to the pipeline's), or null
+    multiqc_logo                  //  string: --multiqc_logo (logo of the MultiQC report), or null
+    multiqc_methods_description   //  string: --multiqc_methods_description (replaces the methods description template), or null
+    summary_params                //     map: parameter summary (paramsSummaryMap with the stage's schema)
 
     main:
     ch_versions = channel.empty()
@@ -193,6 +214,7 @@ workflow QC_CLUSTERING {
     def methods = integrationMethods(integration_methods)
     def cluster_graph = clusteringGraph(cluster_neighbors, qcClusteringGraphs(methods, seurat_integration_method))
     def seurat_key = "seurat_${seurat_integration_method}".toString()
+    def built_umaps = qcClusteringUmaps(methods, seurat_integration_method)
 
     //
     // MODULE: Harmony on the PCA, per batch (slim fragment with obsm['X_pca_harmony'])
@@ -372,6 +394,90 @@ workflow QC_CLUSTERING {
     ch_versions = ch_versions.mix(published.versions)
 
     //
+    // MODULE: the software versions so far, for MultiQC (the published collation below also
+    // lists MultiQC and the report)
+    //
+    multiqc_versions = COLLATE_MULTIQC_VERSIONS(ch_versions.collect(), 'qc_clustering')
+
+    //
+    // MODULE: MultiQC's workflow summary (the stage's parameters)
+    //
+    workflow_summary = WRITE_WORKFLOW_SUMMARY(
+        channel.value(['workflow_summary_mqc.yaml', paramsSummaryMultiqc(summary_params)])
+    )
+
+    //
+    // The tools that ran, cited by the MultiQC methods description and the report: those the
+    // parameters select, and decontX once a sample ran it (a per-sample setting). A value
+    // channel: the list with or without decontx
+    //
+    ch_citation_tools = qc.decontx_h5ad.reduce(qcClusteringTools(doublet_detection, celltypist_model, methods, scanvi_model)) { tools, _decontx ->
+        tools.contains('decontx') ? tools : tools + ['decontx']
+    }
+
+    //
+    // MODULE: MultiQC's methods description: the template, or --multiqc_methods_description,
+    // with the citations of the tools that ran
+    //
+    def methods_yaml = multiqc_methods_description
+        ? file(multiqc_methods_description, checkIfExists: true)
+        : file("${projectDir}/assets/methods_description_template.yml", checkIfExists: true)
+    methods_description = WRITE_METHODS_DESCRIPTION(
+        ch_citation_tools.map { tools ->
+            ['methods_description_mqc.yaml', methodsDescriptionText(methods_yaml, toolCitationText(tools), toolBibliographyText(tools))]
+        }
+    )
+
+    //
+    // MODULE: MultiQC over the QC steps, the UpSet plot, the versions so far, the workflow
+    // summary and the methods description. The pipeline's config comes first and
+    // --multiqc_config after it (as in the fork); the report is named and titled after
+    // --project_name, or the stage
+    //
+    ch_multiqc_files = qc.multiqc_files
+        .mix(unify.multiqc_files)
+        .mix(multiqc_versions.yml)
+        .mix(workflow_summary.file)
+        .mix(methods_description.file)
+    def multiqc_configs = [file("${projectDir}/assets/multiqc_config.yml", checkIfExists: true)]
+    if (multiqc_config) {
+        multiqc_configs += [file(multiqc_config, checkIfExists: true)]
+    }
+    def multiqc_logo_file = multiqc_logo ? file(multiqc_logo, checkIfExists: true) : []
+    multiqc = MULTIQC(
+        ch_multiqc_files.collect().map { files ->
+            [
+                [id: project_name ?: 'qc_clustering'],
+                files.toSorted { mqc_file -> mqc_file.name },
+                multiqc_configs,
+                multiqc_logo_file,
+                [],
+                [],
+                'QC and clustering',
+            ]
+        }
+    )
+    ch_versions = ch_versions.mix(multiqc.versions)
+
+    //
+    // MODULE: the Quarto QC and clustering report on the stage's result,
+    // '[<project_name>_]qc_clustering_report.html'. Clusters on --umap_for_plots (X_umap when
+    // unset); the comparison UMAPs and the --umap_color_by columns on --umap_color_by_embeddings
+    // (every UMAP built when unset); PIPELINE_INITIALISATION has checked that both are built.
+    // Cites the tools that ran (the methods description's list, comma-separated)
+    //
+    report = REPORT_QC_CLUSTERING(
+        published.h5ad,
+        file("${projectDir}/modules/local/report/qc_clustering/templates/qc_clustering.qmd", checkIfExists: true),
+        umapForPlots(umap_for_plots, built_umaps),
+        orEmpty(umap_color_by),
+        umapColorByEmbeddings(umap_color_by_embeddings, built_umaps).join(','),
+        report_max_celltype_labels,
+        ch_citation_tools.map { tools -> tools.join(',') },
+    )
+    ch_versions = ch_versions.mix(report.versions)
+
+    //
     // MODULE: collate the software versions of every process of the stage
     //
     collated = CUSTOM_COLLATEVERSIONS(ch_versions.collect(), 'qc_clustering')
@@ -407,5 +513,9 @@ workflow QC_CLUSTERING {
     umap_h5ad            = ch_umap_h5ad            // channel: [ val(meta), path(h5ad) ], with obsm['X_umap_pca'], _scvi, _harmony or _seurat_<method>, one each (intermediate)
     leiden_h5ad          = leiden.h5ad             // channel: [ val(meta), path(h5ad) ], with the Leiden clusters in obs (intermediate)
     qc_clustering_h5ad   = published.h5ad          // channel: [ val(meta), path(h5ad) ], the stage's result, [<project_name>_]qc_clustering.h5ad
+    report               = report.html             // channel: [ val(meta), path(html) ], the QC and clustering report, [<project_name>_]qc_clustering_report.html
+    multiqc_report       = multiqc.report          // channel: [ val(meta), path(html) ], <project_name or stage>_multiqc_report.html
+    multiqc_data         = multiqc.data            // channel: [ val(meta), path(dir) ], MultiQC's data directory
+    multiqc_plots        = multiqc.plots           // channel: [ val(meta), path(dir) ], MultiQC's exported plots; empty when MultiQC plots nothing
     versions             = collated.yml            // channel: path(qc_clustering_software_mqc_versions.yml)
 }

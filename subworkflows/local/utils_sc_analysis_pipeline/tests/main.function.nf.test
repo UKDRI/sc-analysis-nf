@@ -839,4 +839,430 @@ nextflow_function {
             )
         }
     }
+
+    test("qcClusteringUmaps: without methods X_umap and the PCA UMAP") {
+
+        function "qcClusteringUmaps"
+
+        when {
+            function {
+                """
+                input[0] = []
+                input[1] = 'rpca'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['X_umap', 'X_umap_pca'] }
+            )
+        }
+    }
+
+    test("qcClusteringUmaps: the integration UMAPs in the order of the graphs, Seurat named after its method") {
+
+        function "qcClusteringUmaps"
+
+        when {
+            function {
+                """
+                input[0] = ['seurat', 'harmony', 'scvi']
+                input[1] = 'cca'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['X_umap', 'X_umap_pca', 'X_umap_scvi', 'X_umap_harmony', 'X_umap_seurat_cca'] }
+            )
+        }
+    }
+
+    test("umapForPlots: unset is X_umap") {
+
+        function "umapForPlots"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = ['X_umap', 'X_umap_pca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'X_umap' }
+            )
+        }
+    }
+
+    test("umapForPlots: empty is X_umap") {
+
+        function "umapForPlots"
+
+        when {
+            function {
+                """
+                input[0] = ''
+                input[1] = ['X_umap', 'X_umap_pca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'X_umap' }
+            )
+        }
+    }
+
+    test("umapForPlots: a built UMAP is kept") {
+
+        function "umapForPlots"
+
+        when {
+            function {
+                """
+                input[0] = 'X_umap_harmony'
+                input[1] = ['X_umap', 'X_umap_pca', 'X_umap_harmony']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'X_umap_harmony' }
+            )
+        }
+    }
+
+    test("umapForPlots: a UMAP that is not built fails, listing the built UMAPs") {
+
+        function "umapForPlots"
+
+        when {
+            function {
+                """
+                input[0] = 'X_umap_scvi'
+                input[1] = ['X_umap', 'X_umap_pca', 'X_umap_harmony']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--umap_for_plots 'X_umap_scvi' is not a UMAP this run builds; the built UMAPs are: X_umap, X_umap_pca, X_umap_harmony. Leave out --umap_for_plots to use X_umap, the UMAP of the clustered graph.") } }
+            )
+        }
+    }
+
+    test("umapColorByEmbeddings: unset is every UMAP built but X_umap") {
+
+        function "umapColorByEmbeddings"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = ['X_umap', 'X_umap_pca', 'X_umap_scvi', 'X_umap_seurat_rpca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['X_umap_pca', 'X_umap_scvi', 'X_umap_seurat_rpca'] }
+            )
+        }
+    }
+
+    test("umapColorByEmbeddings: given UMAPs trimmed and unique, in the given order") {
+
+        function "umapColorByEmbeddings"
+
+        when {
+            function {
+                """
+                input[0] = 'X_umap_scvi, X_umap,X_umap_scvi'
+                input[1] = ['X_umap', 'X_umap_pca', 'X_umap_scvi']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['X_umap_scvi', 'X_umap'] }
+            )
+        }
+    }
+
+    test("umapColorByEmbeddings: UMAPs that are not built fail, listing the built UMAPs") {
+
+        function "umapColorByEmbeddings"
+
+        when {
+            function {
+                """
+                input[0] = 'X_umap_pca,X_umap_scvi,X_umap_harmony'
+                input[1] = ['X_umap', 'X_umap_pca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--umap_color_by_embeddings: X_umap_scvi, X_umap_harmony are not UMAPs this run builds; the built UMAPs are: X_umap, X_umap_pca. Leave out --umap_color_by_embeddings to use every UMAP built.") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --umap_for_plots and --umap_color_by_embeddings naming built UMAPs pass") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi,harmony', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30, umap_for_plots: 'X_umap_harmony', umap_color_by_embeddings: 'X_umap_pca,X_umap_scvi']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --umap_for_plots naming a UMAP that is not built fails") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30, umap_for_plots: 'X_umap_harmony', umap_color_by_embeddings: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--umap_for_plots 'X_umap_harmony' is not a UMAP this run builds; the built UMAPs are: X_umap, X_umap_pca, X_umap_scvi.") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: --umap_color_by_embeddings naming a UMAP of the other Seurat method fails") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'seurat', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30, umap_for_plots: null, umap_color_by_embeddings: 'X_umap_pca,X_umap_seurat_cca']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--umap_color_by_embeddings: X_umap_seurat_cca is not a UMAP this run builds; the built UMAPs are: X_umap, X_umap_pca, X_umap_seurat_rpca.") } }
+            )
+        }
+    }
+
+    test("qcClusteringTools: the defaults cite Scanpy, scrublet, the integration method, Leiden and MultiQC") {
+
+        function "qcClusteringTools"
+
+        when {
+            function {
+                """
+                input[0] = 'scrublet'
+                input[1] = null
+                input[2] = ['scvi']
+                input[3] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'scrublet', 'scvi', 'leiden', 'multiqc'] }
+            )
+        }
+    }
+
+    test("qcClusteringTools: every optional tool") {
+
+        function "qcClusteringTools"
+
+        when {
+            function {
+                """
+                input[0] = 'scrublet'
+                input[1] = 'Adult_COVID19_PBMC'
+                input[2] = ['seurat', 'harmony', 'scvi']
+                input[3] = 'models/scanvi/model.pt'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'scrublet', 'celltypist', 'scvi', 'harmony', 'seurat', 'scanvi', 'leiden', 'multiqc'] }
+            )
+        }
+    }
+
+    test("qcClusteringTools: without doublet detection and integration") {
+
+        function "qcClusteringTools"
+
+        when {
+            function {
+                """
+                input[0] = 'none'
+                input[1] = null
+                input[2] = []
+                input[3] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'leiden', 'multiqc'] }
+            )
+        }
+    }
+
+    test("toolCitationText: the citations in the order of the references, as one sentence") {
+
+        function "toolCitationText"
+
+        when {
+            function {
+                """
+                input[0] = ['leiden', 'decontx', 'scanpy']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'Tools used in the workflow included: Scanpy (Wolf et al. 2018), decontX (Yang et al. 2020) and Leiden (Traag et al. 2019).' }
+            )
+        }
+    }
+
+    test("toolCitationText: one tool") {
+
+        function "toolCitationText"
+
+        when {
+            function {
+                """
+                input[0] = ['scanpy']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'Tools used in the workflow included: Scanpy (Wolf et al. 2018).' }
+            )
+        }
+    }
+
+    test("toolCitationText: an unknown tool fails") {
+
+        function "toolCitationText"
+
+        when {
+            function {
+                """
+                input[0] = ['scanpy', 'cellbender']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains('No citation for the tools cellbender') } }
+            )
+        }
+    }
+
+    test("toolBibliographyText: one list item per tool, on one line") {
+
+        function "toolBibliographyText"
+
+        when {
+            function {
+                """
+                input[0] = ['scvi', 'scanpy']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result.startsWith('<li>Wolf, F. A.') },
+                { assert function.result.contains('</li> <li>Lopez, R.') },
+                { assert function.result.endsWith('10.1038/s41592-018-0229-2</a></li>') },
+                { assert !function.result.contains('\n') }
+            )
+        }
+    }
+
+    test("methodsDescriptionText: the template filled in, valid YAML with the pipeline's section id") {
+
+        // the YAML must stay valid: the citations and references are single lines inside a block scalar
+        function "methodsDescriptionText"
+
+        when {
+            function {
+                """
+                input[0] = file('${baseDir}/assets/methods_description_template.yml', checkIfExists: true)
+                input[1] = 'Tools used in the workflow included: Scanpy (Wolf et al. 2018).'
+                input[2] = '<li>Wolf, F. A. (2018).</li> <li>Traag, V. A. (2019).</li>'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert new org.yaml.snakeyaml.Yaml().load(function.result).id == 'ukdri-sc-analysis-nf-methods-description' },
+                { assert new org.yaml.snakeyaml.Yaml().load(function.result).data.contains('<p>Tools used in the workflow included: Scanpy (Wolf et al. 2018).</p>') },
+                { assert new org.yaml.snakeyaml.Yaml().load(function.result).data.contains('<li>Wolf, F. A. (2018).</li> <li>Traag, V. A. (2019).</li>') },
+                { assert !function.result.contains('${') }
+            )
+        }
+    }
 }

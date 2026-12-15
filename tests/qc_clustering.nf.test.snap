@@ -1,7 +1,7 @@
 {
     "-profile test": {
         "content": [
-            81,
+            86,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "0.12.2",
@@ -90,9 +90,18 @@
                     "anndata": "0.12.2",
                     "python": "3.11.11"
                 },
+                "MULTIQC": {
+                    "multiqc": "1.30"
+                },
                 "QC_RAW": {
                     "matplotlib": "3.10.5",
                     "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "REPORT_QC_CLUSTERING": {
+                    "anndata": "0.12.2",
+                    "python": "3.11.11",
+                    "quarto": "1.9.38",
                     "scanpy": "1.11.4"
                 },
                 "SCANPY_FILTER": {
@@ -238,6 +247,9 @@
                 "load_h5ad",
                 "load_h5ad/h5_converted_filtered.h5ad",
                 "load_h5ad/mtx_converted_filtered.h5ad",
+                "multiqc",
+                "multiqc/qc_clustering_multiqc_report.html",
+                "multiqc/qc_clustering_multiqc_report_data",
                 "pipeline_info",
                 "pipeline_info/qc_clustering_software_mqc_versions.yml",
                 "qc_clustering.h5ad",
@@ -278,6 +290,8 @@
                 "quality_control/qc_raw/mtx_raw_total_counts_vs_n_genes_by_counts.png",
                 "quality_control/sizes",
                 "quality_control/sizes/sizes.tsv",
+                "report",
+                "report/qc_clustering_report.html",
                 "scanpy",
                 "scanpy/merged",
                 "scanpy/merged/merged_hvg.h5ad",
@@ -304,7 +318,7 @@
                 "filtered\t384\t384\t384\t384\t1536"
             ]
         ],
-        "timestamp": "2026-12-14T16:36:38.515072",
+        "timestamp": "2026-12-15T15:29:07.542984",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -312,7 +326,7 @@
     },
     "-profile test -stub": {
         "content": [
-            82,
+            87,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "stub",
@@ -401,9 +415,18 @@
                     "anndata": "stub",
                     "python": "stub"
                 },
+                "MULTIQC": {
+                    "multiqc": "stub"
+                },
                 "QC_RAW": {
                     "matplotlib": "stub",
                     "python": "stub",
+                    "scanpy": "stub"
+                },
+                "REPORT_QC_CLUSTERING": {
+                    "anndata": "stub",
+                    "python": "stub",
+                    "quarto": "stub",
                     "scanpy": "stub"
                 },
                 "SCANPY_FILTER": {
@@ -531,6 +554,9 @@
                 "combine/integrate/scvi/model.pt",
                 "combine/merge",
                 "combine/merge/upset_genes.png",
+                "multiqc",
+                "multiqc/test_project_multiqc_report.html",
+                "multiqc/test_project_multiqc_report_data",
                 "pipeline_info",
                 "pipeline_info/qc_clustering_software_mqc_versions.yml",
                 "quality_control",
@@ -551,10 +577,12 @@
                 "quality_control/qc_raw/mtx_raw_total_counts_vs_n_genes_by_counts.png",
                 "quality_control/sizes",
                 "quality_control/sizes/sizes.tsv",
+                "report",
+                "report/test_project_qc_clustering_report.html",
                 "test_project_qc_clustering.h5ad"
             ]
         ],
-        "timestamp": "2026-12-14T16:21:01.957716",
+        "timestamp": "2026-12-15T15:14:03.824009",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

@@ -519,6 +519,86 @@
                 }
             }
         },
+        "report_options": {
+            "title": "Report options",
+            "type": "object",
+            "fa_icon": "fas fa-file-alt",
+            "description": "Labels and the default UMAP of the stage's Quarto report.",
+            "properties": {
+                "report_max_celltype_labels": {
+                    "type": "integer",
+                    "default": 50,
+                    "minimum": 1,
+                    "description": "Largest number of predicted cell type labels shown per model in the report",
+                    "help_text": "Labels are ranked by the number of predicted cells, separately for each CellTypist and scANVI model. The UMAPs colour the top N labels and draw the rest in grey as 'other'; the count tables list the top N labels plus an 'other' row. Increase it to see more labels, at the cost of a less readable legend.",
+                    "fa_icon": "fas fa-tags"
+                },
+                "umap_for_plots": {
+                    "type": "string",
+                    "pattern": "^X_[A-Za-z0-9_]+$",
+                    "description": "UMAP (obsm key) of the report's default plots and clusters; unset uses X_umap",
+                    "help_text": "Unset (the default), the report uses `X_umap`, the UMAP of the neighbour graph Leiden clustered on (`--cluster_neighbors`). In qc_clustering, the UMAPs built are `X_umap`, `X_umap_pca` and, for each integration method, `X_umap_scvi`, `X_umap_harmony` or `X_umap_seurat_<method>` (`--seurat_integration_method`); a UMAP that the run does not build stops qc_clustering at the start, with a message listing the UMAPs that are built.",
+                    "fa_icon": "fas fa-map"
+                }
+            }
+        },
+        "report_umap_color_options": {
+            "title": "Report UMAP colouring options",
+            "type": "object",
+            "fa_icon": "fas fa-palette",
+            "description": "Obs columns and UMAPs of the requested and comparison plots in the stage's Quarto report.",
+            "properties": {
+                "umap_color_by": {
+                    "type": "string",
+                    "pattern": "^[^,]+(,[^,]+)*$",
+                    "description": "Obs columns to colour the report's UMAPs by, comma-separated, e.g. `sex,diagnosis`",
+                    "help_text": "Each column is plotted on every UMAP of `--umap_color_by_embeddings`. Columns added with `--metadata` can be used. A column that is missing from the object is listed in the report and skipped. Unset, no extra columns are plotted.",
+                    "fa_icon": "fas fa-palette"
+                },
+                "umap_color_by_embeddings": {
+                    "type": "string",
+                    "pattern": "^X_[A-Za-z0-9_]+(,X_[A-Za-z0-9_]+)*$",
+                    "description": "The report's comparison UMAPs (obsm keys), comma-separated; unset uses every UMAP built",
+                    "help_text": "The report shows the samples on each of these UMAPs, and plots the `--umap_color_by` columns on each, one block per UMAP. Unset (the default), every UMAP built: in qc_clustering `X_umap_pca` (before integration), then `X_umap_scvi`, `X_umap_harmony` and `X_umap_seurat_<method>` (after integration) for the integration methods that run. In qc_clustering, a UMAP that the run does not build stops the run at the start, with a message listing the UMAPs that are built.",
+                    "fa_icon": "fas fa-map-marked-alt"
+                }
+            }
+        },
+        "multiqc_options": {
+            "title": "MultiQC options",
+            "type": "object",
+            "fa_icon": "fas fa-chart-bar",
+            "description": "Configuration, logo and methods description of the MultiQC report.",
+            "properties": {
+                "multiqc_config": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.ya?ml$",
+                    "description": "Custom MultiQC config file, added to the pipeline's config",
+                    "help_text": "MultiQC reads the pipeline's config (`assets/multiqc_config.yml`) first and this file after it, so this file only needs the settings it changes.",
+                    "fa_icon": "fas fa-cog",
+                    "hidden": true
+                },
+                "multiqc_logo": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Custom logo file for the MultiQC report",
+                    "fa_icon": "fas fa-image",
+                    "hidden": true
+                },
+                "multiqc_methods_description": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.ya?ml$",
+                    "description": "Custom MultiQC YAML file with an HTML methods description",
+                    "help_text": "Replaces the pipeline's template (`assets/methods_description_template.yml`). The file can use the template's placeholders, e.g. `${workflow.manifest.version}`, `${tool_citations}` and `${tool_bibliography}` (the tools this run used).",
+                    "fa_icon": "fas fa-cog"
+                }
+            }
+        },
         "plot_options": {
             "title": "Plot options",
             "type": "object",
@@ -671,6 +751,15 @@
         },
         {
             "$ref": "#/$defs/celltype_annotation_options"
+        },
+        {
+            "$ref": "#/$defs/report_options"
+        },
+        {
+            "$ref": "#/$defs/report_umap_color_options"
+        },
+        {
+            "$ref": "#/$defs/multiqc_options"
         },
         {
             "$ref": "#/$defs/plot_options"

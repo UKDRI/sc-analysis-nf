@@ -107,6 +107,29 @@
                 }
             }
         },
+        "report_options": {
+            "title": "Report options",
+            "type": "object",
+            "fa_icon": "fas fa-file-alt",
+            "description": "Labels and the default UMAP of the stage's Quarto report.",
+            "properties": {
+                "report_max_celltype_labels": {
+                    "type": "integer",
+                    "default": 50,
+                    "minimum": 1,
+                    "description": "Largest number of predicted cell type labels shown per model in the report",
+                    "help_text": "Labels are ranked by the number of predicted cells, separately for each CellTypist and scANVI model. The UMAPs colour the top N labels and draw the rest in grey as 'other'; the count tables list the top N labels plus an 'other' row. Increase it to see more labels, at the cost of a less readable legend.",
+                    "fa_icon": "fas fa-tags"
+                },
+                "umap_for_plots": {
+                    "type": "string",
+                    "pattern": "^X_[A-Za-z0-9_]+$",
+                    "description": "UMAP (obsm key) of the report's default plots and clusters; unset uses X_umap",
+                    "help_text": "Unset (the default), the report uses `X_umap`, the UMAP of the neighbour graph Leiden clustered on (`--cluster_neighbors`). In qc_clustering, the UMAPs built are `X_umap`, `X_umap_pca` and, for each integration method, `X_umap_scvi`, `X_umap_harmony` or `X_umap_seurat_<method>` (`--seurat_integration_method`); a UMAP that the run does not build stops qc_clustering at the start, with a message listing the UMAPs that are built.",
+                    "fa_icon": "fas fa-map"
+                }
+            }
+        },
         "plot_options": {
             "title": "Plot options",
             "type": "object",
@@ -242,6 +265,9 @@
         },
         {
             "$ref": "#/$defs/celltype_annotation_options"
+        },
+        {
+            "$ref": "#/$defs/report_options"
         },
         {
             "$ref": "#/$defs/plot_options"

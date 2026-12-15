@@ -52,9 +52,10 @@ Status: updated after the parameter spike (2026-12-02; findings in `SPIKE.md` on
 - **Containers are ours** (§7): `docker.io/nhecker/*` images and the public scanpy base image.
 - **Nothing dead is ported.** No unreachable module, no dead parameter, no commented-out call, no
   stale test, no unused include, channel or config selector.
-- **No "scdownstream"** in names, titles, defaults, logos or report text.
+- **No "scdownstream"** in names, titles, defaults, logos or report text, except the attribution.
 - Upstream attribution: keep `CITATIONS.md` and `ACKNOWLEDGEMENTS.md` (nf-core/scdownstream and its
-  authors, the tools).
+  authors, the tools); the reports' citation sections credit nf-core/scdownstream (and the UK DRI
+  fork it was ported from) too (user decision 2026-12-15).
 
 ## 2. Stages
 
@@ -467,7 +468,7 @@ Renamed or changed:
 | `--ambient_correction` enum with 5 methods | enum `none`, `decontx` | kept tools only |
 | `--integration_methods` pattern with 6 methods | values `scvi`, `harmony`, `seurat` (user decision 2026-12-14; the Seurat method is chosen with `--seurat_integration_method` `rpca` (default) or `cca`), or `none` = PCA only (user decisions 2026-12-11: `scanvi` is not an integration method, scANVI runs when `--scanvi_model` is given; `none` because `--integration_methods ''` on the command line arrives as `true`); empty in a params file also = PCA only | kept tools only; allowed combinations checked as in the fork |
 | `--cluster_neighbors` default `neighbors_scvi` | enum `neighbors_scvi`, `neighbors_harmony`, `neighbors_seurat_rpca`, `neighbors_seurat_cca`, `neighbors_pca`; unset = the first graph built in that order (Seurat after Harmony, so adding seurat to a run never changes the clustered graph); a graph that is not built is an error | #3 |
-| `--umap_for_plots` default `X_umap_scvi`, `--umap_color_by_embeddings` default `X_umap_pca,X_umap_scvi` | follow the embeddings that were built (or are checked against them) | same scVI dependency as #3 |
+| `--umap_for_plots` default `X_umap_scvi`, `--umap_color_by_embeddings` default `X_umap_pca,X_umap_scvi` | no defaults: unset `--umap_for_plots` = `X_umap` (the UMAP of the clustered graph), unset `--umap_color_by_embeddings` = every UMAP built (`X_umap_pca`, then scVI, Harmony, Seurat in the order of the graphs); a given UMAP that is not built stops the run at start-up (user decision 2026-12-15) | same scVI dependency as #3 |
 | `--name` fallbacks (`stage`, `scdownstream`, `markers`, `reference`) | as in §2: no prefix when unset; `project_name` = stage name; model name `reference` | no "scdownstream"; no doubled names |
 | `help` boolean | `help` `String?`, default null, config-only | `--help <param>` must work (§5.1) |
 | number params (integer or number in the schema, BigDecimal in Groovy) | `Float`, schema defaults with a decimal point | the typed params block; `Double` / `BigDecimal` can't be declared (§5.1) |
@@ -752,8 +753,8 @@ The agent files hold the details; these are the rules a review checks.
   to `--project_name` or the stage name (so an unset project gives "QC and clustering:
   qc_clustering"), and its `withName:` entry sets `ext.prefix = { "${meta.id}_multiqc_report" }`
   (`<project_name or stage>_multiqc_report.html`; a per-call setting from `meta`, not a parameter).
-  Its stub creates the `<prefix>_plots/` directory whenever a staged config sets
-  `export_plots: true`, where real MultiQC skips it if nothing is plotted, so stub and real
+  Its stub creates the `<prefix>_plots/` directory when the last staged config that sets
+  `export_plots` sets it to `true` (a later config overrides an earlier one), where real MultiQC skips it if nothing is plotted, so stub and real
   snapshots differ there. A user
   `--multiqc_config` is added after the pipeline's default config, as in the fork
   (`--config default --config custom`), not used instead of it.
@@ -857,6 +858,8 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | `SCANPY_HARMONY` applies `log1p` (and its own PCA) to the already log-normalised HVG matrix (a double log), writes only `X_emb`, and its result never reaches the output | Harmony corrects the stage's `X_pca` (`basis X_pca`, `adjusted_basis X_pca_harmony`), and gets its own graph and UMAP (`neighbors_harmony`, `X_umap_harmony`); user decision 2026-12-11. Changes results (the fork's Harmony output was unused) |
 | cells removed before scVI by a separate `SCANPY_FILTER` call (`min_counts` 1 on the summed log-normalised HVG `X`, and `pct_counts_mt < 100`); none removed in query mode | removed inside the scVI/scANVI templates: cells with no raw counts on the genes the model reads, with a warning giving the count; `ADATA_ADD_OBS_OBSM` cuts the base to those cells as before. This also applies in query mode (`--scvi_model`, and scANVI label transfer with `--scanvi_model`), where the fork removed none, so label transfer alone can now remove cells from the output. Nearly the same cells as the fork (the fork also dropped cells with counts whose log-normalised HVG sum was below 1, and cells whose log-normalised HVG signal was all mitochondrial); the same cells on the test data |
 | `SEURAT_INTEGRATION` (one module): Seurat v4 anchors (`FindIntegrationAnchors` / `IntegrateData`), always CCA, SCTransform on all genes of the whole object read into R, the whole object written back with `obsm["X_emb"]`, which never reaches the output | the `SEURAT_INTEGRATION` subworkflow (user decisions 2026-12-11 / 2026-12-14): `ANNDATA_TO_SEURAT` (reads the stage HVGs' counts and log data, `X_pca`, the batch and the per-cell totals over all genes into a Seurat object, independent of the normalisation) → RDS (§6) → `SEURAT_NORMALIZE` (split by batch; SCTransform v2 on the HVG counts with the all-gene totals as its covariate, or the stage's log-normalised HVGs and `X_pca` with `--seurat_normalization_method lognormalize`; `--seurat_seed`) → RDS → `SEURAT_INTEGRATELAYERS` (Seurat v5 `IntegrateLayers`, `--seurat_integration_method rpca` (default) or `cca`). R reads only the elements it needs; the result is a fragment with `X_seurat_<method>`, with its own graph and UMAP. With SCTransform, cells without counts on the HVGs are removed (as for scVI); a batch of 30 cells or fewer (Seurat's `k.score`) or too small for `--seurat_k_weight` / `--seurat_dims`, or counts beyond R's sparse-matrix limit (checked by `ANNDATA_TO_SEURAT` before loading), stop the run before normalisation with a clear message; too few anchor cells for `k.weight` stop the integration step with one. Changes results (the fork's Seurat output was unused) |
+| QC report (`scanpy/report` `SCANPY_GENERATE_REPORT_QC`, `scdownstream_qc_clustering_report.qmd`): plot cells use QC and doublet columns, `X_pca` and `uns` entries without checking them (`--doublet_detection none` fails the render); the Clusters section is hard-wired to `X_umap_scvi`; only PCA and scVI UMAPs are known; "scdownstream" in the title and citation | `REPORT_QC_CLUSTERING` (`report/qc_clustering`, step 5; user decisions 2026-12-15): a missing key skips its plot or section with a note; Clusters on `--umap_for_plots`; the comparison UMAPs are every UMAP built (Harmony and Seurat included); CellTypist and scANVI labels in their own sections (#39 is already fixed in the fork's QC report: it selects `celltypist:` and `scanvi:`); no scANVI UMAP; tools cited from the run's tool list, the same list as the MultiQC methods description (incl. decontX from the per-sample runs). Computation unchanged |
+| MultiQC: `report_section_order` keys that match no section (`QC plots`, `merged`, `scvi`, …) while the real sections (scrublet, doublet removal, upset) are unordered; MultiQC's own versions never collected | the section order keyed on the ids the modules write; MultiQC gets the versions collated so far (`COLLATE_MULTIQC_VERSIONS`), and the published versions file also lists MultiQC and the report (§8) |
 | scVI writes `obsm["X_emb"]` (a copy of `X_scvi`) and scvi-tools' `_scvi_batch` / `_scvi_labels` obs columns reach the output | not written (user decision 2026-12-11). No effect on results |
 | `X_umap` is always a copy of the PCA UMAP (`ext.alias_key`), also when Leiden clusters on scVI | `X_umap` copies the UMAP of the clustering graph (user decision 2026-12-11); `SCANPY_UMAP` takes the alias as an input instead of `ext.alias_key`, because it now depends on parameters (§8) |
 | integration ran first (log-normalisation, HVG subset, scVI, merge), and the stage's log-normalisation, HVGs and PCA then ran on the cells scVI kept | one log-normalisation for both; HVGs and PCA run on all merged cells, the fragments are added (which cuts the base to the cells scVI kept), and all neighbour graphs and UMAPs are computed after that, so every graph covers the same cells. Differs from the fork only when scVI drops cells (zero counts on the integration HVGs); the pipeline test drops none |
@@ -913,7 +916,9 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
     `PULL_REQUEST_TEMPLATE.md`) and the adapted email / sendmail templates (`email_template.html`,
     `sendmail_template.txt`); `.prettierignore` keeps the template's block verbatim (lint checks
     it) with our entries after it;
-  - `multiqc_config: false` until the MultiQC step (§11 step 5).
+  - `multiqc_config: [report_comment]`: lint accepts only a comment linking to
+    `nf-co.re/<pipeline>/…/docs/output`, which does not exist for this pipeline (the whole check
+    was ignored until the MultiQC step, §11 step 5).
 
   No `params.name` ignore (`--project_name`) and no `*.enabled` ignores (help-mode rule, §5.1).
 - **nf-test in parallel** (two agents, or CI shards): each run uses its own `NFT_WORKDIR`; nf-test
@@ -974,7 +979,10 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
        2026-12-11); clustering on `neighbors_scvi` by default, as in the fork.
      - 4d `feature/seurat-integration`: the `SEURAT_INTEGRATION` subworkflow (Seurat v5 RPCA or
        CCA, SCTransform or LogNormalize; user decisions 2026-12-11 / 2026-12-14).
-  5. `feature/qc-clustering-report`: Quarto report and MultiQC; stage 1 pipeline test.
+  5. `feature/qc-clustering-report`: Quarto report (`REPORT_QC_CLUSTERING`) and MultiQC;
+     stage 1 pipeline test. The report's amd64 image does not run on Apple Silicon, but Quarto
+     from conda-forge renders natively there, so the real report tests also run locally with
+     conda.
   6. `feature/downstream`.
   7. `feature/differential-genes`.
   8. `feature/train-models`.

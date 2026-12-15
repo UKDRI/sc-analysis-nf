@@ -47,6 +47,9 @@ nextflow_workflow {
                 // one plot, 8 x 5 inches at 100 dpi
                 { assert png.size() == 1 },
                 { assert png_size(png[0]) == [800, 500] },
+                // the UpSet plot's MultiQC section
+                { assert workflow.out.multiqc_files.collect { f -> file(f.toString()).name } == ['upset_mqc.json'] },
+                { assert path(workflow.out.multiqc_files[0].toString()).json.id == 'upset' },
                 { assert snapshot(
                     workflow.out.h5ad.collect { row -> [row[0].id, file(row[1]).name, anndata(row[1]).n_obs, anndata(row[1]).n_vars] }.toSorted { row -> row[0] },
                     png.collect { f -> file(f.toString()).name },
@@ -80,6 +83,7 @@ nextflow_workflow {
                 { assert snapshot(
                     workflow.out.h5ad.collect { row -> [row[0].id, file(row[1]).name] }.toSorted { row -> row[0] },
                     workflow.out.plots.collect { row -> [row[0], file(row[1].toString()).name] },
+                    workflow.out.multiqc_files.collect { f -> file(f.toString()).name },
                     workflow.out.versions.collect { versions -> path(versions).yaml }.toSorted { yaml -> yaml.keySet()[0] },
                 ).match() }
             )

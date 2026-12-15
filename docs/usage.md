@@ -3,8 +3,8 @@
 > [!WARNING]
 > This is a development version. `--stage qc_clustering` runs loading, per-sample quality
 > control, CellTypist annotation, the merge of all samples, normalisation, PCA, integration (scVI,
-> Harmony), scANVI label transfer, UMAP and Leiden clustering; the QC report and MultiQC are not
-> ported yet. The other stages stop
+> Harmony, Seurat), scANVI label transfer, UMAP, Leiden clustering, the QC report and MultiQC.
+> The other stages stop
 > with `Stage '<stage>' is not yet ported` (exit code 1). The stage sections below are filled in
 > as the stages are ported.
 
@@ -143,12 +143,12 @@ flowchart TD
     add --> graphs["Neighbour graph and UMAP per embedding<br/>PCA, and each integration method"]
     graphs --> leiden["Leiden clustering<br/>--clustering_resolutions, --cluster_neighbors"]
     leiden --> output[/"qc_clustering.h5ad"/]
-    filter --> report["QC report and MultiQC<br/>not ported yet"]
+    output --> report[/"QC and clustering report<br/>Quarto: --umap_for_plots, --umap_color_by"/]
+    filter --> multiqc[/"MultiQC<br/>QC plots, scrublet, filtering, cell counts,<br/>gene UpSet plot, versions, methods"/]
+    merge --> multiqc
 
     classDef optional stroke-dasharray: 5 5
-    classDef todo stroke-dasharray: 2 4,color:#888
     class scrublet,decontx,celltypist,harmony,seurat_convert,seurat_norm,seurat_int,scvi_hvg,scvi_model,scanvi optional
-    class report todo
 ```
 
 Which integration methods run is set by `--integration_methods` (`scvi` by default; see
@@ -438,6 +438,34 @@ the start, listing the graphs that are built. `obsm["X_umap"]` is a copy of the
 UMAP of the graph Leiden clustered on (e.g. `X_umap_scvi` by default), so plots of `X_umap` show
 the clusters on the matching embedding.
 
+### Report and MultiQC
+
+The stage writes two reports (see [output](output.md#reports)):
+
+- **The QC and clustering report** (Quarto, HTML), made from the final h5ad. It covers the cells
+  per sample, the highly variable genes, the PCA (with an elbow plot), the QC metrics, doublet
+  scores and QC outliers on the UMAP, the `--umap_color_by` columns, the CellTypist and scANVI
+  predictions, and the Leiden clusters. A plot whose data the run did not produce (e.g. doublet
+  scores with `--doublet_detection none`) is skipped with a note.
+- **MultiQC**, with the per-sample QC plots, the scrublet and filtering results, the cell
+  counts per QC step, the gene UpSet plot, the software versions, the parameter summary and a
+  methods description with the references of the tools the run used.
+
+| Parameter                       | Default | Description                                                                                                                                                                                                                   |
+| ------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--umap_for_plots`              | unset   | UMAP (`obsm` key) of the report's main plots and clusters; unset: `X_umap`, the UMAP of the clustered graph                                                                                                                   |
+| `--umap_color_by`               | unset   | `obs` columns to colour the UMAPs by, comma-separated (e.g. `--metadata` columns such as `sex,diagnosis`); a missing column is listed in the report and skipped                                                               |
+| `--umap_color_by_embeddings`    | unset   | UMAPs the `--umap_color_by` columns and the samples are plotted on (and compared with the main UMAP), comma-separated; unset: every UMAP built (`X_umap_pca`, then `X_umap_scvi`, `X_umap_harmony`, `X_umap_seurat_<method>`) |
+| `--report_max_celltype_labels`  | `50`    | Predicted labels shown per CellTypist or scANVI model; the others are drawn in grey as `other`                                                                                                                                |
+| `--multiqc_config`              | unset   | MultiQC config file, read after the pipeline's own (`assets/multiqc_config.yml`), so it only needs the settings it changes                                                                                                    |
+| `--multiqc_logo`                | unset   | Logo for the MultiQC report                                                                                                                                                                                                   |
+| `--multiqc_methods_description` | unset   | MultiQC YAML file with an HTML methods description, replacing the pipeline's template (`assets/methods_description_template.yml`, whose placeholders it can use)                                                              |
+
+The UMAPs a run builds are `X_umap`, `X_umap_pca` and one per integration method (`X_umap_scvi`,
+`X_umap_harmony`, `X_umap_seurat_rpca` or `X_umap_seurat_cca`). A UMAP in `--umap_for_plots` or
+`--umap_color_by_embeddings` that the run does not build stops the run at the start, listing the
+UMAPs that are built.
+
 ### Changes from the UKDRI/scdownstream fork
 
 - The samplesheet column `min_counts_cell` is now `min_counts`.
@@ -498,6 +526,20 @@ the clusters on the matching embedding.
   removed afterwards, before the neighbour graphs (the fork ran integration first). The result
   differs only when such cells exist. Cells without counts are now also left out when mapping
   onto a pre-trained model.
+- The report's UMAPs follow what the run built: `--umap_for_plots` is unset by default
+  (`X_umap`, the UMAP of the clustered graph; the fork: `X_umap_scvi`, with a fallback), and
+  `--umap_color_by_embeddings` too (every UMAP built; the fork: `X_umap_pca,X_umap_scvi`). A
+  UMAP that the run does not build stops the run at the start. The clusters are drawn on
+  `--umap_for_plots` (the fork: always `X_umap_scvi`), and the Harmony and Seurat UMAPs are
+  shown too.
+- The report no longer fails when a column it plots is missing (e.g. the doublet scores with
+  `--doublet_detection none`); the plot is skipped with a note. CellTypist and scANVI predictions
+  have their own sections.
+- `--multiqc_title` is gone: the MultiQC title is "QC and clustering: <project_name or
+  qc_clustering>". The MultiQC methods description lists the references of the tools the run
+  used, and the software versions now include MultiQC and the report.
+- The report is named `[<project_name>_]qc_clustering_report.html` (the fork:
+  `<name or scdownstream>_qc_clustering_report.html`).
 
 ## Profiles
 

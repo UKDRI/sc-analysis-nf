@@ -33,8 +33,10 @@ lint:
   nextflow_config:
     # no nf-core institutional configs
     - custom_config
-  # no MultiQC config before the MultiQC step (DESIGN.md §11); then back to [report_comment]
-  multiqc_config: false
+  multiqc_config:
+    # the check only accepts a report_comment linking to nf-co.re/sc-analysis-nf docs, which do
+    # not exist for this pipeline; assets/multiqc_config.yml links to the GitHub docs instead
+    - report_comment
   nf_test_content:
     # the parameter tests snapshot no versions.yml (they assert messages and exit codes)
     - tests/params.nf.test

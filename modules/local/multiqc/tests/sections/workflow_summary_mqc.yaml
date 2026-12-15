@@ -1,0 +1,10 @@
+id: "ukdri-sc-analysis-nf-summary"
+description: " - this information is collected when the pipeline is started."
+section_name: "ukdri/sc-analysis-nf Workflow Summary"
+section_href: "https://github.com/ukdri/sc-analysis-nf"
+plot_type: "html"
+data: |
+  <p style="font-size:110%"><b>Test fixture</b></p>
+  <dl class="dl-horizontal">
+      <dt>stage</dt><dd><samp>qc_clustering</samp></dd>
+  </dl>

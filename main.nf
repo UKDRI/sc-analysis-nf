@@ -105,6 +105,19 @@ params {
     celltypist_model: String?
     scanvi_model: String?
 
+    // Report options
+    report_max_celltype_labels: Integer
+    umap_for_plots: String?
+
+    // Report UMAP colouring options
+    umap_color_by: String?
+    umap_color_by_embeddings: String?
+
+    // MultiQC options
+    multiqc_config: String?
+    multiqc_logo: String?
+    multiqc_methods_description: String?
+
     // Plot options
     figure_width: Float?
     figure_height: Float?
@@ -156,6 +169,8 @@ workflow {
             seurat_integration_method: params.seurat_integration_method,
             seurat_normalization_method: params.seurat_normalization_method,
             seurat_dims: params.seurat_dims,
+            umap_for_plots: params.umap_for_plots,
+            umap_color_by_embeddings: params.umap_color_by_embeddings,
         ]
         : [:]
     def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks
@@ -226,6 +241,10 @@ workflow {
     ch_umap_h5ad            = channel.empty()
     ch_leiden_h5ad          = channel.empty()
     ch_qc_clustering_h5ad   = channel.empty()
+    ch_report               = channel.empty()
+    ch_multiqc_report       = channel.empty()
+    ch_multiqc_data         = channel.empty()
+    ch_multiqc_plots        = channel.empty()
     ch_versions             = channel.empty()
 
     if (params.stage == 'qc_clustering') {
@@ -286,6 +305,14 @@ workflow {
             params.scanvi_model,
             params.project_name,
             figure,
+            params.report_max_celltype_labels,
+            params.umap_for_plots,
+            params.umap_color_by,
+            params.umap_color_by_embeddings,
+            params.multiqc_config,
+            params.multiqc_logo,
+            params.multiqc_methods_description,
+            summary_params,
         )
         ch_converted_h5ad       = qc_clustering.converted_h5ad
         ch_sample_h5ad          = qc_clustering.sample_h5ad
@@ -317,8 +344,11 @@ workflow {
         ch_umap_h5ad            = qc_clustering.umap_h5ad
         ch_leiden_h5ad          = qc_clustering.leiden_h5ad
         ch_qc_clustering_h5ad   = qc_clustering.qc_clustering_h5ad
+        ch_report               = qc_clustering.report
+        ch_multiqc_report       = qc_clustering.multiqc_report
+        ch_multiqc_data         = qc_clustering.multiqc_data
+        ch_multiqc_plots        = qc_clustering.multiqc_plots
         ch_versions             = qc_clustering.versions
-        log.warn("--stage qc_clustering: the QC report and MultiQC are not ported yet")
     }
     else if (params.stage == 'downstream') {
         error("Stage 'downstream' is not yet ported")
@@ -337,7 +367,8 @@ workflow {
     }
 
     //
-    // SUBWORKFLOW: completion email and summary
+    // SUBWORKFLOW: completion email and summary (with the MultiQC report of qc_clustering;
+    // the other stages have none)
     //
     PIPELINE_COMPLETION(
         params.email,
@@ -348,7 +379,7 @@ workflow {
         params.max_multiqc_email_size,
         params.hook_url,
         summary_params,
-        channel.empty(),
+        ch_multiqc_report.map { _meta, html -> html },
     )
 
     publish:
@@ -382,6 +413,10 @@ workflow {
     umap_h5ad            = ch_umap_h5ad
     leiden_h5ad          = ch_leiden_h5ad
     qc_clustering_h5ad   = ch_qc_clustering_h5ad
+    report               = ch_report
+    multiqc_report       = ch_multiqc_report
+    multiqc_data         = ch_multiqc_data
+    multiqc_plots        = ch_multiqc_plots
     versions             = ch_versions
     params_dump          = params_dump.file
 }
@@ -510,6 +545,20 @@ output {
     // the stage's result, [<project_name>_]qc_clustering.h5ad, at the top of the output directory
     qc_clustering_h5ad {
         path '.'
+    }
+    // the QC and clustering report, [<project_name>_]qc_clustering_report.html
+    report {
+        path 'report'
+    }
+    // <project_name or stage>_multiqc_report.html, its _data and _plots directories
+    multiqc_report {
+        path 'multiqc'
+    }
+    multiqc_data {
+        path 'multiqc'
+    }
+    multiqc_plots {
+        path 'multiqc'
     }
 
     // every stage

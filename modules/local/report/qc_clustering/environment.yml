@@ -1,0 +1,26 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json
+# Same package versions as docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2 (containers/scanpy-ukdri-suite/Dockerfile):
+# the base docker.io/gcfntnu/scanpy:1.11.4 (its conda-meta: python, numpy, pandas, scipy, h5py, anndata,
+# scanpy, matplotlib, pyyaml, ipykernel) plus Quarto, papermill and nbconvert. Only what the QC report uses:
+# papermill is required, as quarto render -P (Jupyter engine) needs it to inject the parameters; ipykernel
+# provides the python3 kernel the report names.
+# The image has matplotlib 3.10.5 (with its Qt backends); the report draws with the non-interactive backend,
+# so matplotlib-base of the same version is enough here.
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.11.11
+  - conda-forge::numpy=2.2.6
+  - conda-forge::pandas=2.3.2
+  - conda-forge::scipy=1.16.1
+  - conda-forge::h5py=3.13.0
+  - conda-forge::anndata=0.12.2
+  - conda-forge::scanpy=1.11.4
+  - conda-forge::matplotlib-base=3.10.5
+  - conda-forge::pyyaml=6.0.2
+  - conda-forge::ipykernel=6.30.1
+  - conda-forge::quarto=1.9.38
+  - conda-forge::papermill=2.7.0
+  - conda-forge::nbconvert=7.17.1
