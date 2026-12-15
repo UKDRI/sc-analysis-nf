@@ -11,8 +11,8 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 
 ### `Added`
 
-- Flowcharts (Mermaid): how the stages connect (`README.md`) and the steps and tools of
-  `qc_clustering` (`docs/usage.md`, "Workflow overview").
+- Flowchart (Mermaid) of the steps and tools of `qc_clustering` (`docs/usage.md`, "Workflow
+  overview").
 - Pipeline skeleton: one `main.nf` with stage selection (`--stage qc_clustering`, `downstream`,
   `differential_genes`, `train_models`, `annotate`); stages that are not ported yet stop with an
   error.
