@@ -49,7 +49,10 @@ definition file changed in the meantime, include the new rule in the message.
 4. Run the checks (`scripts/sync_params.py --check`, `scripts/check_nextflow.sh`,
    `prek run --all-files` (the CI pre-commit hooks), a stub run with `-profile test,docker` or
    `test,conda`, and the nf-test tests of what changed, all with `NXF_AGENT_MODE=false`) and
-   update `README.md`, `docs/usage.md`, `docs/output.md` and `CHANGELOG.md`.
+   update `README.md`, `docs/usage.md`, `docs/output.md` and `CHANGELOG.md`. Check them after every
+   step, including the stage flowchart in `docs/usage.md` ("Workflow overview"): new or changed
+   steps, tools, optional steps (dashed) and parameters, and remove "not ported yet" boxes once
+   ported. A newly ported stage gets its own flowchart.
    **Local nf-test runs cover only what changed**: the real and stub tests of the changed modules
    and subworkflows, plus the pipeline tests' stub variants; the real pipeline test only when the
    workflow wiring changed. CI runs the full suite on the push (7 shards, about 10 min). Local runs

@@ -96,6 +96,65 @@ Stage-specific parameters are described in the stage sections below.
 
 ## Stage `qc_clustering`
 
+### Workflow overview
+
+The steps of `qc_clustering` and the tools they use. Dashed boxes are optional: they run only
+when their parameter or samplesheet column turns them on, and are passed through otherwise. The
+per-sample steps run for each samplesheet row in parallel; everything after the merge runs on
+one object.
+
+```mermaid
+flowchart TD
+    input[/"samplesheet rows<br/>h5ad, 10x h5, Matrix Market, rds, csv"/] --> read["Read and convert to h5ad<br/>scanpy, anndata2ri"]
+
+    subgraph per_sample ["Per sample"]
+        read --> addsample["Add sample id and --metadata columns"]
+        addsample --> qcm["QC metrics and plots<br/>scanpy"]
+        qcm --> scrublet["Doublet detection and optional removal<br/>scrublet, --doublet_detection, --doublet_removal"]
+        scrublet --> decontx["Ambient RNA correction<br/>decontX, --ambient_correction"]
+        decontx --> filter["Cell and gene filtering<br/>thresholds or automatic N-MAD"]
+        filter --> celltypist["Cell type annotation<br/>CellTypist, --celltypist_model"]
+        celltypist --> unify["Gene harmonisation<br/>symbols, duplicate genes, batch and label"]
+    end
+
+    unify --> merge["Merge all samples<br/>gene UpSet plot"]
+    merge --> lognorm["Log-normalisation<br/>scanpy"]
+    lognorm --> hvg["Highly variable genes<br/>--n_hvgs, --hvg_flavor"]
+    hvg --> pca["PCA<br/>--pca_n_comps"]
+
+    pca --> harmony["Harmony<br/>harmonypy: X_pca_harmony"]
+    pca --> seurat_convert
+    subgraph seurat ["Seurat integration (Seurat v5)"]
+        seurat_convert["Convert to a Seurat object<br/>HVGs, PCA, batch"] --> seurat_norm["Normalise per batch<br/>sct: SCTransform v2, new PCA on the residuals<br/>lognormalize: stage PCA reused"]
+        seurat_norm --> seurat_int["IntegrateLayers<br/>RPCA or CCA: X_seurat_method"]
+    end
+    lognorm --> scvi_hvg
+    subgraph scvi ["scVI integration (scvi-tools)"]
+        scvi_hvg["Highly variable genes per batch<br/>--integration_hvgs; skipped with --scvi_model"] --> scvi_model["scVI, trained or mapped onto --scvi_model<br/>X_scvi, model.pt"]
+    end
+    lognorm --> scanvi["scANVI label transfer<br/>--scanvi_model: X_scanvi, labels"]
+
+    pca --> add["Add the results to the PCA object"]
+    harmony --> add
+    seurat_int --> add
+    scvi_model --> add
+    scanvi --> add
+
+    add --> graphs["Neighbour graph and UMAP per embedding<br/>PCA, and each integration method"]
+    graphs --> leiden["Leiden clustering<br/>--clustering_resolutions, --cluster_neighbors"]
+    leiden --> output[/"qc_clustering.h5ad"/]
+    filter --> report["QC report and MultiQC<br/>not ported yet"]
+
+    classDef optional stroke-dasharray: 5 5
+    classDef todo stroke-dasharray: 2 4,color:#888
+    class scrublet,decontx,celltypist,harmony,seurat_convert,seurat_norm,seurat_int,scvi_hvg,scvi_model,scanvi optional
+    class report todo
+```
+
+Which integration methods run is set by `--integration_methods` (`scvi` by default; see
+[Integration](#integration)); scANVI runs only with `--scanvi_model`. Each method's embedding gets
+its own neighbour graph and UMAP, and Leiden clusters on one of the graphs (scVI's by default).
+
 ### Samplesheet
 
 `--input` is a comma-separated samplesheet with a header row and one row per sample:

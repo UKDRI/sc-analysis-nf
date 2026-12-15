@@ -22,6 +22,9 @@ The pipeline runs as stages, chosen with `--stage`:
 | `train_models`       | annotated reference h5ad                 | train CellTypist / scANVI cell type models         |
 | `annotate`           | processed h5ad, CellTypist/scANVI models | add cell type predictions                          |
 
+The steps and tools of each stage are shown in [`docs/usage.md`](docs/usage.md) (e.g.
+[`qc_clustering`](docs/usage.md#workflow-overview)).
+
 > [!WARNING]
 > **Under development.** `qc_clustering` runs loading, per-sample quality control (QC metrics,
 > doublets, ambient RNA, filtering), CellTypist annotation, gene harmonisation, the merge of all
