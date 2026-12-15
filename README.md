@@ -22,6 +22,24 @@ The pipeline runs as stages, chosen with `--stage`:
 | `train_models`       | annotated reference h5ad                 | train CellTypist / scANVI cell type models         |
 | `annotate`           | processed h5ad, CellTypist/scANVI models | add cell type predictions                          |
 
+How the stages connect (dashed boxes: not ported yet):
+
+```mermaid
+flowchart LR
+    samplesheet[/"samplesheet (.csv)"/] --> qc["qc_clustering"]
+    qc -->|"qc_clustering.h5ad"| ds["downstream"]
+    ds -->|"downstream.h5ad"| dg["differential_genes"]
+    reference[/"annotated reference h5ad"/] --> tm["train_models"]
+    tm -->|"CellTypist / scANVI models"| an["annotate"]
+    tm -.->|"--celltypist_model, --scanvi_model"| qc
+    processed[/"processed h5ad"/] --> an
+    classDef todo stroke-dasharray: 5 5,color:#888
+    class ds,dg,tm,an todo
+```
+
+The tools each stage chains are shown in [`docs/usage.md`](docs/usage.md) (e.g.
+[`qc_clustering`](docs/usage.md#workflow-overview)).
+
 > [!WARNING]
 > **Under development.** `qc_clustering` runs loading, per-sample quality control (QC metrics,
 > doublets, ambient RNA, filtering), CellTypist annotation, gene harmonisation, the merge of all
