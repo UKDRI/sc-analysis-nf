@@ -487,6 +487,86 @@ nextflow_pipeline {
         }
     }
 
+    test("qc_clustering: --umap_for_plots naming a UMAP that is not built fails, listing the built UMAPs") {
+
+        // the test profile's stage and samplesheet; with scvi only, no Harmony UMAP is built
+        options "-stub --umap_for_plots X_umap_harmony --integration_methods scvi"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--umap_for_plots 'X_umap_harmony' is not a UMAP this run builds; the built UMAPs are: X_umap, X_umap_pca, X_umap_scvi. Leave out --umap_for_plots to use X_umap, the UMAP of the clustered graph.") } }
+            )
+        }
+    }
+
+    test("qc_clustering: --umap_color_by_embeddings naming a UMAP that is not built fails, listing the built UMAPs") {
+
+        // the test profile runs scvi, harmony and seurat with the default method, rpca
+        options "-stub --umap_color_by_embeddings X_umap_pca,X_umap_seurat_cca"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--umap_color_by_embeddings: X_umap_seurat_cca is not a UMAP this run builds; the built UMAPs are: X_umap, X_umap_pca, X_umap_scvi, X_umap_harmony, X_umap_seurat_rpca. Leave out --umap_color_by_embeddings to use every UMAP built.") } }
+            )
+        }
+    }
+
+    test("qc_clustering: a --umap_color_by_embeddings entry that is not an obsm key fails validation") {
+
+        options "-stub --umap_color_by_embeddings X_umap_pca,umap_scvi"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--umap_color_by_embeddings") && line.contains("does not match regular expression") } }
+            )
+        }
+    }
+
+    test("a report parameter fails in a stage without a report of its kind, naming its stages: --stage differential_genes --umap_for_plots") {
+
+        options "-stub --umap_for_plots X_umap"
+
+        when {
+            params {
+                stage  = 'differential_genes'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("Parameters of other stages are not accepted by --stage differential_genes") } },
+                { assert workflow.stderr.any { line -> line.contains("--umap_for_plots (stage: qc_clustering, downstream, annotate)") } }
+            )
+        }
+    }
+
     test("a missing stage fails") {
 
         // null in the -params-file unsets the test profile's stage

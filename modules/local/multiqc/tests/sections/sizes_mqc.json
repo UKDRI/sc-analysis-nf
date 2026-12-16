@@ -1,0 +1,16 @@
+{
+    "id": "sizes",
+    "plot_type": "table",
+    "section_name": "Number of cells",
+    "description": "The number of cells present in each sample at different pipeline stages.",
+    "data": {
+        "unfiltered": {
+            "s1": 120,
+            "total": 120
+        },
+        "filtered": {
+            "s1": 100,
+            "total": 100
+        }
+    }
+}

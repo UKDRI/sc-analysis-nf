@@ -1,0 +1,702 @@
+---
+title: '<font color=''green''><b><u>sc-analysis-nf: QC and clustering report</u></b></font>'
+jupyter: python3
+execute:
+  echo: false
+  warning: false
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    embed-resources: true
+---
+
+```{python}
+#| tags: [parameters]
+
+# Set by REPORT_QC_CLUSTERING (quarto render -P); the workflow resolves the UMAP keys, so the
+# defaults here only serve a manual render
+FILE = "qc_clustering.h5ad"
+UMAP_FOR_PLOTS = "X_umap"
+UMAP_COLOR_BY = ""
+UMAP_COLOR_BY_EMBEDDINGS = "X_umap_pca"
+MAX_CELLTYPE_LABELS = 50
+# Tools to cite, comma-separated keys: the tools that ran in this run (the list the MultiQC methods
+# text cites); unknown keys are ignored
+CITATION_TOOLS = "scanpy,leiden"
+```
+
+
+```{python}
+import warnings
+warnings.filterwarnings('ignore')
+```
+
+```{python}
+import scanpy as sc
+```
+
+```{python}
+path_adata = FILE
+```
+
+```{python}
+adata = sc.read(path_adata, backed="r")
+
+# UMAP for the plots: --umap_for_plots, resolved by the workflow (unset: X_umap, the UMAP of the graph
+# Leiden clusters on). A key that is missing from the object gets a note, and the plots on it are
+# skipped, instead of failing the report.
+from html import escape as html_escape
+
+import numpy as np
+from IPython.display import display, HTML
+
+
+def note(text):
+    display(HTML(f"<p><b>Note:</b> {text}</p>"))
+
+
+def html_list(names):
+    return ", ".join(html_escape(str(name)) for name in names) or "none"
+
+
+def code_list(names):
+    return ", ".join(f"<code>{html_escape(str(name))}</code>" for name in names)
+
+
+def parse_list_param(value):
+    # comma-separated -P value (None when a manual render passes no value)
+    if value is None:
+        return []
+    items = [item.strip() for item in str(value).split(",")]
+    return list(dict.fromkeys(item for item in items if item and item.lower() not in ("none", "null")))
+
+
+def find_embedding(name):
+    # an obsm key with at least two dimensions; accepts X_umap_pca or umap_pca
+    for key in (name, f"X_{name}"):
+        if key in adata.obsm:
+            coords = np.asarray(adata.obsm[key])
+            return key if coords.ndim == 2 and coords.shape[1] >= 2 else None
+    return None
+
+
+def same_embedding(key_a, key_b):
+    # X_umap is a copy of the UMAP of the clustered graph, so it can equal another X_umap_* key
+    return key_a == key_b or np.array_equal(np.asarray(adata.obsm[key_a])[:, :2], np.asarray(adata.obsm[key_b])[:, :2])
+
+
+umap_names = {
+    "pca": ("Before integration", "PCA UMAP"),
+    "scvi": ("After integration", "scVI UMAP"),
+    "harmony": ("After integration", "Harmony UMAP"),
+    "seurat_rpca": ("After integration", "Seurat RPCA UMAP"),
+    "seurat_cca": ("After integration", "Seurat CCA UMAP"),
+}
+
+
+def umap_title(key):
+    if key == "X_umap":
+        # the UMAP of the clustered graph: name the embedding it copies
+        same = [other for other in adata.obsm.keys()
+                if other.startswith("X_umap_") and find_embedding(other) and same_embedding(key, other)]
+        if same:
+            method = same[0].removeprefix("X_umap_")
+            name = umap_names[method][1] if method in umap_names else f"{method} UMAP"
+            return f"UMAP of the clustered graph: {name}"
+        return "UMAP of the clustered graph (X_umap)"
+    method = key.removeprefix("X_umap_")
+    if method in umap_names:
+        stage, name = umap_names[method]
+        return f"{stage} ({name})"
+    return f"{method} UMAP"
+
+
+def missing_obs(columns):
+    return [col for col in columns if col not in adata.obs.columns]
+
+
+default_umap = find_embedding(UMAP_FOR_PLOTS) if UMAP_FOR_PLOTS else None
+if default_umap is None:
+    note(f"UMAP <code>{html_escape(str(UMAP_FOR_PLOTS))}</code> (<code>--umap_for_plots</code>) is not in adata.obsm, "
+         f"or has fewer than two dimensions: the plots on it are skipped. Available: {html_list(adata.obsm.keys())}.")
+
+# The UMAPs to compare (--umap_color_by_embeddings, resolved by the workflow; unset: every UMAP built),
+# without the plotting UMAP itself and without keys that hold the same embedding
+comparison_umaps, missing_embeddings = [], []
+for name in parse_list_param(UMAP_COLOR_BY_EMBEDDINGS):
+    key = find_embedding(name)
+    if key is None:
+        missing_embeddings.append(name)
+        continue
+    if default_umap is not None and same_embedding(key, default_umap):
+        continue
+    if any(same_embedding(key, other) for other in comparison_umaps):
+        continue
+    comparison_umaps.append(key)
+
+if missing_embeddings:
+    note(f"Embedding(s) of <code>--umap_color_by_embeddings</code> not in adata.obsm (or with fewer than two "
+         f"dimensions), skipped: {html_list(missing_embeddings)}. Available: {html_list(adata.obsm.keys())}.")
+```
+
+```{python}
+display(HTML("<p>After filtering, the data set contains " + str(adata.n_obs) + " cells and " + str(adata.n_vars)
+             + " genes or transcripts. The number of cells per sample are listed below:</p>"))
+```
+
+```{python}
+if "sample" in adata.obs:
+    display(adata.obs.value_counts('sample').rename_axis('samples').reset_index(name='number of cells'))
+else:
+    note("No <code>sample</code> column in adata.obs: no cell counts per sample.")
+```
+
+## <font color='green'>Highly variable genes</font>
+
+```{python}
+# Method of SCANPY_HVGS (--hvg_flavor), as recorded by scanpy; also selects the citation below
+hvg_flavor = adata.uns["hvg"].get("flavor", "") if "hvg" in adata.uns else ""
+# Loess span of the seurat_v3 fit (--hvg_span), stored by SCANPY_HVGS; absent in older objects
+hvg_span = adata.uns["hvg"].get("span") if "hvg" in adata.uns else None
+hvg_span_text = f", loess span {float(hvg_span):g}" if hvg_span is not None else ""
+hvg_methods = {
+    "seurat": "Seurat's dispersion-based method on the log-normalised data (flavor <code>seurat</code>)",
+    "seurat_v3": f"the Seurat v3 method, the variance of standardised raw counts (flavor <code>seurat_v3</code>{hvg_span_text})",
+    "pearson_residuals": "the variance of analytic Pearson residuals of the raw counts (flavor <code>pearson_residuals</code>)",
+}
+# Columns sc.pl.highly_variable_genes reads; pearson_residuals output has none of the two sets
+hvg_plot_columns = {
+    "seurat": ["means", "dispersions", "dispersions_norm"],
+    "seurat_v3": ["means", "variances", "variances_norm"],
+}
+
+if "hvg" not in adata.uns:
+    note("No <code>hvg</code> entry in adata.uns: the method of the highly variable genes is unknown.")
+
+if "highly_variable" in adata.var:
+    hvg_method = hvg_methods.get(hvg_flavor, f"flavor <code>{hvg_flavor or 'unknown'}</code>")
+    display(HTML(f"<p>{int(adata.var['highly_variable'].sum())} highly variable genes, selected over all cells "
+                 f"with {hvg_method}. They are used for the PCA and the PCA-based UMAP.</p>"))
+else:
+    note("No <code>highly_variable</code> column in adata.var.")
+
+if "highly_variable" in adata.var and hvg_flavor in hvg_plot_columns and all(col in adata.var for col in hvg_plot_columns[hvg_flavor]):
+    sc.pl.highly_variable_genes(adata)
+else:
+    display(HTML("<p>No plot: scanpy has no dispersion plot for this method, or the statistics are missing.</p>"))
+```
+
+## <font color='green'>PCA</font>
+
+```{python}
+has_pca = "X_pca" in adata.obsm
+if not has_pca:
+    note("No <code>X_pca</code> in adata.obsm: the PCA plots are skipped.")
+```
+
+Sample distribution
+
+```{python}
+if has_pca and "sample" in adata.obs:
+    sc.pl.pca(
+        adata,
+        color="sample",
+        dimensions=[(0, 1)],
+    )
+elif has_pca:
+    note("No <code>sample</code> column in adata.obs: plot skipped.")
+```
+
+QC metrics
+
+```{python}
+pca_qc_metrics = ["total_counts", "pct_counts_mt", "pct_counts_ribo"]
+pca_qc_present = [col for col in pca_qc_metrics if col in adata.obs]
+if has_pca and missing_obs(pca_qc_metrics):
+    note(f"QC metric(s) not in adata.obs, not plotted: {code_list(missing_obs(pca_qc_metrics))}.")
+if has_pca and pca_qc_present:
+    sc.pl.pca(
+        adata,
+        color=pca_qc_present,
+        dimensions=[(0, 1)],
+    )
+```
+
+Variance explained per PC (elbow plot)
+
+```{python}
+import matplotlib.pyplot as plt
+import numpy as np
+
+if "variance_ratio" not in adata.uns.get("pca", {}):
+    display(HTML("<p><b>Note:</b> No PCA variance ratio found in adata.uns['pca'], elbow plot skipped.</p>"))
+else:
+    variance_ratio = np.asarray(adata.uns["pca"]["variance_ratio"])
+    n_computed = len(variance_ratio)
+    n_used = adata.uns.get("neighbors_pca", {}).get("params", {}).get("n_pcs")
+    n_used = int(n_used) if n_used is not None else n_computed
+
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.scatter(np.arange(1, n_computed + 1), variance_ratio, s=15)
+    ax.axvline(n_used, color="grey", linestyle="--", label=f"PCs used for the PCA graph: {n_used}")
+    ax.set_yscale("log")
+    ax.set_xlabel("PC")
+    ax.set_ylabel("variance ratio")
+    ax.legend()
+    plt.show()
+    plt.close(fig)
+
+    display(HTML(f"<p>The PCA neighbour graph (and the PCA UMAP) uses the first {n_used} of {n_computed} PCs. "
+                 "To change it, rerun with <code>--neighbors_n_pcs</code> (and <code>--pca_n_comps</code> "
+                 "to compute more PCs) and <code>-resume</code>.</p>"))
+```
+
+Loadings indicate the most informative genes across the first PCs
+
+```{python}
+if not has_pca or "PCs" not in adata.varm:
+    note("No PCA loadings (<code>X_pca</code> in adata.obsm and <code>PCs</code> in adata.varm): plot skipped.")
+else:
+    n_pcs = 6
+    n_pcs =  adata.obsm['X_pca'].shape[1] if n_pcs > adata.obsm['X_pca'].shape[1] else n_pcs
+    list_pcs = list(range(1, n_pcs+1))
+    sc.pl.pca_loadings(adata, include_lowest=False, components=list_pcs)
+```
+
+---
+
+## <font color='green'>UMAP</font>
+
+Samples distribution
+
+```{python}
+if "sample" not in adata.obs:
+    note("No <code>sample</code> column in adata.obs: plots skipped.")
+else:
+    if default_umap is not None:
+        sc.pl.embedding(adata, basis=default_umap, color=['sample'], title=f"sample: {umap_title(default_umap)}")
+    for key in comparison_umaps:
+        sc.pl.embedding(adata, basis=key, color=['sample'], title=f"sample: {umap_title(key)}")
+```
+
+QC metrics
+
+```{python}
+umap_qc_metrics = ['n_genes_by_counts', 'pct_counts_mt', 'pct_counts_ribo', 'total_counts_hb']
+umap_qc_present = [col for col in umap_qc_metrics if col in adata.obs]
+if default_umap is None:
+    note("No UMAP to plot the QC metrics on (see the note at the top).")
+else:
+    if missing_obs(umap_qc_metrics):
+        note(f"QC metric(s) not in adata.obs, not plotted: {code_list(missing_obs(umap_qc_metrics))}.")
+    # two panels per row, as in two figures of two
+    for pair in (umap_qc_present[i:i + 2] for i in range(0, len(umap_qc_present), 2)):
+        sc.pl.embedding(adata, basis=default_umap, color=pair)
+```
+
+Distribution of predicted doublets
+
+```{python}
+doublet_columns = ['predicted_doublet', 'doublet_score']
+doublet_present = [col for col in doublet_columns if col in adata.obs]
+if not doublet_present:
+    note("No doublet columns (<code>predicted_doublet</code>, <code>doublet_score</code>) in adata.obs: "
+         "doublet detection was not run (<code>--doublet_detection none</code>).")
+elif default_umap is None:
+    note("No UMAP to plot the doublets on (see the note at the top).")
+else:
+    sc.pl.embedding(adata, basis=default_umap, color=doublet_present)
+```
+
+QC outliers
+
+```{python}
+# Cells that fail the QC thresholds but were kept (--filtering_keep_outliers). The plots use a small
+# in-memory AnnData, so scanpy never writes to the backed report object.
+import anndata as ad
+import numpy as np
+import pandas as pd
+
+if "outlier" not in adata.obs:
+    display(HTML("<p>No <code>outlier</code> column: cells failing the QC thresholds were removed "
+                 "(rerun with <code>--filtering_keep_outliers</code> to keep and mark them).</p>"))
+else:
+    outlier_colors = ["lightgrey", "tab:red"]  # False, True
+    outlier_metrics = [m for m in ["n_genes_by_counts", "total_counts", "pct_counts_mt"] if m in adata.obs]
+
+    # bool, or "True"/"False" strings after merging
+    is_outlier = (adata.obs["outlier"].astype(str) == "True").to_numpy()
+    n_outliers = int(is_outlier.sum())
+    display(HTML(f"<p>{n_outliers} of {adata.n_obs} cells ({100 * n_outliers / adata.n_obs:.1f}%) fail the QC "
+                 "thresholds and are kept, marked in <code>obs['outlier']</code>.</p>"))
+
+    if "sample" in adata.obs:
+        outlier_table = (
+            pd.DataFrame({"sample": adata.obs["sample"].astype(str).to_numpy(), "outlier": is_outlier})
+            .groupby("sample")
+            .agg(cells=("outlier", "size"), outliers=("outlier", "sum"))
+            .reset_index()
+        )
+    else:
+        outlier_table = pd.DataFrame(columns=["sample", "cells", "outliers"])
+    outlier_total = pd.DataFrame({"sample": ["total"], "cells": [adata.n_obs], "outliers": [n_outliers]})
+    outlier_table = pd.concat([outlier_table, outlier_total], ignore_index=True)
+    outlier_table["% outliers"] = (100 * outlier_table["outliers"].astype(float) / outlier_table["cells"].astype(float)).round(1)
+    display(HTML(outlier_table.to_html(index=False)))
+
+    if default_umap is not None:
+        # outliers last, so they are drawn on top of the other cells
+        order = np.argsort(is_outlier, kind="stable")
+        outlier_obs = adata.obs[outlier_metrics].iloc[order].copy()
+        outlier_obs["outlier"] = pd.Categorical(np.where(is_outlier[order], "True", "False"), categories=["False", "True"])
+        adata_outlier = ad.AnnData(obs=outlier_obs, obsm={default_umap: np.asarray(adata.obsm[default_umap])[order]})
+
+        sc.pl.embedding(adata_outlier, basis=default_umap, color="outlier", palette=outlier_colors)
+        if outlier_metrics:
+            # no strip plot: one dot per cell is slow and unreadable for large data sets
+            sc.pl.violin(adata_outlier, outlier_metrics, groupby="outlier", stripplot=False)
+```
+
+---
+
+## <font color='green'>Requested UMAP plots</font>
+
+```{python}
+# Requested UMAP colourings: the obs columns in --umap_color_by, one figure per embedding in
+# --umap_color_by_embeddings (outer loop: embeddings, inner loop: columns). The plots use a small
+# in-memory AnnData holding only those columns and embeddings, so scanpy's sanitize step (strings
+# to categories) never writes to the report object, which may be opened backed.
+import math
+
+import anndata as ad
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+color_by_max_legend_categories = 50
+
+color_by_cols = parse_list_param(UMAP_COLOR_BY)
+
+if not color_by_cols:
+    display(HTML("<p>No columns requested. Set <code>--umap_color_by</code> (e.g. <code>sex,diagnosis</code>) "
+                 "to plot obs columns here.</p>"))
+else:
+    # embeddings: accept X_umap_pca or umap_pca; keys that hold the same embedding (X_umap and the UMAP it
+    # copies) are plotted once, under the first requested
+    color_by_obsm, missing_color_by_embeddings, unusable_embeddings = {}, [], []
+    for name in parse_list_param(UMAP_COLOR_BY_EMBEDDINGS):
+        key = next((k for k in (name, f"X_{name}") if k in adata.obsm), None)
+        if key is None:
+            missing_color_by_embeddings.append(name)
+            continue
+        coords = np.asarray(adata.obsm[key])
+        if coords.ndim != 2 or coords.shape[1] < 2:
+            unusable_embeddings.append(key)
+            continue
+        if any(same_embedding(key, other) for other in color_by_obsm):
+            continue
+        color_by_obsm[key] = coords
+
+    missing_cols = [col for col in color_by_cols if col not in adata.obs.columns]
+    color_by_cols = [col for col in color_by_cols if col in adata.obs.columns]
+
+    if missing_color_by_embeddings:
+        note(f"Embedding(s) not found in adata.obsm and skipped: {html_list(missing_color_by_embeddings)}. "
+             f"Available: {html_list(adata.obsm.keys())}.")
+    if unusable_embeddings:
+        note(f"Embedding(s) with fewer than two dimensions skipped: {html_list(unusable_embeddings)}.")
+    if missing_cols:
+        note(f"Column(s) not found in adata.obs and skipped: {html_list(missing_cols)}. "
+             f"Available: {html_list(adata.obs.columns)}.")
+    if not color_by_obsm:
+        note("No embedding to plot. Set <code>--umap_color_by_embeddings</code> "
+             "(e.g. <code>X_umap_pca,X_umap_scvi</code>).")
+    if not color_by_cols:
+        note("None of the requested columns is in adata.obs.")
+
+    if color_by_obsm and color_by_cols:
+        color_by_obs = adata.obs[color_by_cols].copy()
+        for col in color_by_cols:
+            values = color_by_obs[col]
+            if isinstance(values.dtype, pd.CategoricalDtype):
+                color_by_obs[col] = values.cat.remove_unused_categories()
+            elif pd.api.types.is_object_dtype(values) or pd.api.types.is_string_dtype(values):
+                try:
+                    color_by_obs[col] = values.astype("category")
+                except TypeError:
+                    color_by_obs[col] = values.astype(str).astype("category")
+        adata_color_by = ad.AnnData(obs=color_by_obs, obsm=color_by_obsm)
+
+        many_categories = [col for col in color_by_cols
+                           if isinstance(color_by_obs[col].dtype, pd.CategoricalDtype)
+                           and len(color_by_obs[col].cat.categories) > color_by_max_legend_categories]
+        if many_categories:
+            note(f"Legend hidden for column(s) with more than {color_by_max_legend_categories} "
+                 f"categories: {html_list(many_categories)}.")
+
+        ncols = min(3, len(color_by_cols))
+        nrows = math.ceil(len(color_by_cols) / ncols)
+        failed_panels = []
+
+        for key in color_by_obsm:
+            display(HTML(f"<h3>{html_escape(umap_title(key))}</h3>"))
+            fig, axs = plt.subplots(nrows, ncols, figsize=(ncols * 6, nrows * 5), squeeze=False,
+                                    layout="constrained")
+            panels = axs.ravel()
+
+            for ax, col in zip(panels, color_by_cols):
+                legend_kwargs = {"legend_loc": None} if col in many_categories else {}
+                try:
+                    sc.pl.embedding(adata_color_by, basis=key, color=col, ax=ax, show=False, title=col,
+                                    **legend_kwargs)
+                except Exception as err:
+                    ax.clear()
+                    ax.set_axis_off()
+                    failed_panels.append(f"{html_escape(str(col))} on {html_escape(key)} ({html_escape(str(err))})")
+
+            for ax in panels[len(color_by_cols):]:
+                ax.set_axis_off()
+
+            plt.show()
+            plt.close(fig)
+
+        if failed_panels:
+            note(f"Could not plot: {'; '.join(failed_panels)}.")
+```
+
+---
+
+```{python}
+# Predicted labels, one section per tool: CellTypist (celltypist:<model>) and scANVI (scanvi:<model>).
+# Reference models can predict hundreds of labels. Only the max_predicted_labels labels with the most
+# cells are coloured, the others are grouped into one grey "other" category. Grouped columns are plotted
+# from a small in-memory AnnData, so scanpy never writes to the backed report object.
+import anndata as ad
+import numpy as np
+import pandas as pd
+
+# set by --report_max_celltype_labels (default 50); keeps the legend and the count table readable
+max_predicted_labels = int(MAX_CELLTYPE_LABELS)
+
+
+def group_predicted_labels(values, max_labels):
+    # cells per label, most cells first; the labels after the first max_labels are grouped as "other"
+    counts = values.value_counts()
+    counts = counts[counts > 0]
+    top, rest = counts.iloc[:max_labels], counts.iloc[max_labels:]
+    return top, rest, f"other ({len(rest)} labels)"
+
+
+def grouped_labels_note(top, rest):
+    return (f"Showing the {len(top)} labels with the most cells out of {len(top) + len(rest)}; "
+            f"the other {len(rest)} labels ({rest.sum()} cells)")
+
+
+def plot_predicted_labels(predicted_labels):
+    # the ':conf' columns are plotted as continuous values
+    for label in predicted_labels:
+        if label.endswith(':conf'):
+            sc.pl.embedding(adata, basis=default_umap, color=label)
+            continue
+
+        top, rest, other_name = group_predicted_labels(adata.obs[label], max_predicted_labels)
+        if rest.empty:
+            sc.pl.embedding(adata, basis=default_umap, color=label)
+            continue
+
+        values = adata.obs[label].astype(object)
+        grouped = values.where(values.isin(top.index) | values.isna(), other_name).to_numpy()
+        # "other" cells first, so they are drawn below the coloured cells
+        order = np.argsort(grouped != other_name, kind="stable")
+        label_obs = pd.DataFrame({label: pd.Categorical(grouped[order], categories=[*top.index, other_name])},
+                                 index=adata.obs_names[order])
+        adata_label = ad.AnnData(obs=label_obs, obsm={default_umap: np.asarray(adata.obsm[default_umap])[order]})
+
+        # scanpy's default colours for this many categories (default_102), grey for "other"
+        label_palette = dict(zip(top.index, sc.pl.palettes.default_102))
+        label_palette[other_name] = "lightgrey"
+        sc.pl.embedding(adata_label, basis=default_umap, color=label, palette=label_palette)
+        note(f"{grouped_labels_note(top, rest)} are shown in grey as 'other'.")
+
+
+def predicted_label_tables(predicted_labels):
+    for label in predicted_labels:
+        if not label.endswith(':conf'):
+            html = f'<font color="black"><details><summary>Click to expand {html_escape(label)} table</summary>'
+            top, rest, other_name = group_predicted_labels(adata.obs[label], max_predicted_labels)
+            if rest.empty:
+                df = adata.obs.value_counts(label).rename_axis(label).reset_index(name='number of cells')
+            else:
+                # top labels, then one row with the cells of all other labels
+                df = pd.DataFrame({label: [*top.index, other_name], 'number of cells': [*top.to_numpy(), rest.sum()]})
+                html += f"<p><b>Note:</b> {grouped_labels_note(top, rest)} are summed in the last row.</p>"
+            html += '<div style="overflow-y: scroll; overflow-x: scroll; max-height: 400px">' + df.to_html() + '</div></details></font>'
+            display(HTML(html))
+
+
+def predicted_labels_section(prefix, tool, option):
+    predicted_labels = [colname for colname in adata.obs.columns if colname.startswith(prefix)]
+    if not predicted_labels:
+        note(f"No {tool} predictions (<code>{prefix}&lt;model&gt;</code> columns) in adata.obs: "
+             f"{tool} was not run (<code>{option}</code>).")
+        return
+    if default_umap is None:
+        note("No UMAP to plot the predicted labels on (see the note at the top).")
+    else:
+        plot_predicted_labels(predicted_labels)
+    predicted_label_tables(predicted_labels)
+```
+
+## <font color='green'>CellTypist labels</font>
+
+Labels such as cell types are predicted for each cell by CellTypist (pre-trained logistic regression models, columns `celltypist:<model>`). The predicted labels of each model and the confidence of the predictions (columns ending in `:conf`) are displayed in the UMAPs below. Counts for the predicted labels are summarised in the table(s).
+
+```{python}
+predicted_labels_section("celltypist:", "CellTypist", "--celltypist_model")
+```
+
+## <font color='green'>scANVI labels</font>
+
+Labels are transferred to each cell by scANVI reference mapping (a pre-trained scANVI model, columns `scanvi:<model>`). The predicted labels and the confidence of the predictions (columns ending in `:conf`, the probability of the predicted label) are displayed in the UMAPs below. Counts for the predicted labels are summarised in the table.
+
+```{python}
+predicted_labels_section("scanvi:", "scANVI", "--scanvi_model")
+```
+
+---
+
+## <font color='green'>Clusters</font>
+
+```{python}
+clustering_label = 'leiden'
+
+# find clusterings
+clustering_labels = [ obsname for obsname in adata.obs.columns if obsname.startswith(clustering_label) ]
+```
+
+```{python}
+import matplotlib.pyplot as plt
+import math
+
+
+def plot_clusterings(embedding):
+    ncols = min(3, len(clustering_labels))
+    nrows = math.ceil(len(clustering_labels) / ncols)
+    # squeeze=False keeps axs 2-D, so a single row of panels is indexed like any other grid
+    fig, axs = plt.subplots(nrows, ncols, figsize=(ncols * 6, nrows * 5), squeeze=False,
+                            layout="constrained")
+    panels = axs.ravel()
+
+    for ax, label in zip(panels, clustering_labels):
+        sc.pl.embedding(adata, basis=embedding, color=label, legend_loc='on data', show=False,
+                        title=f"{embedding} - {label}", ax=ax)
+
+    for ax in panels[len(clustering_labels):]:
+        ax.set_axis_off()
+
+    plt.show()
+    plt.close(fig)
+
+
+# The plotting UMAP (--umap_for_plots), and the PCA UMAP unless it is the same embedding
+pca_umap = find_embedding("X_umap_pca")
+cluster_umaps = [key for key in [default_umap] if key is not None]
+if pca_umap is not None and not any(same_embedding(pca_umap, key) for key in cluster_umaps):
+    cluster_umaps.append(pca_umap)
+
+if not clustering_labels:
+    note("No Leiden clusterings (<code>leiden*</code> columns) in adata.obs.")
+elif not cluster_umaps:
+    note("No UMAP to plot the clusterings on (<code>X_umap_pca</code> is missing too).")
+else:
+    if pca_umap is None:
+        note("No <code>X_umap_pca</code> in adata.obsm: the clusterings are shown on one UMAP only.")
+    for embedding in cluster_umaps:
+        display(HTML(f"<h3>Clusterings on {html_escape(umap_title(embedding))}</h3>"))
+        plot_clusterings(embedding)
+```
+
+```{python}
+adata.file.close()
+```
+
+---
+
+## <font color='green'>Citations</font>
+
+### <font color='green'>[Nextflow](https://www.nextflow.io/)</font>
+
+_Di Tommaso P, Chatzou M, Floden EW, Barja PP, Palumbo E, Notredame C. (2017). Nextflow enables reproducible computational workflows. Nat Biotechnol., 35(4):316-319._
+
+### <font color='green'>[nf-core](https://nf-co.re/)</font>
+This pipeline, [UKDRI/sc-analysis-nf](https://github.com/UKDRI/sc-analysis-nf), is a port of the UK DRI fork ([UKDRI/scdownstream](https://github.com/UKDRI/scdownstream)) of [nf-core/scdownstream](https://github.com/nf-core/scdownstream), which was originally written by Nico Trummer. It is built on the nf-core pipeline template:
+
+_Ewels PA, Peltzer A, Fillinger S, Patel H, Alneberg J, Wilm A, Garcia MU, Di Tommaso P, Nahnsen S. (2020). The nf-core framework for community-curated bioinformatics pipelines. Nat Biotechnol., 38(3):276-278_
+
+```{python}
+#| output: asis
+
+def cite(name, url, reference):
+    print(f"\n### <font color='green'>[{name}]({url})</font>\n")
+    print(f"\n_{reference}_\n")
+
+
+# The tools that ran in this run (CITATION_TOOLS, set by the workflow; the 'multiqc' key and unknown
+# keys are not cited here)
+citation_tools = {key.lower() for key in parse_list_param(CITATION_TOOLS)}
+
+if "scanpy" in citation_tools:
+    cite("Scanpy", "https://scanpy.readthedocs.io/en/stable/",
+         "Wolf FA, Angerer P, & Theis, FJ. (2018). SCANPY: large-scale single-cell gene expression data analysis. "
+         "Genome Biol., 19(1):15.")
+
+# Highly variable genes: only the method that was used (hvg_flavor, read above)
+if hvg_flavor == "seurat_v3":
+    cite("Seurat v3", "https://scanpy.readthedocs.io/en/stable/generated/scanpy.pp.highly_variable_genes.html",
+         "Stuart T, Butler A, Hoffman P, Hafemeister C, Papalexi E, Mauck WM 3rd, Hao Y, Stoeckius M, Smibert P, "
+         "Satija R. (2019). Comprehensive Integration of Single-Cell Data. Cell, 177(7):1888-1902.e21.")
+elif hvg_flavor == "pearson_residuals":
+    cite("Analytic Pearson residuals", "https://scanpy.readthedocs.io/en/stable/generated/scanpy.experimental.pp.highly_variable_genes.html",
+         "Lause J, Berens P, & Kobak D. (2021). Analytic Pearson residuals for normalization of single-cell "
+         "RNA-seq UMI data. Genome Biol., 22(1):258.")
+
+# The other tools that ran
+if "scrublet" in citation_tools:
+    cite("Scrublet", "https://github.com/swolock/scrublet",
+         "Wolock SL, Lopez R, & Klein AM. (2019). Scrublet: Computational Identification of Cell Doublets in "
+         "Single-Cell Transcriptomic Data. Cell Syst., 8(4):281-291.e9.")
+if "decontx" in citation_tools:
+    cite("decontX", "https://bioconductor.org/packages/celda/",
+         "Yang S, Corbett SE, Koga Y, Wang Z, Johnson WE, Yajima M, & Campbell JD. (2020). Decontamination of "
+         "ambient RNA in single-cell RNA-seq with DecontX. Genome Biol., 21(1):57.")
+if "scvi" in citation_tools:
+    cite("scVI", "https://scvi-tools.org/",
+         "Lopez R, Regier J, Cole MB, Jordan MI, & Yosef N. (2018). Deep generative modeling for single-cell "
+         "transcriptomics. Nature methods, 15(12):1053-1058.")
+if "scanvi" in citation_tools:
+    cite("scANVI", "https://scvi-tools.org/",
+         "Xu C, Lopez R, Mehlman E, Regier J, Jordan MI, & Yosef N. (2021). Probabilistic harmonization and "
+         "annotation of single-cell transcriptomics data with deep generative models. Mol. Syst. Biol., "
+         "17(1):e9620.")
+if "harmony" in citation_tools:
+    cite("Harmony", "https://github.com/slowkow/harmonypy",
+         "Korsunsky I, Millard N, Fan J, Slowikowski K, Zhang F, Wei K, Baglaenko Y, Brenner M, Loh PR, & "
+         "Raychaudhuri S. (2019). Fast, sensitive and accurate integration of single-cell data with Harmony. "
+         "Nat. Methods, 16(12):1289-1296.")
+if "seurat" in citation_tools:
+    cite("Seurat v5", "https://satijalab.org/seurat/",
+         "Hao Y, Stuart T, Kowalski MH, Choudhary S, Hoffman P, Hartman A, Srivastava A, Molla G, Madad S, "
+         "Fernandez-Granda C, & Satija R. (2024). Dictionary learning for integrative, multimodal and scalable "
+         "single-cell analysis. Nat. Biotechnol., 42(2):293-304.")
+if "leiden" in citation_tools:
+    cite("Leiden clustering", "https://scanpy.readthedocs.io/en/stable/generated/scanpy.tl.leiden.html",
+         "Traag VA, Waltman L, & Van Eck NJ. (2019). From Louvain to Leiden: guaranteeing well-connected "
+         "communities., Sci. Rep., 9(1):5233.")
+if "celltypist" in citation_tools:
+    cite("Celltypist", "https://www.celltypist.org/",
+         "Domínguez Conde C, Xu C, Jarvis LB, Rainbow DB, Wells SB, Gomes T, ... & Teichmann, SA (2022). "
+         "Cross-tissue immune cell analysis reveals tissue-specific features in humans. Science, "
+         "376(6594):eabl5197.")
+```

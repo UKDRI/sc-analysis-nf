@@ -1,0 +1,107 @@
+name: multiqc
+description: Aggregate results from bioinformatics analyses across many samples
+  into a single report
+keywords:
+  - QC
+  - bioinformatics tools
+  - Beautiful stand-alone HTML report
+tools:
+  - multiqc:
+      description: |
+        MultiQC searches a given directory for analysis logs and compiles a HTML report.
+        It's a general use tool, perfect for summarising the output from numerous bioinformatics tools.
+      homepage: https://multiqc.info/
+      documentation: https://multiqc.info/docs/
+      licence:
+        - "GPL-3.0-or-later"
+      identifier: biotools:multiqc
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the report's id
+          e.g. `[ id:'qc_clustering' ]` (`--project_name` or the stage name)
+    - multiqc_files:
+        type: file
+        description: |
+          Files recognised by MultiQC, e.g. custom-content `*_mqc.json` / `*_mqc.yaml` files and the
+          collated `*_software_mqc_versions.yml`
+        ontologies: []
+    - multiqc_config:
+        type: file
+        description: |
+          Optional config yml(s) for MultiQC, one file or a list, or `[]`. Applied in the given
+          order (`--config` per file, never sorted): a later file overrides an earlier one, so the
+          pipeline's default comes first and a user's config last
+        pattern: "*.{yml,yaml}"
+        ontologies:
+          - edam: http://edamontology.org/format_3750
+    - multiqc_logo:
+        type: file
+        description: Optional logo file for MultiQC, or `[]`
+        pattern: "*.{png}"
+        ontologies: []
+    - replace_names:
+        type: file
+        description: |
+          Optional two-column sample renaming file, or `[]`. First column a set of
+          patterns, second column a set of corresponding replacements. Passed via
+          MultiQC's `--replace-names` option.
+        pattern: "*.{tsv}"
+        ontologies:
+          - edam: http://edamontology.org/format_3475
+    - sample_names:
+        type: file
+        description: |
+          Optional TSV file with headers, passed to the MultiQC --sample_names
+          argument, or `[]`.
+        pattern: "*.{tsv}"
+        ontologies:
+          - edam: http://edamontology.org/format_3475
+    - title_prefix:
+        type: string
+        description: |
+          Start of the report title: the title is `<title_prefix>: <meta.id>`,
+          e.g. `QC and clustering: qc_clustering`
+output:
+  report:
+    - - meta:
+          type: map
+          description: Groovy Map with the report's id
+      - ${prefix}.html:
+          type: file
+          description: MultiQC report file (`<meta.id>_multiqc_report.html` by default)
+          pattern: "*.html"
+          ontologies: []
+  data:
+    - - meta:
+          type: map
+          description: Groovy Map with the report's id
+      - ${prefix}_data:
+          type: directory
+          description: MultiQC data dir
+          pattern: "*_data"
+  plots:
+    - - meta:
+          type: map
+          description: Groovy Map with the report's id
+      - ${prefix}_plots:
+          type: directory
+          description: |
+            Plots created by MultiQC; only with `export_plots: true` in a config (and something
+            plotted)
+          pattern: "*_plots"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+        ontologies:
+          - edam: http://edamontology.org/format_3750
+authors:
+  - "@abhi18av"
+  - "@bunop"
+  - "@drpatelh"
+  - "@jfy133"
+maintainers:
+  - "@heckern"

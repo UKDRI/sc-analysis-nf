@@ -20,6 +20,10 @@ nextflow_pipeline {
     // cluster labels or coordinates, which depend on the BLAS library and the device.
     // The h5 row sets automatic_cell_filtering per sample (N-MAD thresholds). The test samples
     // have no MT- genes, so SCANPY_FILTER skips the mitochondrial criterion there.
+    // The stage also renders the Quarto QC report and runs MultiQC. The output tree is
+    // snapshotted without the names tests/.nftignore lists: Nextflow's timestamped reports and
+    // params.json, MultiQC's data and plots directories (their files depend on the sections
+    // MultiQC finds; its stub writes a placeholder instead).
     // Conda on Apple Silicon: celda (decontX) and the R readers have no osx-arm64 build, so their
     // R environment has to be created once with CONDA_SUBDIR=osx-64; the Python environments
     // must stay native (numba under Rosetta hangs).
@@ -44,6 +48,8 @@ nextflow_pipeline {
                 figure_dpi                  = 100
                 // a tight N-MAD upper bound on genes per cell for the automatic-filtering h5 row
                 filtering_nmads_genes_upper = 1.0
+                // the report colours the UMAPs by the --metadata column; a missing column gets a note
+                umap_color_by               = 'condition,not_a_column'
             }
         }
 
@@ -51,7 +57,7 @@ nextflow_pipeline {
             // stable_name: all files and folders in outdir with a stable name. No file content
             // is snapshotted: the h5ads and plots are not byte-stable, and the cell counts after
             // scrublet vary slightly with the platform
-            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
             def sizes = path("$outputDir/quality_control/sizes/sizes.tsv").readLines()
             def final_h5ad = { sample -> anndata("$outputDir/quality_control/custom_thresholds/${sample}_filtered.h5ad") }
             // the N-MAD upper bound on genes per cell of the h5 row, as SCANPY_FILTER computes it
@@ -93,6 +99,10 @@ nextflow_pipeline {
             // the scVI fragment: the cells with counts on scVI's genes
             def scvi_fragment = anndata("$outputDir/combine/integrate/scvi/merged_scvi.h5ad")
             def seurat_embedding = result_obsm('X_seurat_rpca')
+            // the QC report and MultiQC (named after the stage without --project_name)
+            def report_html = path("$outputDir/report/qc_clustering_report.html").text
+            def multiqc_data = new File("$outputDir/multiqc/qc_clustering_multiqc_report_data")
+            def multiqc_html = path("$outputDir/multiqc/qc_clustering_multiqc_report.html").text
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
@@ -198,7 +208,24 @@ nextflow_pipeline {
                 { assert result_obsm('X_umap') != result_obsm('X_umap_pca') },
                 // the scVI model, always published
                 { assert path("$outputDir/combine/integrate/scvi/model.pt").exists() },
-                { assert !path("$outputDir/combine/integrate/scanvi").exists() }
+                { assert !path("$outputDir/combine/integrate/scanvi").exists() },
+                // the QC report: its sections, the CellTypist labels of the test profile, and a
+                // note instead of scANVI labels (no --scanvi_model)
+                { assert ['Highly variable genes', 'PCA', 'UMAP', 'CellTypist labels', 'scANVI labels', 'Clusters', 'Citations'].every { heading -> report_html.contains(heading) } },
+                { assert report_html.contains('celltypist:Adult_COVID19_PBMC') },
+                { assert report_html.contains('No scANVI predictions') },
+                { assert report_html.contains('Column(s) not found in adata.obs and skipped') && report_html.contains('not_a_column') },
+                // MultiQC: the report, and the cell counts table (the sizes section) in its data
+                { assert path("$outputDir/multiqc/qc_clustering_multiqc_report.html").exists() },
+                { assert multiqc_data.isDirectory() },
+                { assert multiqc_data.list().any { name -> name.startsWith('multiqc_sizes') } },
+                { assert path("$outputDir/multiqc/qc_clustering_multiqc_report.html").text.contains('QC and clustering: qc_clustering') },
+                // the tools that ran are cited, decontX (one sample of the test profile) included:
+                // in MultiQC's methods description and in the report (by their links, which pandoc
+                // never wraps)
+                { assert ['decontX (Yang et al. 2020)', 'Harmony (Korsunsky et al. 2019)', 'Seurat v5 (Hao et al. 2024)', 'CellTypist (Domínguez Conde et al. 2022)'].every { citation -> multiqc_html.contains(citation) } },
+                { assert !multiqc_html.contains('scANVI (Xu et al. 2021)') },
+                { assert ['https://bioconductor.org/packages/celda/', 'https://github.com/slowkow/harmonypy', 'https://satijalab.org/seurat/', 'https://www.celltypist.org/'].every { link -> report_html.contains(link) } }
             )
         }
     }
@@ -226,7 +253,7 @@ nextflow_pipeline {
         }
 
         then {
-            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
@@ -239,7 +266,11 @@ nextflow_pipeline {
                 // the models are published without --save_intermediates
                 { assert path("$outputDir/combine/integrate/scvi/model.pt").exists() },
                 { assert path("$outputDir/combine/integrate/scanvi/model.pt").exists() },
-                { assert path("$outputDir/pipeline_info/params.json").json.stage == 'qc_clustering' }
+                { assert path("$outputDir/pipeline_info/params.json").json.stage == 'qc_clustering' },
+                // the report and MultiQC, named after --project_name
+                { assert path("$outputDir/report/test_project_qc_clustering_report.html").exists() },
+                { assert path("$outputDir/multiqc/test_project_multiqc_report.html").exists() },
+                { assert path("$outputDir/multiqc/test_project_multiqc_report_data").exists() }
             )
         }
     }

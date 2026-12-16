@@ -29,6 +29,7 @@ nextflow_pipeline {
 
         then {
             def result = anndata("$outputDir/qc_clustering.h5ad")
+            def report_html = path("$outputDir/report/qc_clustering_report.html").text
             def result_obsm = { key ->
                 new io.jhdf.HdfFile(new File("$outputDir/qc_clustering.h5ad")).withCloseable { hdf ->
                     hdf.getDatasetByPath("obsm/${key}").getData().collect { row -> row as List }
@@ -50,7 +51,13 @@ nextflow_pipeline {
                 { assert result_obsm('X_umap') == result_obsm('X_umap_scvi') },
                 // the query models, published
                 { assert path("$outputDir/combine/integrate/scvi/model.pt").exists() },
-                { assert path("$outputDir/combine/integrate/scanvi/model.pt").exists() }
+                { assert path("$outputDir/combine/integrate/scanvi/model.pt").exists() },
+                // the QC report shows the scANVI labels, besides the test profile's CellTypist labels
+                { assert report_html.contains('scanvi:scanvi_small') },
+                { assert report_html.contains('celltypist:Adult_COVID19_PBMC') },
+                // scANVI cited in MultiQC's methods description; no Harmony (scvi only)
+                { assert path("$outputDir/multiqc/qc_clustering_multiqc_report.html").text.contains('scANVI (Xu et al. 2021)') },
+                { assert !path("$outputDir/multiqc/qc_clustering_multiqc_report.html").text.contains('Harmony (Korsunsky et al. 2019)') }
             )
         }
     }
@@ -69,7 +76,7 @@ nextflow_pipeline {
         }
 
         then {
-            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(

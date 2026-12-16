@@ -44,6 +44,15 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   (`--seurat_normalization_method`), `--seurat_dims`, `--seurat_k_weight`, `--seurat_seed`; it adds
   `X_seurat_<method>` with its own neighbour graph and UMAP. Meant for small to medium datasets;
   too small batches and data beyond R's sparse-matrix limit stop the run before normalising.
+- `qc_clustering` reports, completing the stage: the QC and clustering report
+  (`report/[<project_name>_]qc_clustering_report.html`, Quarto; `--umap_for_plots`,
+  `--umap_color_by`, `--umap_color_by_embeddings`, `--report_max_celltype_labels`), with
+  CellTypist and scANVI predictions in their own sections and every UMAP the run built; and
+  MultiQC (`multiqc/<project_name or qc_clustering>_multiqc_report.html`; `--multiqc_config`,
+  `--multiqc_logo`, `--multiqc_methods_description`) with the per-sample QC, the cell counts per
+  QC step, the gene UpSet plot, the software versions, the parameter summary and a methods
+  description citing the tools the run used. The MultiQC report is attached to the completion
+  email.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
@@ -122,9 +131,16 @@ Compared with the fork (details in `DESIGN.md` §5.3):
   `combine/integrate/scvi/scvi_model/model.pt`, `…/scanvi/scanvi_model/model.pt`).
 - The HVGs and PCA are computed on all merged cells; cells left out by scVI/scANVI (no counts) are
   removed before the neighbour graphs (the fork integrated first).
+- The QC report: `--umap_for_plots` and `--umap_color_by_embeddings` have no defaults and follow
+  the UMAPs the run built (the fork: `X_umap_scvi` and `X_umap_pca,X_umap_scvi`); a UMAP that is
+  not built stops the run at the start. Clusters are drawn on `--umap_for_plots` (the fork:
+  always `X_umap_scvi`); a missing column skips its plot with a note instead of failing the
+  render (e.g. with `--doublet_detection none`).
+- `--multiqc_title` → the title "QC and clustering: <project_name or qc_clustering>"; MultiQC's
+  section order matches the sections the pipeline writes, and the versions file also lists
+  MultiQC and the report.
 
-Planned renames, added with the stages that use them: `--train_name` →
-`--train_model_name`, `--multiqc_title` → a title derived from `--project_name`.
+Planned rename, added with the stage that uses it: `--train_name` → `--train_model_name`.
 
 - Requires Nextflow ≥ 26.10.3 (strict syntax) and nf-schema 3.1.0. 26.10.0 fails on a workflow
   variable named `published` (fixed in 26.10.1, nextflow-io/nextflow#7814); 26.10.3 is the

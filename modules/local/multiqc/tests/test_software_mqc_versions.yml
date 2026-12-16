@@ -1,0 +1,6 @@
+SCANPY_LEIDEN:
+  python: 3.11.11
+  scanpy: 1.11.4
+Workflow:
+  sc-analysis-nf: v0.1.0dev
+  Nextflow: 26.10.3

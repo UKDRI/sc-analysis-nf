@@ -1,0 +1,86 @@
+name: "report_qc_clustering"
+description: |
+  Quarto HTML report of the qc_clustering stage: cells per sample, highly variable genes, PCA,
+  UMAPs coloured by sample, QC metrics, doublets and QC outliers, requested UMAP colourings,
+  CellTypist and scANVI labels, and the Leiden clusterings, with the citations of the tools that
+  ran (citation_tools input). A plot or section whose keys are missing from the object is skipped
+  with a note. The report template is a process input, rendered in the work directory.
+keywords:
+  - report
+  - quarto
+  - quality control
+  - clustering
+  - single-cell
+tools:
+  - quarto:
+      description: An open-source scientific and technical publishing system
+      homepage: https://quarto.org
+      documentation: https://quarto.org/docs/guide/
+      tool_dev_url: https://github.com/quarto-dev/quarto-cli
+      licence: ["MIT"]
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the report's id
+          e.g. `[ id:'qc_clustering' ]` (`[<project_name>_]qc_clustering`)
+    - h5ad:
+        type: file
+        description: The published stage object, opened backed
+        pattern: "*.h5ad"
+  - qmd:
+      type: file
+      description: The report template (templates/qc_clustering.qmd of this module)
+      pattern: "*.qmd"
+  - umap_for_plots:
+      type: string
+      description: |
+        obsm key of the UMAP the plots use (e.g. `X_umap`); a missing key gets a note
+  - umap_color_by:
+      type: string
+      description: |
+        obs columns to colour the requested UMAPs by, comma-separated, or '' for none; a missing
+        column gets a note
+  - umap_color_by_embeddings:
+      type: string
+      description: |
+        obsm keys of the UMAPs to compare (sample plots, requested colourings), comma-separated,
+        e.g. `X_umap_pca,X_umap_scvi`; a missing key gets a note
+  - max_celltype_labels:
+      type: integer
+      description: |
+        Number of predicted labels coloured per label column; the labels with fewer cells are
+        grouped as 'other'
+  - citation_tools:
+      type: string
+      description: |
+        Tools the report cites, comma-separated keys (`scanpy`, `scrublet`, `decontx`,
+        `celltypist`, `scvi`, `harmony`, `seurat`, `scanvi`, `leiden`): the tools that ran, as in
+        the MultiQC methods text. `multiqc` and unknown keys are ignored; the HVG method is cited
+        from `uns['hvg']`
+output:
+  html:
+    - - meta:
+          type: map
+          description: Groovy Map with the report's id
+      - ${prefix}.html:
+          type: file
+          description: The HTML report (`<meta.id>_report.html` by default)
+          pattern: "*.html"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

@@ -151,6 +151,13 @@
                 ]
             ],
             [
+                "sizes_mqc.json",
+                "test_dedoubleted_mqc.json",
+                "test_filtered_mqc.json",
+                "test_raw_mqc.json",
+                "test_scrublet_mqc.json"
+            ],
+            [
                 {
                     "QUALITY_CONTROL:AMBIENT_CORRECTION:CELDA_DECONTX": {
                         "r": "stub",
@@ -217,7 +224,7 @@
                 }
             ]
         ],
-        "timestamp": "2026-12-02T22:48:11.197292",
+        "timestamp": "2026-12-15T15:12:24.179816",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

@@ -23,6 +23,9 @@ groups:
   reference_mapping_options: [qc_clustering, train_models, annotate]
   clustering_options: [qc_clustering]
   celltype_annotation_options: [qc_clustering, annotate]
+  report_options: [qc_clustering, downstream, annotate]
+  report_umap_color_options: [qc_clustering, downstream]
+  multiqc_options: [qc_clustering]
   plot_options: common
   generic_options: common
 

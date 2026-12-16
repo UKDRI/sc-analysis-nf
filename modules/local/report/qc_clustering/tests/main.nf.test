@@ -1,0 +1,173 @@
+nextflow_process {
+
+    name "Test Process REPORT_QC_CLUSTERING"
+    script "../main.nf"
+    process "REPORT_QC_CLUSTERING"
+
+    tag "modules"
+    tag "modules_local"
+    tag "report"
+    tag "report/qc_clustering"
+
+    // Fixtures (tests/data/h5ad/make_qc_clustering_fixtures.py): qc_clustering_small.h5ad has every
+    // key the report knows (scVI, Harmony and Seurat RPCA UMAPs, X_umap = the scVI UMAP, doublet and
+    // outlier columns, celltypist:/scanvi: labels with 60 scANVI labels); qc_clustering_minimal.h5ad
+    // is a PCA-only object without doublet, outlier or label columns, one resolution.
+    // The HTML embeds a timestamp and the plots, so it is checked by its text, not by md5.
+
+    test("all keys, default parameters") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${moduleDir}/templates/qc_clustering.qmd", checkIfExists: true)
+                input[2] = 'X_umap'
+                input[3] = ''
+                input[4] = 'X_umap_pca,X_umap_scvi,X_umap_harmony,X_umap_seurat_rpca'
+                input[5] = 50
+                input[6] = 'scanpy,scrublet,decontx,celltypist,scvi,harmony,seurat,scanvi,leiden,multiqc'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert html.contains('sc-analysis-nf: QC and clustering report') },
+                { assert ['Highly variable genes', 'PCA', 'UMAP', 'Requested UMAP plots', 'CellTypist labels', 'scANVI labels', 'Clusters', 'Citations'].every { heading -> html.contains(heading) } },
+                // the clusterings on X_umap (a copy of the scVI UMAP) and on the PCA UMAP
+                { assert html.contains('Clusterings on UMAP of the clustered graph: scVI UMAP') },
+                { assert html.contains('Clusterings on Before integration (PCA UMAP)') },
+                // the label tables of both tools; 60 scANVI labels, 50 shown
+                { assert html.contains('Click to expand celltypist:Immune_All_Low table') },
+                { assert html.contains('Click to expand scanvi:small_reference table') },
+                { assert html.contains('the other 10 labels (10 cells)') },
+                // no missing-key notes on the full object
+                { assert !html.contains('No doublet columns') },
+                { assert !html.contains('No CellTypist predictions') },
+                { assert !html.contains('No scANVI predictions') },
+                { assert !html.contains('not in adata.obsm') },
+                // every tool in citation_tools is cited, and the HVG method from uns['hvg']
+                { assert ['Scanpy', 'Seurat v3', 'Scrublet', 'decontX', 'scVI', 'scANVI', 'Harmony', 'Seurat v5', 'Leiden clustering', 'Celltypist'].every { tool -> html.contains(">${tool}</a>") } },
+                { assert snapshot(
+                    file(process.out.html[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("PCA only, no doublets, labels or outliers") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'project_qc_clustering' ],
+                    file("${projectDir}/tests/data/h5ad/qc_clustering_minimal.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${moduleDir}/templates/qc_clustering.qmd", checkIfExists: true)
+                input[2] = 'X_umap'
+                input[3] = ''
+                input[4] = 'X_umap_pca'
+                input[5] = 50
+                input[6] = 'scanpy,leiden,multiqc,unknown_tool'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.html[0][1]).name == 'project_qc_clustering_report.html' },
+                { assert html.contains('No doublet columns') },
+                { assert html.contains('No <code>outlier</code> column') },
+                { assert html.contains('No CellTypist predictions') },
+                { assert html.contains('No scANVI predictions') },
+                // X_umap is the PCA UMAP: the clusterings are drawn once
+                { assert html.contains('Clusterings on UMAP of the clustered graph: PCA UMAP') },
+                { assert !html.contains('Clusterings on Before integration (PCA UMAP)') },
+                // only the tools in citation_tools are cited ('multiqc' and unknown keys ignored)
+                { assert !['Scrublet', 'decontX', 'scVI', 'scANVI', 'Harmony', 'Seurat v5', 'Celltypist'].any { tool -> html.contains(">${tool}</a>") } },
+                { assert html.contains('>Scanpy</a>') },
+                { assert html.contains('>Leiden clustering</a>') }
+            )
+        }
+    }
+
+    test("umap_color_by with a missing column, colons and commas in the values") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${moduleDir}/templates/qc_clustering.qmd", checkIfExists: true)
+                input[2] = 'X_umap_pca'
+                input[3] = 'sample,not_a_column,celltypist:Immune_All_Low,it\\'s_\$x'
+                input[4] = 'X_umap_pca,X_umap_harmony'
+                input[5] = 5
+                // the object has Harmony keys, but Harmony is not in the list
+                input[6] = 'scanpy,decontx,celltypist,leiden'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                // a quote and a dollar sign reach the report unchanged (HTML-escaped in the note)
+                { assert html.contains('Column(s) not found in adata.obs and skipped: not_a_column, it&#39;s_$x.') },
+                // celltypist:Immune_All_Low arrived whole (the colon is not a YAML key)
+                { assert !html.contains('skipped: not_a_column, celltypist') },
+                { assert html.contains('After integration (Harmony UMAP)') },
+                // max_celltype_labels 5: 7 CellTypist labels, 2 grouped as 'other'
+                { assert html.contains('Showing the 5 labels with the most cells out of 7') },
+                // --umap_for_plots X_umap_pca: the clusterings on the PCA UMAP only
+                { assert html.contains('Clusterings on Before integration (PCA UMAP)') },
+                { assert !html.contains('Clusterings on UMAP of the clustered graph') },
+                // decontX, in the list, is cited; Harmony, not in the list, is not (although the object has its keys)
+                { assert html.contains('>decontX</a>') },
+                { assert !html.contains('>Harmony</a>') }
+            )
+        }
+    }
+
+    test("all keys - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'qc_clustering' ],
+                    file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${moduleDir}/templates/qc_clustering.qmd", checkIfExists: true)
+                input[2] = 'X_umap'
+                input[3] = ''
+                input[4] = 'X_umap_pca,X_umap_scvi,X_umap_harmony,X_umap_seurat_rpca'
+                input[5] = 50
+                input[6] = 'scanpy,scrublet,decontx,celltypist,scvi,harmony,seurat,scanvi,leiden,multiqc'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

@@ -34,6 +34,7 @@ workflow QUALITY_CONTROL {
     main:
     ch_versions = channel.empty()
     ch_sizes    = channel.empty()
+    ch_multiqc  = channel.empty()
 
     //
     // MODULE: cells before any filtering (the unfiltered matrix where given) and in the
@@ -52,12 +53,14 @@ workflow QUALITY_CONTROL {
     //
     qc_raw = QC_RAW(ch_h5ad.map { meta, filtered, _unfiltered -> [meta, filtered] }, figure)
     ch_versions = ch_versions.mix(qc_raw.versions)
+    ch_multiqc = ch_multiqc.mix(qc_raw.multiqc_files)
 
     //
     // SUBWORKFLOW: doublet detection (and removal)
     //
     doublets = DOUBLET_DETECTION(qc_raw.h5ad, doublet_detection, doublet_removal, figure)
     ch_versions = ch_versions.mix(doublets.versions)
+    ch_multiqc = ch_multiqc.mix(doublets.multiqc_files)
 
     if (doublet_removal && doublet_detection != 'none') {
         dedoubleted_size = GET_DEDOUBLETED_SIZE(doublets.h5ad)
@@ -108,6 +111,7 @@ workflow QUALITY_CONTROL {
         figure,
     )
     ch_versions = ch_versions.mix(filtered.versions)
+    ch_multiqc = ch_multiqc.mix(filtered.multiqc_files)
 
     thresholded_size = GET_THRESHOLDED_SIZE(filtered.h5ad)
     ch_versions = ch_versions.mix(thresholded_size.versions)
@@ -125,6 +129,7 @@ workflow QUALITY_CONTROL {
 
     collect_sizes = COLLECT_SIZES(size_list.file.map { size_file -> [[id: 'sizes'], size_file] })
     ch_versions = ch_versions.mix(collect_sizes.versions)
+    ch_multiqc = ch_multiqc.mix(collect_sizes.multiqc_files)
 
     emit:
     h5ad             = filtered.h5ad        // channel: [ val(meta), path(h5ad) ], after all QC steps
@@ -135,6 +140,7 @@ workflow QUALITY_CONTROL {
     dedoubleted_h5ad = doublets.dedoubleted // channel: [ val(meta), path(h5ad) ]; empty without doublet removal
     decontx_h5ad     = ambient.decontx      // channel: [ val(meta), path(h5ad) ]; the decontX samples only
     sizes            = collect_sizes.tsv    // channel: [ val(meta), path(tsv) ], cells per sample and QC step
+    multiqc_files    = ch_multiqc           // channel: path(*_mqc.json), of QC_RAW, scrublet, doublet removal and filtering per sample, and of the cell counts
     versions         = ch_versions          // channel: [ path(versions.yml) ]
 }
 

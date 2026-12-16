@@ -1,0 +1,9 @@
+{
+    "id": "s1_filtered",
+    "parent_id": "Filtering",
+    "parent_name": "Filtering",
+    "parent_description": "Filtering (test fixture).",
+    "section_name": "s1",
+    "plot_type": "html",
+    "data": "<p>Filtering section of s1</p>"
+}

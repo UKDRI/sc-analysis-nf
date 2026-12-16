@@ -1,7 +1,7 @@
 {
     "-profile test --scvi_model --scanvi_model -stub": {
         "content": [
-            59,
+            64,
             {
                 "ADATA_ADDMETADATA": {
                     "anndata": "stub",
@@ -84,9 +84,18 @@
                     "anndata": "stub",
                     "python": "stub"
                 },
+                "MULTIQC": {
+                    "multiqc": "stub"
+                },
                 "QC_RAW": {
                     "matplotlib": "stub",
                     "python": "stub",
+                    "scanpy": "stub"
+                },
+                "REPORT_QC_CLUSTERING": {
+                    "anndata": "stub",
+                    "python": "stub",
+                    "quarto": "stub",
                     "scanpy": "stub"
                 },
                 "SCANPY_FILTER": {
@@ -168,6 +177,9 @@
                 "combine/integrate/scvi/model.pt",
                 "combine/merge",
                 "combine/merge/upset_genes.png",
+                "multiqc",
+                "multiqc/qc_clustering_multiqc_report.html",
+                "multiqc/qc_clustering_multiqc_report_data",
                 "pipeline_info",
                 "pipeline_info/qc_clustering_software_mqc_versions.yml",
                 "qc_clustering.h5ad",
@@ -185,13 +197,15 @@
                 "quality_control/qc_raw/h5_raw_qc_violin_plots.png",
                 "quality_control/qc_raw/h5_raw_total_counts_vs_n_genes_by_counts.png",
                 "quality_control/sizes",
-                "quality_control/sizes/sizes.tsv"
+                "quality_control/sizes/sizes.tsv",
+                "report",
+                "report/qc_clustering_report.html"
             ]
         ],
-        "timestamp": "2026-12-11T14:55:50.567351",
+        "timestamp": "2026-12-15T15:14:35.339691",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.10.3"
+            "nextflow": "26.10.7"
         }
     }
 }

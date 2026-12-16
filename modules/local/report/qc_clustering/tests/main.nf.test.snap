@@ -1,0 +1,53 @@
+{
+    "all keys, default parameters": {
+        "content": [
+            "qc_clustering_report.html",
+            {
+                "REPORT_QC_CLUSTERING": {
+                    "quarto": "1.9.38",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "anndata": "0.12.2"
+                }
+            }
+        ],
+        "timestamp": "2026-12-15T15:10:37.359741",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "all keys - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "qc_clustering"
+                        },
+                        "qc_clustering_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,abd5b5f12097b7d60eecf9d8dc05219a"
+                ],
+                "html": [
+                    [
+                        {
+                            "id": "qc_clustering"
+                        },
+                        "qc_clustering_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,abd5b5f12097b7d60eecf9d8dc05219a"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-15T15:11:35.893493",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

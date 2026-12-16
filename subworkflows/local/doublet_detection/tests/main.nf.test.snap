@@ -20,6 +20,10 @@
                 ]
             ],
             [
+                "test_dedoubleted_mqc.json",
+                "test_scrublet_mqc.json"
+            ],
+            [
                 {
                     "DOUBLET_DETECTION:ADATA_REMOVEDOUBLETS": {
                         "python": "stub",
@@ -36,7 +40,7 @@
                 }
             ]
         ],
-        "timestamp": "2026-12-02T22:20:14.634508",
+        "timestamp": "2026-12-15T15:12:07.989226",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

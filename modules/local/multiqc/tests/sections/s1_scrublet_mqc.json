@@ -1,0 +1,9 @@
+{
+    "id": "s1_scrublet",
+    "parent_id": "Scrublet",
+    "parent_name": "Scrublet",
+    "parent_description": "Scrublet (test fixture).",
+    "section_name": "s1",
+    "plot_type": "html",
+    "data": "<p>Scrublet section of s1</p>"
+}

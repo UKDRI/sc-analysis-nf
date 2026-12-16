@@ -48,7 +48,8 @@ workflow UNIFY {
     ch_versions = ch_versions.mix(upset.versions)
 
     emit:
-    h5ad     = unified.h5ad // channel: [ val(meta), path(h5ad) ]
-    plots    = upset.plot   // channel: [ val(meta), path(png) ]; empty when the module draws no plot
-    versions = ch_versions  // channel: [ path(versions.yml) ]
+    h5ad          = unified.h5ad        // channel: [ val(meta), path(h5ad) ]
+    plots         = upset.plot          // channel: [ val(meta), path(png) ]; empty when the module draws no plot
+    multiqc_files = upset.multiqc_files // channel: path(upset_mqc.json); empty when the module draws no plot
+    versions      = ch_versions         // channel: [ path(versions.yml) ]
 }

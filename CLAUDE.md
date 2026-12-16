@@ -97,5 +97,6 @@ definition file changed in the meantime, include the new rule in the message.
   too.
 - **CI runners have 2 CPUs and 7.7 GB of memory** (GitHub-hosted, private repository);
   `conf/test.config` caps the test profile at 2 CPUs / 7 GB.
-- The images are `linux/amd64` only. On Apple Silicon, Quarto and numba need a full x86_64 VM (see
-  the fork's PLAN.md, Appendix A).
+- The images are `linux/amd64` only. On Apple Silicon, running them needs a full x86_64 VM for
+  Quarto and numba (see the fork's PLAN.md, Appendix A); with `-profile conda`, Quarto from
+  conda-forge renders natively (osx-arm64), so the report tests run locally.

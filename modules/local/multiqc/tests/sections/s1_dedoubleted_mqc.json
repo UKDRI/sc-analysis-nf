@@ -1,0 +1,9 @@
+{
+    "id": "s1_dedoubleted",
+    "parent_id": "doublet_predictions",
+    "parent_name": "Doublet predictions",
+    "parent_description": "Doublet predictions (test fixture).",
+    "section_name": "s1",
+    "plot_type": "html",
+    "data": "<p>3 of 100 cells removed</p>"
+}
