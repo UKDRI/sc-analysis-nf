@@ -26,6 +26,11 @@ groups:
   report_options: [qc_clustering, downstream, annotate]
   report_umap_color_options: [qc_clustering, downstream]
   multiqc_options: [qc_clustering]
+  downstream_options: [downstream]
+  marker_genes_options: [downstream]
+  enrichment_options: [downstream]
+  liana_options: [downstream]
+  marker_export_options: [downstream, differential_genes]
   plot_options: common
   generic_options: common
 

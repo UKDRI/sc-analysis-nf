@@ -30,8 +30,9 @@ The steps and tools of each stage are shown in [`docs/usage.md`](docs/usage.md) 
 > doublets, ambient RNA, filtering), CellTypist annotation, gene harmonisation, the merge of all
 > samples, normalisation, PCA, integration (scVI, Harmony, Seurat RPCA/CCA; Seurat for small to
 > medium datasets only, see [usage](docs/usage.md#integration)), scANVI label transfer, UMAP and
-> Leiden clustering, the QC and clustering report (Quarto) and MultiQC. The
-> other stages stop with "not yet ported" (exit code 1). The stages are added one by one; see
+> Leiden clustering, the QC and clustering report (Quarto) and MultiQC. `downstream` runs
+> marker genes (presto, COSG), g:Profiler enrichment, LIANA+ cell–cell communication, the marker
+> gene JSON and its report. The other stages stop with "not yet ported" (exit code 1). The stages are added one by one; see
 > [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Requirements

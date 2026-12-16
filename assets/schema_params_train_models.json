@@ -62,7 +62,7 @@
                 "save_intermediates": {
                     "type": "boolean",
                     "description": "Save intermediate files to the output directory",
-                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects). See the output documentation for the list.",
+                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects in qc_clustering, the marker, enrichment and LIANA+ fragments in downstream). See the output documentation for the list.",
                     "fa_icon": "fas fa-save"
                 }
             }

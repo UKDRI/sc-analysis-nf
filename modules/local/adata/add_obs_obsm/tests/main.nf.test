@@ -8,6 +8,8 @@ nextflow_process {
     tag "modules_local"
     tag "adata"
     tag "adata/add_obs_obsm"
+    tag "markers/presto"
+    tag "markers/cosg"
 
     // Base: tests/data/h5ad/SRR28679756_small.h5ad (300 cells). Fragments: the CellTypist
     // predictions for all 300 cells, and tests/data/h5ad/unify_input.h5ad, which holds the first 60
@@ -106,6 +108,122 @@ nextflow_process {
                 { assert adata.obs.get('synthetic_label').unique().toSorted() == ['TypeC'] },
                 { assert 'cell_type' in adata.obs.colnames },
                 { assert 'X_pca' in adata.obsm }
+            )
+        }
+    }
+
+    test("uns fragments") {
+
+        // Base: tests/data/h5ad/downstream_small.h5ad (300 cells, no uns entries). Fragments: the uns
+        // fragments of MARKERS_PRESTO (uns['rank_genes_groups_presto']) and MARKERS_COSG
+        // (uns['rank_genes_groups_cosg']), with the 300 cells and no obs columns or obsm keys
+
+        setup {
+            run("MARKERS_PRESTO") {
+                script "../../../markers/presto/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    """
+                }
+            }
+            run("MARKERS_COSG") {
+                script "../../../markers/cosg/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'test' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    input[2] = 1.0
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = MARKERS_PRESTO.out.h5ad.join(MARKERS_COSG.out.h5ad).map { meta, presto, cosg ->
+                    [ meta, file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true), [ presto, cosg ] ]
+                }
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def base = anndata("${projectDir}/tests/data/h5ad/downstream_small.h5ad")
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.n_vars == base.n_vars },
+                { assert adata.obs.colnames == base.obs.colnames },
+                { assert adata.obsm == base.obsm },
+                { assert adata.uns == ['rank_genes_groups_presto', 'rank_genes_groups_cosg'] as Set }
+            )
+        }
+    }
+
+    // tests/uns_base.h5ad, tests/uns_fragment_a.h5ad, tests/uns_fragment_b.h5ad
+    // (tests/make_uns_fixtures.py): 10 cells; the base has the uns entries 'entry' and 'base_only', both
+    // fragments 'entry' and 'new_entry', each {'source': <file>}. The values are read with jhdf
+    // (nft-anndata lists the uns keys only).
+
+    test("uns entries: the base's kept, the first fragment wins") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${moduleDir}/tests/uns_base.h5ad", checkIfExists: true),
+                    // in reverse order: the files are sorted by name
+                    [ file("${moduleDir}/tests/uns_fragment_b.h5ad", checkIfExists: true), file("${moduleDir}/tests/uns_fragment_a.h5ad", checkIfExists: true) ]
+                ])
+                """
+            }
+        }
+
+        then {
+            def uns_value = { key ->
+                new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf -> hdf.getDatasetByPath("uns/${key}").getData() }
+            }
+            assertAll(
+                { assert process.success },
+                { assert anndata(process.out.h5ad[0][1]).uns == ['entry', 'base_only', 'new_entry'] as Set },
+                { assert uns_value('entry/source') == 'base' },
+                { assert uns_value('base_only/source') == 'base' },
+                { assert uns_value('new_entry/source') == 'fragment_a' }
+            )
+        }
+    }
+
+    test("uns entries: overwrite") {
+
+        config "./overwrite.config"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${moduleDir}/tests/uns_base.h5ad", checkIfExists: true),
+                    [ file("${moduleDir}/tests/uns_fragment_b.h5ad", checkIfExists: true), file("${moduleDir}/tests/uns_fragment_a.h5ad", checkIfExists: true) ]
+                ])
+                """
+            }
+        }
+
+        then {
+            def uns_value = { key ->
+                new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf -> hdf.getDatasetByPath("uns/${key}").getData() }
+            }
+            assertAll(
+                { assert process.success },
+                // the base's entry is replaced by the first fragment's; an entry only the base has stays
+                { assert uns_value('entry/source') == 'fragment_a' },
+                { assert uns_value('base_only/source') == 'base' },
+                { assert uns_value('new_entry/source') == 'fragment_a' }
             )
         }
     }

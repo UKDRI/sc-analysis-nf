@@ -1,0 +1,179 @@
+nextflow_process {
+
+    name "Test Process MARKERS_COMBINE"
+    script "../main.nf"
+    process "MARKERS_COMBINE"
+
+    tag "modules"
+    tag "modules_local"
+    tag "markers"
+    tag "markers/combine"
+    tag "markers/presto"
+    tag "markers/cosg"
+
+    // The fragments come from MARKERS_PRESTO and MARKERS_COSG on tests/data/h5ad/downstream_small.h5ad
+    // (300 cells, obs leiden with 4 clusters). The output is an uns fragment with the 300 cells and
+    // uns['rank_genes_groups'], whose fields and params are read with jhdf (nft-anndata lists the uns
+    // keys only). No COSG-dependent values are snapshotted: they can differ in the last digits between
+    // conda and the containers (BLAS).
+
+    test("presto and COSG, ranked by AUC (rank_by unset)") {
+
+        setup {
+            run("MARKERS_PRESTO") {
+                script "../../presto/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    """
+                }
+            }
+            run("MARKERS_COSG") {
+                script "../../cosg/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    input[2] = 1.0
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = MARKERS_PRESTO.out.h5ad.join(MARKERS_COSG.out.h5ad).map { meta, presto, cosg -> [ meta, [ presto, cosg ] ] }
+                input[1] = ''
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def rgg = { closure ->
+                new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf -> closure(hdf.getByPath('uns/rank_genes_groups')) }
+            }
+            def rgg_value = { key -> rgg { entry -> entry.getDatasetByPath(key).getData() } }
+            def rgg_fields = rgg { entry -> entry.getChildren().keySet() as List }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.n_vars == 0 },
+                { assert adata.uns == ['rank_genes_groups'] as Set },
+                // presto's statistics with COSG's scores, ordered by AUC
+                { assert ['names', 'scores', 'logfoldchanges', 'pvals', 'pvals_adj', 'auc', 'cosg_scores', 'pts', 'pts_rest', 'params'].every { key -> key in rgg_fields } },
+                { assert rgg_value('params/methods') == 'presto,cosg' },
+                { assert rgg_value('params/ranked_by') == 'auc' },
+                { assert rgg_value('params/sources') == 'rank_genes_groups_presto,rank_genes_groups_cosg' },
+                { assert rgg_value('params/groupby') == 'leiden' },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    // the top gene of each cluster by AUC
+                    rgg_value('names').collectEntries { group, genes -> [ (group): genes[0] ] },
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("presto only: a copy") {
+
+        setup {
+            run("MARKERS_PRESTO") {
+                script "../../presto/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = MARKERS_PRESTO.out.h5ad.map { meta, presto -> [ meta, [ presto ] ] }
+                input[1] = 'auc'
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def rgg_value = { key ->
+                new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf -> hdf.getDatasetByPath("uns/rank_genes_groups/${key}").getData() }
+            }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.uns == ['rank_genes_groups'] as Set },
+                { assert rgg_value('params/sources') == 'rank_genes_groups_presto' },
+                { assert rgg_value('params/methods') == 'presto' },
+                { assert rgg_value('params/ranked_by') == 'auc' }
+            )
+        }
+    }
+
+    test("COSG only, ranked by AUC") {
+
+        setup {
+            run("MARKERS_COSG") {
+                script "../../cosg/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    input[2] = 1.0
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = MARKERS_COSG.out.h5ad.map { meta, cosg -> [ meta, [ cosg ] ] }
+                input[1] = 'auc'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                // the value is only in the runtime message (the rendered script has {rank_by})
+                { assert process.stderr.any { line -> line.contains("ValueError: rank_by is 'auc', but there are no presto results") } }
+            )
+        }
+    }
+
+    test("presto and COSG - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'downstream' ],
+                    [
+                        file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true),
+                        file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true)
+                    ]
+                ])
+                input[1] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

@@ -1,0 +1,52 @@
+{
+    "valid input - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_small.h5ad:md5,aef843318aa9972f9c2cb202cba006b8"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,14c383c0a23745778a5bf325a0290c2d"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_small.h5ad:md5,aef843318aa9972f9c2cb202cba006b8"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,14c383c0a23745778a5bf325a0290c2d"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T14:23:14.603087",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "valid input: passed through": {
+        "content": [
+            "downstream_small.h5ad",
+            {
+                "ADATA_CHECKINPUT": {
+                    "anndata": "0.12.2",
+                    "h5py": "3.13.0",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T14:22:52.652148",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

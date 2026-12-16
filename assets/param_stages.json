@@ -234,6 +234,59 @@
         "multiqc_methods_description": [
             "qc_clustering"
         ],
+        "selected_clustering": [
+            "downstream"
+        ],
+        "species": [
+            "downstream"
+        ],
+        "markers_method": [
+            "downstream"
+        ],
+        "markers_rank_by": [
+            "downstream"
+        ],
+        "markers_key": [
+            "downstream"
+        ],
+        "markers_min_auc": [
+            "downstream"
+        ],
+        "markers_cosg_mu": [
+            "downstream"
+        ],
+        "markers_n_top": [
+            "downstream"
+        ],
+        "markers_pct_nz": [
+            "downstream"
+        ],
+        "markers_min_logfc": [
+            "downstream"
+        ],
+        "markers_min_cosg_score": [
+            "downstream"
+        ],
+        "enrich_min_in_group_fraction": [
+            "downstream"
+        ],
+        "enrich_min_fold_change": [
+            "downstream"
+        ],
+        "enrich_max_out_group_fraction": [
+            "downstream"
+        ],
+        "ortholog_hcop_directory": [
+            "downstream"
+        ],
+        "markers_sep": [
+            "downstream",
+            "differential_genes"
+        ],
+        "report_table_row_limit": [
+            "downstream",
+            "differential_genes"
+        ],
         "figure_width": [
             "qc_clustering",
             "downstream",

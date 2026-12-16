@@ -1,0 +1,166 @@
+nextflow_process {
+
+    name "Test Process ADATA_CHECKINPUT"
+    script "../main.nf"
+    process "ADATA_CHECKINPUT"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/checkinput"
+
+    // tests/data/h5ad/downstream_small.h5ad (make_downstream_fixtures.py): 300 cells, obs leiden with 4
+    // clusters and label with one group, obsm X_pca, X_scvi, X_umap_pca, X_umap_scvi, X_umap.
+    // tests/data/h5ad/unify_input.h5ad has duplicated var names and obs cell_type with 5 groups.
+    // The messages name the staged file, which only the runtime message holds (the rendered script
+    // has the placeholder {h5ad}).
+
+    test("valid input: passed through") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                // as given and without the X_ prefix
+                input[2] = 'X_umap_pca,umap_scvi'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.h5ad[0][1]).md5 == path("${projectDir}/tests/data/h5ad/downstream_small.h5ad").md5 },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("missing obs column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'not_a_column'
+                input[2] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKINPUT: downstream_small.h5ad has no obs column 'not_a_column' (--selected_clustering)") } }
+            )
+        }
+    }
+
+    test("one group") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'label'
+                input[2] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKINPUT: adata.obs['label'] (--selected_clustering) has 1 group(s) with cells (unknown)") } }
+            )
+        }
+    }
+
+    test("'/' in group labels") {
+
+        // tests/slash_groups.h5ad (tests/make_fixtures.py): obs cell_type with the groups T/NK, B and
+        // Myeloid/DC
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${moduleDir}/tests/slash_groups.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKINPUT: the group label(s) Myeloid/DC, T/NK of adata.obs['cell_type'] (--selected_clustering) contain '/'") } }
+            )
+        }
+    }
+
+    test("duplicated var names") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKINPUT: the var names of unify_input.h5ad are not unique") } }
+            )
+        }
+    }
+
+    test("missing obsm key") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                input[2] = 'X_umap_pca,X_umap_harmony'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKINPUT: obsm key(s) not in downstream_small.h5ad: X_umap_harmony;") } }
+            )
+        }
+    }
+
+    test("valid input - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                input[2] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

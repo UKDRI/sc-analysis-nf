@@ -1,0 +1,70 @@
+name: "liana_rankaggregate"
+description: |
+  Cell-cell communication with LIANA+ rank aggregate (li.mt.rank_aggregate) on the consensus
+  ligand-receptor resource bundled with liana (no download), on the log-normalised values in X
+  grouped by obs_key. For mouse data the resource is translated with the HCOP ortholog table
+  (mappings supported by at least 3 sources, one-to-one). Writes an uns fragment (the input's obs
+  index, no X) with uns['liana_res'] for ADATA_ADD_OBS_OBSM; when LIANA+ finds no interaction, a
+  warning and an empty liana_res with the result columns. Fails with fewer than 2 groups or when no
+  gene of the resource is in the data.
+keywords:
+  - cell-cell communication
+  - ligand-receptor
+  - liana
+  - single-cell
+tools:
+  - liana:
+      description: LIANA+, an all-in-one framework for cell-cell communication inference
+      homepage: https://github.com/saezlab/liana-py
+      documentation: https://liana-py.readthedocs.io
+      tool_dev_url: https://github.com/saezlab/liana-py
+      doi: 10.1038/s41556-024-01469-w
+      licence: ["GPL-3.0-only"]
+      identifier: ""
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'downstream' ]` (`[<project_name>_]downstream`)
+    - h5ad:
+        type: file
+        description: Object with log-normalised values in X (only X, obs and var are read)
+        pattern: "*.h5ad"
+  - obs_key:
+      type: string
+      description: obs column to group by (--selected_clustering)
+  - species:
+      type: string
+      description: human or mouse (--species)
+  - hcop_dir:
+      type: directory
+      description: |
+        Directory with human_<species>_hcop_fifteen_column.txt.gz from
+        https://www.genenames.org/download/hcop/tsv/ (--ortholog_hcop_directory); [] for human
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - ${prefix}.h5ad:
+          type: file
+          description: uns fragment with the input's obs index, no X, uns['liana_res']
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

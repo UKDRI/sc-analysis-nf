@@ -1,0 +1,54 @@
+{
+    "all results - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,757b6b9a306fa14cbccbeb7cb7dfa67b"
+                ],
+                "html": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,757b6b9a306fa14cbccbeb7cb7dfa67b"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T14:31:21.695357",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "all results, default parameters": {
+        "content": [
+            "downstream_report.html",
+            {
+                "REPORT_DOWNSTREAM": {
+                    "quarto": "1.9.38",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "anndata": "0.12.2",
+                    "liana": "1.6.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T14:30:38.113019",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

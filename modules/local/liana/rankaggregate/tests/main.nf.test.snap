@@ -1,0 +1,54 @@
+{
+    "human - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_liana.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,128db4a70d7a272ea61df0c69ee6cb0f"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_liana.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,128db4a70d7a272ea61df0c69ee6cb0f"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T14:26:17.118656",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "human": {
+        "content": [
+            "downstream_liana.h5ad",
+            {
+                "LIANA_RANKAGGREGATE": {
+                    "anndata": "0.12.2",
+                    "liana": "1.6.1",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T14:24:47.462523",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

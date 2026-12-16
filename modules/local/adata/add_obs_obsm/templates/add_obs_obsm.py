@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Add the obs columns and obsm entries of fragment h5ad files to a base object, by cell name.
+"""Add the obs columns, obsm entries and top-level uns entries of fragment h5ad files to a base object,
+by cell name.
 
 Port of the fork's ADATA_ADD_OBS_OBSM with the same computation. Changes: the fragments' obs and
 obsm are read with anndata.io.read_elem instead of whole files; without fragments the base is
 passed through unchanged (the fork failed); the fork's ext.obs_prefixes, ext.obsm_keys and
 ext.remove_unused_categories (and the TSV of the copied columns), which only --stage annotate
-uses, are not ported yet: every obs column and obsm key is copied.
+uses, are not ported yet: every obs column and obsm key is copied. uns fragments (DESIGN §6, step 6):
+the fragments' top-level uns entries are copied too (downstream's marker, enrichment and LIANA+
+results), under the same rules as obs and obsm (the first file wins, ext.overwrite replaces the
+base's); an uns fragment carries the base's full obs index, so it removes no cells.
 """
 
 import platform
@@ -25,8 +29,8 @@ if "${base}" == "${prefix}.h5ad":
     raise ValueError("ADATA_ADD_OBS_OBSM: input and output are both named ${prefix}.h5ad; set a different ext.prefix")
 
 prefix = "${prefix}"
-# Per-call setting (task.ext.overwrite): replace obs columns and obsm keys the base already has
-# (default: keep the base's)
+# Per-call setting (task.ext.overwrite): replace obs columns, obsm keys and uns entries the base
+# already has (default: keep the base's)
 overwrite = "${task.ext.overwrite ?: false}" == "true"
 
 # Folder the process stages the fragments into (stageAs: 'add/*')
@@ -61,13 +65,15 @@ if not add_files:
 
 adata = ad.read_h5ad("${base}")
 
-# obs columns and obsm entries to copy from each file, with its cell names; only obs and obsm are
-# read from the fragments
+# obs columns, obsm entries and uns entries to copy from each file, with its cell names; only obs,
+# obsm and uns are read from the fragments
 to_add = []
+add_uns = {}
 for add_file in add_files:
     with h5py.File(add_file, "r") as f:
         add_obs = read_elem(f["obs"])
         add_obsm = read_elem(f["obsm"]) if "obsm" in f else {}
+        add_uns[add_file] = read_elem(f["uns"]) if "uns" in f else {}
     add_obsnames = [str(bc) for bc in add_obs.index]
     to_add.append((add_file, add_obs, add_obsm, add_obsnames))
 
@@ -118,9 +124,23 @@ for add_file, add_obs, add_obsm, add_obsnames in to_add:
         adata.obsm[emb] = value
         added_obsm[emb] = add_file
 
+# top-level uns entries, not tied to cells
+added_uns = {}
+for add_file in add_files:
+    for key, value in add_uns[add_file].items():
+        if key in added_uns:
+            warn(f"uns entry '{key}' is in {added_uns[key]} and {add_file}; keeping the one from {added_uns[key]}.")
+            continue
+        if key in adata.uns:
+            if not overwrite:
+                continue
+            replaced.append(f"uns['{key}']")
+        adata.uns[key] = value
+        added_uns[key] = add_file
+
 if replaced:
     warn(f"replaced {len(replaced)} existing entries of the base object: {', '.join(replaced)}")
-print(f"Added {len(added_obs)} obs columns and {len(added_obsm)} obsm keys to {adata.n_obs} cells.")
+print(f"Added {len(added_obs)} obs columns, {len(added_obsm)} obsm keys and {len(added_uns)} uns entries to {adata.n_obs} cells.")
 
 adata.write_h5ad(f"{prefix}.h5ad")
 

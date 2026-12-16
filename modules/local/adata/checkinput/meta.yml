@@ -1,0 +1,55 @@
+name: "adata_checkinput"
+description: |
+  Checks the input object of --stage downstream before any analysis and passes it through
+  unchanged. Reads only what it checks (h5py and anndata.io.read_elem). Fails with a clear message
+  when the object has no X, when obs has no column obs_key or the column has fewer than 2 groups
+  with cells or a group label containing '/' (anndata refuses it in the keys of the marker results),
+  when the var names are not unique (COSG matches its scores by gene name), or when an
+  obsm key of obsm_keys is missing (given as X_<name> or <name>).
+keywords:
+  - anndata
+  - validation
+  - single-cell
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:anndata
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'downstream' ]` (`[<project_name>_]downstream`)
+    - h5ad:
+        type: file
+        description: The stage input, a stage 1 object (h5ad)
+        pattern: "*.h5ad"
+  - obs_key:
+      type: string
+      description: obs column the analysis groups by (--selected_clustering)
+  - obsm_keys:
+      type: string
+      description: obsm keys that must exist, comma-separated, or '' for none
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - h5ad:
+          type: file
+          description: The input object, passed through once it is checked
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

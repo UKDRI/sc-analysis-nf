@@ -1,0 +1,59 @@
+{
+    "presto and COSG - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_markers.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,748a2da8441a750ee7b7eebd21b46d3b"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_markers.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,748a2da8441a750ee7b7eebd21b46d3b"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T15:15:17.920443",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "presto and COSG, ranked by AUC (rank_by unset)": {
+        "content": [
+            "downstream_markers.h5ad",
+            {
+                "0": "H1-4",
+                "1": "IGHM",
+                "2": "CD74",
+                "3": "VIM"
+            },
+            {
+                "MARKERS_COMBINE": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T15:14:33.332333",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

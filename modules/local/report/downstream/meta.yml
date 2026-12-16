@@ -1,0 +1,106 @@
+name: "report_downstream"
+description: |
+  Quarto HTML report of the downstream stage: cells per sample, CellTypist and scANVI labels, the
+  clusters (on the plotting UMAP and the comparison UMAPs, with the label overlap per cluster),
+  requested UMAP colourings, the marker tables of markers_key (with a dot plot, column filters and
+  the per-method entries listed), the g:Profiler enrichment per cluster and the LIANA+ interactions
+  (dot plots and tables), with the citations of the tools that ran (citation_tools input) and of the
+  stage 1 tools whose results it shows (CellTypist and scANVI labels, Leiden clusters, scVI, Harmony
+  and Seurat UMAPs, judged from the object). Per-method marker entries that the combined table was not
+  built from in this run are labelled as from an earlier run. A plot or
+  section whose keys are missing from the object is skipped with a note; an empty liana_res and the
+  enrichment notes (failed query, no genes) are shown. The report template is a process input,
+  rendered in the work directory.
+keywords:
+  - report
+  - quarto
+  - marker genes
+  - single-cell
+tools:
+  - quarto:
+      description: An open-source scientific and technical publishing system
+      homepage: https://quarto.org
+      documentation: https://quarto.org/docs/guide/
+      tool_dev_url: https://github.com/quarto-dev/quarto-cli
+      licence: ["MIT"]
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+  - liana:
+      description: LIANA+, an all-in-one framework for cell-cell communication inference (dot plots)
+      homepage: https://github.com/saezlab/liana-py
+      documentation: https://liana-py.readthedocs.io
+      tool_dev_url: https://github.com/saezlab/liana-py
+      doi: 10.1038/s41556-024-01469-w
+      licence: ["GPL-3.0-only"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'downstream' ]` (`[<project_name>_]downstream`)
+    - h5ad:
+        type: file
+        description: The published stage object, opened backed
+        pattern: "*.h5ad"
+  - qmd:
+      type: file
+      description: The report template (templates/downstream.qmd of this module)
+      pattern: "*.qmd"
+  - clustering:
+      type: string
+      description: obs column of the clustering (--selected_clustering)
+  - markers_key:
+      type: string
+      description: uns entry of the marker tables (--markers_key)
+  - table_row_limit:
+      type: integer
+      description: Rows per table (--report_table_row_limit)
+  - umap_for_plots:
+      type: string
+      description: obsm key of the UMAP the plots use (e.g. `X_umap`); a missing key gets a note
+  - umap_color_by:
+      type: string
+      description: |
+        obs columns to colour the requested UMAPs by, comma-separated, or '' for none; a missing
+        column gets a note
+  - umap_color_by_embeddings:
+      type: string
+      description: |
+        obsm keys of the UMAPs to compare, comma-separated, or '' for every X_umap_* key of the
+        object except X_umap; a missing key gets a note
+  - max_celltype_labels:
+      type: integer
+      description: |
+        Number of predicted labels coloured per label column; the labels with fewer cells are
+        grouped as 'other'
+  - citation_tools:
+      type: string
+      description: |
+        Tools of this run cited, comma-separated keys (scanpy, presto, cosg, gprofiler, liana; also
+        leiden, celltypist, scanvi, scvi, harmony, seurat); unknown keys are ignored. The stage 1 tools
+        whose results the report shows are cited whether listed or not
+output:
+  html:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - ${prefix}.html:
+          type: file
+          description: The HTML report
+          pattern: "*.html"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

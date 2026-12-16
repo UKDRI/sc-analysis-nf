@@ -14,6 +14,7 @@
 */
 
 include { QC_CLUSTERING           } from './workflows/qc_clustering'
+include { DOWNSTREAM              } from './workflows/downstream'
 include { CUSTOM_WRITEFILE        } from './modules/local/custom/writefile'
 include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_sc_analysis_pipeline'
 include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_sc_analysis_pipeline'
@@ -118,6 +119,33 @@ params {
     multiqc_logo: String?
     multiqc_methods_description: String?
 
+    // Downstream options
+    selected_clustering: String
+    species: String
+
+    // Marker gene options
+    markers_method: String
+    markers_rank_by: String?
+    markers_key: String
+    markers_min_auc: Float
+    markers_cosg_mu: Float
+    markers_n_top: Integer
+    markers_pct_nz: Float
+    markers_min_logfc: Float
+    markers_min_cosg_score: Float?
+
+    // Gene set enrichment options
+    enrich_min_in_group_fraction: Float
+    enrich_min_fold_change: Float
+    enrich_max_out_group_fraction: Float
+
+    // LIANA+ options
+    ortholog_hcop_directory: String?
+
+    // Marker JSON and report table options
+    markers_sep: String
+    report_table_row_limit: Integer
+
     // Plot options
     figure_width: Float?
     figure_height: Float?
@@ -173,7 +201,17 @@ workflow {
             umap_color_by_embeddings: params.umap_color_by_embeddings,
         ]
         : [:]
-    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks
+    def downstream_checks = params.stage == 'downstream'
+        ? [
+            markers_method: params.markers_method,
+            markers_rank_by: params.markers_rank_by,
+            markers_min_cosg_score: params.markers_min_cosg_score,
+            markers_key: params.markers_key,
+            species: params.species,
+            ortholog_hcop_directory: params.ortholog_hcop_directory,
+        ]
+        : [:]
+    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks + downstream_checks
     init = PIPELINE_INITIALISATION(
         params.version,
         params.validate_params,
@@ -245,6 +283,11 @@ workflow {
     ch_multiqc_report       = channel.empty()
     ch_multiqc_data         = channel.empty()
     ch_multiqc_plots        = channel.empty()
+    ch_markers_h5ad         = channel.empty()
+    ch_enrichment_h5ad      = channel.empty()
+    ch_liana_h5ad           = channel.empty()
+    ch_downstream_h5ad      = channel.empty()
+    ch_markers_json         = channel.empty()
     ch_versions             = channel.empty()
 
     if (params.stage == 'qc_clustering') {
@@ -351,7 +394,42 @@ workflow {
         ch_versions             = qc_clustering.versions
     }
     else if (params.stage == 'downstream') {
-        error("Stage 'downstream' is not yet ported")
+        downstream = DOWNSTREAM(
+            params.input,
+            params.selected_clustering,
+            params.species,
+            params.ortholog_hcop_directory,
+            params.markers_method,
+            params.markers_rank_by,
+            params.markers_key,
+            params.markers_cosg_mu,
+            [
+                min_auc: params.markers_min_auc,
+                n_top: params.markers_n_top,
+                pct_nz: params.markers_pct_nz,
+                min_logfc: params.markers_min_logfc,
+                min_cosg_score: params.markers_min_cosg_score,
+                sep: params.markers_sep,
+            ],
+            [
+                min_in_group_fraction: params.enrich_min_in_group_fraction,
+                min_fold_change: params.enrich_min_fold_change,
+                max_out_group_fraction: params.enrich_max_out_group_fraction,
+            ],
+            params.project_name,
+            params.report_table_row_limit,
+            params.report_max_celltype_labels,
+            params.umap_for_plots,
+            params.umap_color_by,
+            params.umap_color_by_embeddings,
+        )
+        ch_markers_h5ad    = downstream.markers_h5ad
+        ch_enrichment_h5ad = downstream.enrichment_h5ad
+        ch_liana_h5ad      = downstream.liana_h5ad
+        ch_downstream_h5ad = downstream.downstream_h5ad
+        ch_markers_json    = downstream.markers_json
+        ch_report          = downstream.report
+        ch_versions        = downstream.versions
     }
     else if (params.stage == 'differential_genes') {
         error("Stage 'differential_genes' is not yet ported")
@@ -417,6 +495,11 @@ workflow {
     multiqc_report       = ch_multiqc_report
     multiqc_data         = ch_multiqc_data
     multiqc_plots        = ch_multiqc_plots
+    markers_h5ad         = ch_markers_h5ad
+    enrichment_h5ad      = ch_enrichment_h5ad
+    liana_h5ad           = ch_liana_h5ad
+    downstream_h5ad      = ch_downstream_h5ad
+    markers_json         = ch_markers_json
     versions             = ch_versions
     params_dump          = params_dump.file
 }
@@ -546,7 +629,7 @@ output {
     qc_clustering_h5ad {
         path '.'
     }
-    // the QC and clustering report, [<project_name>_]qc_clustering_report.html
+    // the stage's Quarto report, [<project_name>_]<stage>_report.html (qc_clustering, downstream)
     report {
         path 'report'
     }
@@ -559,6 +642,30 @@ output {
     }
     multiqc_plots {
         path 'multiqc'
+    }
+
+    // downstream: intermediates (--save_intermediates), the uns fragments
+    markers_h5ad {
+        path 'downstream/markers'
+        enabled params.save_intermediates
+    }
+    enrichment_h5ad {
+        path 'downstream/enrichment'
+        enabled params.save_intermediates
+    }
+    liana_h5ad {
+        path 'downstream/liana'
+        enabled params.save_intermediates
+    }
+
+    // downstream: results. The stage's result, [<project_name>_]downstream.h5ad, and the markers
+    // JSON, [<project_name>_]downstream_markers.json.gz, at the top of the output directory; the
+    // report under report/ (the report output above)
+    downstream_h5ad {
+        path '.'
+    }
+    markers_json {
+        path '.'
     }
 
     // every stage

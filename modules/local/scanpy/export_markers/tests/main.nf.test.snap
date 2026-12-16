@@ -1,0 +1,87 @@
+{
+    "presto entry": {
+        "content": [
+            "downstream_markers.json.gz",
+            {
+                "genes--cluster--0": [
+                    "H1-4",
+                    "NCL",
+                    "HNRNPA2B1",
+                    "PDCD4",
+                    "HLA-DPB1"
+                ],
+                "genes--cluster--1": [
+                    "IGHM",
+                    "IGL",
+                    "LOC105377015",
+                    "ND6",
+                    "SMARCA5-AS1",
+                    "H4C15"
+                ],
+                "genes--cluster--2": [
+                    "CD74"
+                ],
+                "genes--cluster--3": [
+                    "VIM",
+                    "PSAP",
+                    "ITGB2",
+                    "H4C15",
+                    "VCAN",
+                    "PECAM1",
+                    "IFNGR2",
+                    "SHBG",
+                    "MAP3K2-DT",
+                    "LRP1",
+                    "SMARCA5-AS1",
+                    "NAMPT"
+                ]
+            },
+            {
+                "SCANPY_EXPORT_MARKERS": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T14:28:38.248867",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "presto entry - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_markers.json.gz:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,97487bc2aaa2a4b3e8b0b2f9b0f057bd"
+                ],
+                "json": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_markers.json.gz:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,97487bc2aaa2a4b3e8b0b2f9b0f057bd"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T14:29:09.915466",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}
