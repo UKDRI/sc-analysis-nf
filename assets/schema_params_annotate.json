@@ -62,7 +62,7 @@
                 "save_intermediates": {
                     "type": "boolean",
                     "description": "Save intermediate files to the output directory",
-                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects). See the output documentation for the list.",
+                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects in qc_clustering, the marker, enrichment and LIANA+ fragments in downstream). See the output documentation for the list.",
                     "fa_icon": "fas fa-save"
                 }
             }
@@ -125,7 +125,7 @@
                     "type": "string",
                     "pattern": "^X_[A-Za-z0-9_]+$",
                     "description": "UMAP (obsm key) of the report's default plots and clusters; unset uses X_umap",
-                    "help_text": "Unset (the default), the report uses `X_umap`, the UMAP of the neighbour graph Leiden clustered on (`--cluster_neighbors`). In qc_clustering, the UMAPs built are `X_umap`, `X_umap_pca` and, for each integration method, `X_umap_scvi`, `X_umap_harmony` or `X_umap_seurat_<method>` (`--seurat_integration_method`); a UMAP that the run does not build stops qc_clustering at the start, with a message listing the UMAPs that are built.",
+                    "help_text": "Unset (the default), the report uses `X_umap`, in qc_clustering's output the UMAP of the graph Leiden clustered on (`--cluster_neighbors`). In qc_clustering, the UMAPs built are `X_umap`, `X_umap_pca` and, for each integration method, `X_umap_scvi`, `X_umap_harmony` or `X_umap_seurat_<method>` (`--seurat_integration_method`); a UMAP that the run does not build stops qc_clustering at the start, with a message listing the UMAPs that are built. In downstream, the UMAP must be in the input; a missing one stops the run at its first step.",
                     "fa_icon": "fas fa-map"
                 }
             }

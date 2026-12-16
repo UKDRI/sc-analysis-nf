@@ -111,6 +111,17 @@ special stages may be added.
     columns common to all samples).
   Each later stage checks at the start that the keys it needs are present, with a clear error if
   not.
+- **`downstream` adds** (step 6; user decisions 2026-12-16), to the stage 1 object:
+  - uns `rank_genes_groups_presto` (presto: AUC, p-values, logFC, pts) and
+    `rank_genes_groups_cosg` (COSG scores, logFC, pts), one per method that ran, each with its own
+    `params`;
+  - uns `rank_genes_groups`: the combined table built once from them (`MARKERS_COMBINE`),
+    ordered by `--markers_rank_by`, its `params` naming the sources and the ranking;
+  - uns `enrich_gprofiler` (`params`, `results` per group) from the entry named by
+    `--markers_key`;
+  - uns `liana_res` (empty, with a warning, when LIANA finds no interaction);
+  - the markers JSON `[<project_name>_]downstream_markers.json.gz`, from the `--markers_key`
+    entry.
 - **Adding a special stage**: a `workflows/<stage>.nf`, a branch in `main.nf`, its parameter
   group(s) mapped in `assets/param_stages.yml` (§5), its pipeline test, docs. It reads and writes
   the same AnnData contract where it consumes or produces stage objects.
@@ -134,8 +145,9 @@ test, through a normal feature branch.
 | Integration | **scVI** (incl. reference mapping with `--scvi_model`), **Harmony** (user decision 2026-12-11), **Seurat RPCA / CCA** (Seurat v5 `IntegrateLayers`; user decisions 2026-12-11 / 2026-12-14) | `scvitools/scvi`, `scanpy/harmony`, `anndata/to_seurat` + `seurat/normalize` + `seurat/integratelayers` | scVI is the default; Harmony and Seurat branch off the stage's PCA object; Seurat normalises with SCTransform (default, used only inside the integration, not stored) or reuses the stage's log-normalisation; Seurat suits small to medium datasets (R's sparse-matrix limit, dense residuals) |
 | Clustering | **Leiden** | `scanpy/leiden` | |
 | Cell type annotation | **CellTypist**, **scANVI** | `celltypes/celltypist`, `scvitools/scanvi` | scANVI is label transfer with a pre-trained model (`--scanvi_model`) only, not an integration method (user decision 2026-12-11) |
-| Marker genes | **presto**, **COSG** | `markers/{presto,cosg}`, `scanpy/export_markers` | |
-| Enrichment | g:Profiler via scanpy | `scanpy/enrich` | needs internet |
+| Downstream input check | | new `adata/checkinput` | the stage 1 object's keys, before any analysis |
+| Marker genes | **presto**, **COSG** | `markers/{presto,cosg}`, new `markers/combine`, `scanpy/export_markers` | one uns entry per method plus a combined table (§2) |
+| Enrichment | g:Profiler via scanpy | `scanpy/enrich` | needs internet; decoupler (ORA, GSEA) planned (§12) |
 | Cell–cell communication | **LIANA+** rank aggregate | `liana/rankaggregate` | HCOP orthologs for non-human |
 | Pseudobulk DE | decoupler + **PyDESeq2** | `decoupler/{pseudobulk,filter_pseudobulk}`, `adata/splitcol`, `pydeseq2/{differential_genes,report,export_markers}` | |
 | Model training | CellTypist, scANVI | `adata/trainsplit`, `celltypes/{celltypist_train,celltypist,evaluate}`, `scanpy/hvgs`, `scvitools/{scvi,scanvi}` | |
@@ -472,6 +484,7 @@ Renamed or changed:
 | `--name` fallbacks (`stage`, `scdownstream`, `markers`, `reference`) | as in §2: no prefix when unset; `project_name` = stage name; model name `reference` | no "scdownstream"; no doubled names |
 | `help` boolean | `help` `String?`, default null, config-only | `--help <param>` must work (§5.1) |
 | number params (integer or number in the schema, BigDecimal in Groovy) | `Float`, schema defaults with a decimal point | the typed params block; `Double` / `BigDecimal` can't be declared (§5.1) |
+| `--markers_uns_key` (read only by the marker export; presto, COSG and enrichment hard-coded `rank_genes_groups`) | `--markers_key`: enum `rank_genes_groups` (default, the combined table), `rank_genes_groups_presto`, `rank_genes_groups_cosg`; names the entry enrichment, the markers JSON and the report tables read | one uns entry per method plus the combined table (§2; user decision 2026-12-16) |
 | `markers_sep` in the downstream group | common to `downstream` and `differential_genes` | used by both |
 | `species` documented for qc_clustering | `downstream` only | only read there |
 | `pca_n_comps` / `neighbors_n_pcs` checked in every stage | `qc_clustering` only | only used there |
@@ -493,7 +506,11 @@ go):
   warning, `--train_label_col` required;
 - `validateAnnotateParameters`: `--celltypist_model` or `--scanvi_model` required; the scANVI model
   is a `model.pt` file; `annotate_subset_col` and `annotate_subset_values` go together;
-- `validateMarkersParameters` (downstream);
+- `validateMarkersParameters` (downstream): `--markers_method` names presto and/or COSG,
+  `--markers_rank_by auc` needs presto, `cosg` needs COSG, `--markers_min_cosg_score` needs COSG;
+  new with step 6: `--markers_key` must be an entry the run writes (`rank_genes_groups_presto`
+  needs presto, `rank_genes_groups_cosg` needs COSG), and `--species mouse` needs
+  `--ortholog_hcop_directory`;
 - `validateInputSamplesheet`: replaced by `filtered` being required in the samplesheet schema.
 
 **New checks** (deviation from the fork, which had none): `--input` and `--outdir` in every
@@ -552,7 +569,10 @@ AN = `annotate`.
   next step needs it) or a slim **fragment** h5ad holding its new obs columns and obsm entries,
   with empty `X`. A fragment may cover a subset of the base's cells and genes (e.g. scVI runs on
   the HVGs after zero-count cells are removed). var/obsp/uns fragments are added only when a
-  consumer needs one, with a change to the merge module.
+  consumer needs one, with a change to the merge module. **uns fragments** (step 6, user
+  decision 2026-12-16): downstream's marker, enrichment and LIANA steps write fragments holding
+  their top-level uns entry and the input's full obs index (they remove no cells);
+  `ADATA_ADD_OBS_OBSM` copies their uns entries, with `ext.overwrite` applying to uns too.
 - **Parity rule for fragments**: a fragment carries every obs/obsm entry the fork's merge copied
   into the output (the fork merges the tool's full output without key filters). Dropping one
   (e.g. the unused `X_emb`, scvi-tools' `_scvi_batch` / `_scvi_labels`) is a listed change in §9.
@@ -860,6 +880,11 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | `SEURAT_INTEGRATION` (one module): Seurat v4 anchors (`FindIntegrationAnchors` / `IntegrateData`), always CCA, SCTransform on all genes of the whole object read into R, the whole object written back with `obsm["X_emb"]`, which never reaches the output | the `SEURAT_INTEGRATION` subworkflow (user decisions 2026-12-11 / 2026-12-14): `ANNDATA_TO_SEURAT` (reads the stage HVGs' counts and log data, `X_pca`, the batch and the per-cell totals over all genes into a Seurat object, independent of the normalisation) → RDS (§6) → `SEURAT_NORMALIZE` (split by batch; SCTransform v2 on the HVG counts with the all-gene totals as its covariate, or the stage's log-normalised HVGs and `X_pca` with `--seurat_normalization_method lognormalize`; `--seurat_seed`) → RDS → `SEURAT_INTEGRATELAYERS` (Seurat v5 `IntegrateLayers`, `--seurat_integration_method rpca` (default) or `cca`). R reads only the elements it needs; the result is a fragment with `X_seurat_<method>`, with its own graph and UMAP. With SCTransform, cells without counts on the HVGs are removed (as for scVI); a batch of 30 cells or fewer (Seurat's `k.score`) or too small for `--seurat_k_weight` / `--seurat_dims`, or counts beyond R's sparse-matrix limit (checked by `ANNDATA_TO_SEURAT` before loading), stop the run before normalisation with a clear message; too few anchor cells for `k.weight` stop the integration step with one. Changes results (the fork's Seurat output was unused) |
 | QC report (`scanpy/report` `SCANPY_GENERATE_REPORT_QC`, `scdownstream_qc_clustering_report.qmd`): plot cells use QC and doublet columns, `X_pca` and `uns` entries without checking them (`--doublet_detection none` fails the render); the Clusters section is hard-wired to `X_umap_scvi`; only PCA and scVI UMAPs are known; "scdownstream" in the title and citation | `REPORT_QC_CLUSTERING` (`report/qc_clustering`, step 5; user decisions 2026-12-15): a missing key skips its plot or section with a note; Clusters on `--umap_for_plots`; the comparison UMAPs are every UMAP built (Harmony and Seurat included); CellTypist and scANVI labels in their own sections (#39 is already fixed in the fork's QC report: it selects `celltypist:` and `scanvi:`); no scANVI UMAP; tools cited from the run's tool list, the same list as the MultiQC methods description (incl. decontX from the per-sample runs). Computation unchanged |
 | MultiQC: `report_section_order` keys that match no section (`QC plots`, `merged`, `scvi`, …) while the real sections (scrublet, doublet removal, upset) are unordered; MultiQC's own versions never collected | the section order keyed on the ids the modules write; MultiQC gets the versions collated so far (`COLLATE_MULTIQC_VERSIONS`), and the published versions file also lists MultiQC and the report (§8) |
+| downstream runs silently empty: presto writes no h5ad with fewer than 2 groups, LIANA writes none with one group or when it finds no interaction (its error is swallowed), and the run exits 0; nothing checks `--base_adata` | `ADATA_CHECKINPUT` checks the input first (`X`, the `--selected_clustering` column with at least 2 groups, unique gene names, the given UMAP keys) and fails clearly; presto and COSG fail clearly with fewer than 2 groups; LIANA with no interaction writes an empty `liana_res` with a warning and the report says so (user decision 2026-12-16) |
+| COSG merges its scores into presto's `uns["rank_genes_groups"]` and re-sorts it (COSG runs after presto and depends on it); enrichment and LIANA run in a chain of full-object writes | presto and COSG run independently, in parallel, each writing its own entry (`rank_genes_groups_presto`, `rank_genes_groups_cosg`) as an uns fragment; `MARKERS_COMBINE` builds the fork's combined table once as `rank_genes_groups` (same merge and ordering); enrichment and LIANA write fragments too (the marker export writes the JSON); one merge and one publish (user decisions 2026-12-16). The combined table equals the fork's |
+| g:Profiler results nested in `uns["rank_genes_groups"]["enrich"]`, always from `rank_genes_groups`; LIANA also written as `.pkl` | `uns["enrich_gprofiler"]` (`params`, `results` per group) from the `--markers_key` entry; no LIANA `.pkl` (§6) |
+| downstream report (`scdownstream_analysis_report.qmd`): reads the LIANA object instead of the published one; hard-wired to `X_umap_scvi`; unguarded keys (an enrichment `KeyError` for a NaN group); unquoted `CLUSTERING_NAME` (breaks on `:`); "scdownstream" naming | `REPORT_DOWNSTREAM` (`report/downstream`) on the published object, with the QC report's fixes (guards with notes, UMAP defaults from the object, label sections, citations from the run's tool list, quoted `-P` values); marker tables from `--markers_key`. Computation unchanged |
+| `SCANPY_ENRICH` and `SCANPY_EXPORT_MARKERS` without stubs; export without versions; "scdownstream" in the export's method summaries | stubs and versions everywhere; neutral method summaries |
 | scVI writes `obsm["X_emb"]` (a copy of `X_scvi`) and scvi-tools' `_scvi_batch` / `_scvi_labels` obs columns reach the output | not written (user decision 2026-12-11). No effect on results |
 | `X_umap` is always a copy of the PCA UMAP (`ext.alias_key`), also when Leiden clusters on scVI | `X_umap` copies the UMAP of the clustering graph (user decision 2026-12-11); `SCANPY_UMAP` takes the alias as an input instead of `ext.alias_key`, because it now depends on parameters (§8) |
 | integration ran first (log-normalisation, HVG subset, scVI, merge), and the stage's log-normalisation, HVGs and PCA then ran on the cells scVI kept | one log-normalisation for both; HVGs and PCA run on all merged cells, the fragments are added (which cuts the base to the cells scVI kept), and all neighbour graphs and UMAPs are computed after that, so every graph covers the same cells. Differs from the fork only when scVI drops cells (zero counts on the integration HVGs); the pipeline test drops none |
@@ -997,6 +1022,12 @@ integration and is not stored, §9), gene symbols from a GTF, the doublet-detect
 doublet methods, the pandas 3 / anndata 0.13 migration, marker genes at large scale, custom
 mitochondrial gene lists, a skip option for enrichment. Each comes as its own feature branch with a
 `DESIGN.md` update.
+
+Planned after step 6 (user decision 2026-12-16): **enrichment with decoupler** instead of
+g:Profiler: ORA on each group's marker genes and GSEA on each group's ranked genes, with the
+leading-edge genes of each significant gene set; gene sets from MSigDB via decoupler (needs
+internet, as g:Profiler) plus optional user GMT files; results as their own uns entries
+(`enrich_decoupler_*`), next to the marker entries.
 
 Later candidate (user, 2026-12-11): a `map_to_atlas` special stage. It maps a smaller, processed
 dataset (a stage output) onto a large annotated atlas with scArches-style surgery, i.e. scvi-tools

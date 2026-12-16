@@ -1,0 +1,77 @@
+name: "scanpy_enrich"
+description: |
+  g:Profiler enrichment of each group's marker genes (sc.queries.enrich; needs internet). The
+  marker entry markers_key is filtered with sc.tl.filter_rank_genes_groups (from its fold changes
+  and fractions of expressing cells); each group's query is the genes kept, in ranking order, and
+  with presto results only those with adjusted p-value < 0.05. Writes an uns fragment (the input's
+  obs index, no X) with uns['enrich_gprofiler'] = {params, results: {group: table}} for
+  ADATA_ADD_OBS_OBSM. A network or HTTP error of a group's query gives a warning and a table with
+  one 'note' row; so does a group without genes after the filters (not queried). Other errors fail
+  the task.
+keywords:
+  - enrichment
+  - gprofiler
+  - gene sets
+  - single-cell
+tools:
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+  - gprofiler-official:
+      description: Python client of the g:Profiler functional enrichment web service
+      homepage: https://biit.cs.ut.ee/gprofiler
+      documentation: https://pypi.org/project/gprofiler-official/
+      tool_dev_url: https://biit.cs.ut.ee/gprofiler/page/apis
+      doi: 10.1093/nar/gkad347
+      licence: ["BSD-2-Clause"]
+      identifier: biotools:gprofiler
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'downstream' ]` (`[<project_name>_]downstream`)
+    - h5ad:
+        type: file
+        description: uns fragment holding the marker entry markers_key (its obs index and that entry are read)
+        pattern: "*.h5ad"
+  - markers_key:
+      type: string
+      description: |
+        The marker entry (--markers_key): rank_genes_groups, rank_genes_groups_presto or
+        rank_genes_groups_cosg
+  - species:
+      type: string
+      description: human or mouse (--species), g:Profiler's hsapiens or mmusculus
+  - min_in_group_fraction:
+      type: number
+      description: Minimum fraction of expressing cells in the group (--enrich_min_in_group_fraction)
+  - min_fold_change:
+      type: number
+      description: Minimum log2 fold change (--enrich_min_fold_change)
+  - max_out_group_fraction:
+      type: number
+      description: Maximum fraction of expressing cells in the other groups (--enrich_max_out_group_fraction)
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - ${prefix}.h5ad:
+          type: file
+          description: uns fragment with the input's obs index, no X, uns['enrich_gprofiler']
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

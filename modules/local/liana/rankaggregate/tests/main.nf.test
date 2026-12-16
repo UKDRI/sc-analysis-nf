@@ -1,0 +1,193 @@
+nextflow_process {
+
+    name "Test Process LIANA_RANKAGGREGATE"
+    script "../main.nf"
+    process "LIANA_RANKAGGREGATE"
+
+    tag "modules"
+    tag "modules_local"
+    tag "liana"
+    tag "liana/rankaggregate"
+
+    // tests/data/h5ad/downstream_small.h5ad (make_downstream_fixtures.py): 300 cells x 405 genes (191 of
+    // them ligand or receptor genes of the LIANA+ consensus resource), obs leiden with 4 clusters and label
+    // with one group. tests/data/hcop holds a small human-mouse HCOP table that maps those 191 genes
+    // (LIANA+ finds 255 interactions with it); tests/data/hcop_no_interactions maps only CD72 and CD5, so
+    // LIANA+ finds no interaction. The output is an uns fragment with uns['liana_res'], whose rows and
+    // columns are read with jhdf (nft-anndata lists the uns keys only); the values equal the fork's for
+    // human and mouse and are not checked here.
+    // The consensus resource is bundled with liana: no internet needed.
+
+    test("human") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                input[2] = 'human'
+                input[3] = []
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // rows and columns of uns['liana_res'] (anndata's DataFrame encoding: column-order, _index)
+            def liana_shape = {
+                new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf ->
+                    def df = hdf.getByPath('uns/liana_res')
+                    def index = df.getChild(df.getAttribute('_index').getData().toString())
+                    [ index.getDimensions()[0], df.getAttribute('column-order').getData() as List ]
+                }
+            }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.n_vars == 0 },
+                { assert adata.uns == ['liana_res'] as Set },
+                { assert liana_shape()[0] > 0 },
+                { assert liana_shape()[1].take(4) == ['source', 'target', 'ligand_complex', 'receptor_complex'] },
+                { assert liana_shape()[1].takeRight(2) == ['specificity_rank', 'magnitude_rank'] },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("mouse, with an HCOP table") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                input[2] = 'mouse'
+                input[3] = file("${projectDir}/tests/data/hcop", checkIfExists: true)
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // rows and columns of uns['liana_res'] (anndata's DataFrame encoding: column-order, _index)
+            def liana_shape = {
+                new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf ->
+                    def df = hdf.getByPath('uns/liana_res')
+                    def index = df.getChild(df.getAttribute('_index').getData().toString())
+                    [ index.getDimensions()[0], df.getAttribute('column-order').getData() as List ]
+                }
+            }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.uns == ['liana_res'] as Set },
+                { assert liana_shape()[0] > 0 }
+            )
+        }
+    }
+
+    test("no interaction: an empty result") {
+
+        // LIANA+ finds no interaction: a warning (not in process.stderr for a successful task) and an
+        // empty liana_res instead of a failure
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                input[2] = 'mouse'
+                input[3] = file("${projectDir}/tests/data/hcop_no_interactions", checkIfExists: true)
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            // rows and columns of uns['liana_res'] (anndata's DataFrame encoding: column-order, _index)
+            def liana_shape = {
+                new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf ->
+                    def df = hdf.getByPath('uns/liana_res')
+                    def index = df.getChild(df.getAttribute('_index').getData().toString())
+                    [ index.getDimensions()[0], df.getAttribute('column-order').getData() as List ]
+                }
+            }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.uns == ['liana_res'] as Set },
+                // no rows, the 13 columns of rank_aggregate's result
+                { assert liana_shape()[0] == 0 },
+                { assert liana_shape()[1] == ['source', 'target', 'ligand_complex', 'receptor_complex', 'lr_means', 'cellphone_pvals', 'expr_prod', 'scaled_weight', 'lr_logfc', 'spec_weight', 'lrscore', 'specificity_rank', 'magnitude_rank'] }
+            )
+        }
+    }
+
+    test("mouse without an HCOP directory") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                input[2] = 'mouse'
+                input[3] = []
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                // the species is only in the runtime message (the rendered script has {species})
+                { assert process.stderr.any { line -> line.contains("ValueError: --ortholog_hcop_directory is required for LIANA+ with species 'mouse'") } }
+            )
+        }
+    }
+
+    test("one group") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'label'
+                input[2] = 'human'
+                input[3] = []
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: adata.obs['label'] has fewer than 2 groups (1)") } }
+            )
+        }
+    }
+
+    test("human - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                input[2] = 'human'
+                input[3] = []
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

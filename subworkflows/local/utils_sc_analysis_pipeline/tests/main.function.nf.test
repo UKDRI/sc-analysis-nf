@@ -1265,4 +1265,484 @@ nextflow_function {
             )
         }
     }
+
+    test("checkH5adInput: an .h5ad passes") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = 'results/qc_clustering.h5ad'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkH5adInput: a samplesheet fails") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = 'samplesheet.csv'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--stage downstream needs an h5ad file (.h5ad) as --input, not samplesheet.csv") } }
+            )
+        }
+    }
+
+    test("checkH5adInput: no input fails") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--stage downstream needs --input, an h5ad file (.h5ad)") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: defaults pass") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto,cosg', markers_rank_by: null, markers_min_cosg_score: null, markers_key: 'rank_genes_groups', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: one method with its ranking and table passes") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'cosg', markers_rank_by: 'cosg', markers_min_cosg_score: 0.5, markers_key: 'rank_genes_groups_cosg', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: no marker method fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: ' , ', markers_rank_by: null, markers_min_cosg_score: null, markers_key: 'rank_genes_groups', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--markers_method must name at least one method (presto, cosg).") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: an unsupported marker method fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto,wilcoxon', markers_rank_by: null, markers_min_cosg_score: null, markers_key: 'rank_genes_groups', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--markers_method: unsupported method(s) wilcoxon. Supported: presto, cosg.") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --markers_rank_by auc without presto fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'cosg', markers_rank_by: 'auc', markers_min_cosg_score: null, markers_key: 'rank_genes_groups', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--markers_rank_by auc requires presto in --markers_method (got cosg): only presto computes the AUC.") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --markers_rank_by cosg without cosg fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto', markers_rank_by: 'cosg', markers_min_cosg_score: null, markers_key: 'rank_genes_groups', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--markers_rank_by cosg requires cosg in --markers_method (got presto).") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --markers_min_cosg_score without cosg fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto', markers_rank_by: null, markers_min_cosg_score: 0.5, markers_key: 'rank_genes_groups', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--markers_min_cosg_score requires cosg in --markers_method (got presto).") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --markers_key rank_genes_groups_cosg without cosg fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto', markers_rank_by: null, markers_min_cosg_score: null, markers_key: 'rank_genes_groups_cosg', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--markers_key rank_genes_groups_cosg requires cosg in --markers_method (got presto): only the methods that run write their table.") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --markers_key rank_genes_groups_presto without presto fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'cosg', markers_rank_by: null, markers_min_cosg_score: null, markers_key: 'rank_genes_groups_presto', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--markers_key rank_genes_groups_presto requires presto in --markers_method (got cosg): only the methods that run write their table.") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --markers_key rank_genes_groups with one method passes") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto', markers_rank_by: null, markers_min_cosg_score: null, markers_key: 'rank_genes_groups', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --species mouse without --ortholog_hcop_directory fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto,cosg', markers_rank_by: null, markers_min_cosg_score: null, markers_key: 'rank_genes_groups', species: 'mouse', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--species mouse requires --ortholog_hcop_directory: LIANA+ maps its human ligand-receptor resource onto mouse genes with the HCOP ortholog table human_mouse_hcop_fifteen_column.txt.gz in that directory.") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --species mouse with --ortholog_hcop_directory passes") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto,cosg', markers_rank_by: null, markers_min_cosg_score: null, markers_key: 'rank_genes_groups', species: 'mouse', ortholog_hcop_directory: 'hcop']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --markers_min_cosg_score with --markers_key rank_genes_groups_presto fails") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto,cosg', markers_rank_by: null, markers_min_cosg_score: 0.5, markers_key: 'rank_genes_groups_presto', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--markers_min_cosg_score needs COSG scores in the --markers_key table: rank_genes_groups_presto has none. Use rank_genes_groups or rank_genes_groups_cosg, or unset --markers_min_cosg_score.") } }
+            )
+        }
+    }
+
+    test("checkDownstreamParameters: --markers_min_cosg_score with the combined table passes") {
+
+        function "checkDownstreamParameters"
+
+        when {
+            function {
+                """
+                input[0] = [markers_method: 'presto,cosg', markers_rank_by: null, markers_min_cosg_score: 0.5, markers_key: 'rank_genes_groups', species: 'human', ortholog_hcop_directory: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("markersMethods: trimmed, lower case and unique, in the given order") {
+
+        function "markersMethods"
+
+        when {
+            function {
+                """
+                input[0] = ' COSG,presto, cosg'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['cosg', 'presto'] }
+            )
+        }
+    }
+
+    test("markersMethods: null is no method") {
+
+        function "markersMethods"
+
+        when {
+            function {
+                """
+                input[0] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == [] }
+            )
+        }
+    }
+
+    test("markersRankBy: unset is auc when presto runs") {
+
+        function "markersRankBy"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = ['cosg', 'presto']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'auc' }
+            )
+        }
+    }
+
+    test("markersRankBy: unset is cosg without presto") {
+
+        function "markersRankBy"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = ['cosg']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'cosg' }
+            )
+        }
+    }
+
+    test("markersRankBy: a given score is kept") {
+
+        function "markersRankBy"
+
+        when {
+            function {
+                """
+                input[0] = 'cosg'
+                input[1] = ['presto', 'cosg']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'cosg' }
+            )
+        }
+    }
+
+    test("downstreamTools: both marker methods, g:Profiler and LIANA+") {
+
+        function "downstreamTools"
+
+        when {
+            function {
+                """
+                input[0] = ['cosg', 'presto']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'presto', 'cosg', 'gprofiler', 'liana'] }
+            )
+        }
+    }
+
+    test("downstreamTools: COSG alone") {
+
+        function "downstreamTools"
+
+        when {
+            function {
+                """
+                input[0] = ['cosg']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'cosg', 'gprofiler', 'liana'] }
+            )
+        }
+    }
 }

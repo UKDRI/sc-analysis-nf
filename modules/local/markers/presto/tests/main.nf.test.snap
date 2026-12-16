@@ -1,0 +1,55 @@
+{
+    "leiden clusters": {
+        "content": [
+            "downstream_markers_presto.h5ad",
+            {
+                "MARKERS_PRESTO": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scipy": "1.16.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T14:23:41.182625",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "leiden clusters - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_markers_presto.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,84e20f271e2b9a79e4f0022f28d39784"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "downstream"
+                        },
+                        "downstream_markers_presto.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,84e20f271e2b9a79e4f0022f28d39784"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T14:24:04.559596",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

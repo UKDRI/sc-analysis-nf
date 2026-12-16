@@ -53,6 +53,16 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   QC step, the gene UpSet plot, the software versions, the parameter summary and a methods
   description citing the tools the run used. The MultiQC report is attached to the completion
   email.
+- `downstream` stage (`--stage downstream`, `--input` a `qc_clustering` h5ad): an input check;
+  marker genes with presto and COSG (`--markers_method`), each in its own `uns` table
+  (`rank_genes_groups_presto`, `rank_genes_groups_cosg`), plus the combined `rank_genes_groups`
+  (`--markers_rank_by`); g:Profiler enrichment (`uns["enrich_gprofiler"]`, `--species`,
+  `--enrich_*`); LIANA+ cell–cell communication (`uns["liana_res"]`, `--ortholog_hcop_directory`
+  for mouse); the marker gene JSON (`[<project_name>_]downstream_markers.json.gz`, `--markers_*`);
+  and the downstream report (`report/[<project_name>_]downstream_report.html`,
+  `--report_table_row_limit`). The stage publishes `[<project_name>_]downstream.h5ad`.
+  `--markers_key` chooses the marker table the enrichment, the JSON and the report read. With its
+  own flowchart in `docs/usage.md`.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
@@ -139,6 +149,16 @@ Compared with the fork (details in `DESIGN.md` §5.3):
 - `--multiqc_title` → the title "QC and clustering: <project_name or qc_clustering>"; MultiQC's
   section order matches the sections the pipeline writes, and the versions file also lists
   MultiQC and the report.
+- `downstream`: `--markers_uns_key` → `--markers_key`; presto and COSG keep their own tables and
+  the combined `rank_genes_groups` (the fork's single table, same content and order) is built
+  from them; the enrichment is `uns["enrich_gprofiler"]` (the fork:
+  `uns["rank_genes_groups"]["enrich"]`). A failed g:Profiler query is reported as such, other
+  errors stop the run (the fork returned empty tables). A clustering with fewer than 2 groups
+  stops the run, and LIANA+ without interactions writes an empty result with a warning (the fork
+  finished without results in both cases). The steps run in parallel and the object is written
+  once; LIANA+'s `.pkl` is no longer written. `--skip_liana` and `--skip_rankgenesgroups` (no
+  effect in the fork) are removed. The report shows the published object, follows its UMAPs and
+  cites the tools the run used.
 
 Planned rename, added with the stage that uses it: `--train_name` → `--train_model_name`.
 

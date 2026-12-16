@@ -1,0 +1,1234 @@
+---
+title: '<font color=''green''><b><u>sc-analysis-nf: downstream report</u></b></font>'
+jupyter: python3
+execute:
+  echo: false
+  warning: false
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    embed-resources: true
+---
+
+```{python}
+#| tags: [parameters]
+
+# Set by REPORT_DOWNSTREAM (quarto render -P, every value a quoted YAML string); the defaults here only
+# serve a manual render
+FILE = "downstream.h5ad"
+# obs column of the clustering the markers, enrichment and LIANA+ were computed on (--selected_clustering)
+CLUSTERING_NAME = "leiden"
+# uns entry of the marker tables (--markers_key)
+MARKERS_KEY = "rank_genes_groups"
+# Rows per table (--report_table_row_limit)
+NTOP = 250
+# obsm key of the UMAP the plots use (--umap_for_plots; the workflow passes X_umap when unset)
+UMAP_FOR_PLOTS = "X_umap"
+UMAP_COLOR_BY = ""
+# obsm keys of the UMAPs to compare, comma-separated; empty: every X_umap_* key of the object (X_umap,
+# a copy of one of them, is left out)
+UMAP_COLOR_BY_EMBEDDINGS = ""
+MAX_CELLTYPE_LABELS = 50
+# Tools to cite, comma-separated keys: the tools that ran (scanpy, presto, cosg, gprofiler, liana);
+# unknown keys are ignored. The stage 1 tools whose results the report shows are cited too (see Citations)
+CITATION_TOOLS = "scanpy,presto,cosg,gprofiler,liana"
+```
+
+```{python}
+import warnings
+warnings.filterwarnings('ignore')
+```
+
+```{python}
+import scanpy as sc
+```
+
+```{python}
+path_adata = FILE
+selected_clustering = str(CLUSTERING_NAME)
+markers_key = str(MARKERS_KEY)
+ntop = int(NTOP)
+```
+
+```{python}
+adata = sc.read(path_adata, backed="r")
+
+# UMAP for the plots: --umap_for_plots (the workflow passes X_umap, the UMAP of the graph Leiden clustered
+# on, when it is unset). A key that is missing from the object gets a note, and the plots on it are
+# skipped, instead of failing the report.
+from html import escape as html_escape
+
+import numpy as np
+from IPython.display import display, HTML
+
+
+def note(text):
+    display(HTML(f"<p><b>Note:</b> {text}</p>"))
+
+
+def html_list(names):
+    return ", ".join(html_escape(str(name)) for name in names) or "none"
+
+
+def code_list(names):
+    return ", ".join(f"<code>{html_escape(str(name))}</code>" for name in names)
+
+
+def parse_list_param(value):
+    # comma-separated -P value (None when a manual render passes no value)
+    if value is None:
+        return []
+    items = [item.strip() for item in str(value).split(",")]
+    return list(dict.fromkeys(item for item in items if item and item.lower() not in ("none", "null")))
+
+
+def find_embedding(name):
+    # an obsm key with at least two dimensions; accepts X_umap_pca or umap_pca
+    for key in (name, f"X_{name}"):
+        if key in adata.obsm:
+            coords = np.asarray(adata.obsm[key])
+            return key if coords.ndim == 2 and coords.shape[1] >= 2 else None
+    return None
+
+
+def same_embedding(key_a, key_b):
+    # X_umap is a copy of the UMAP of the clustered graph, so it can equal another X_umap_* key
+    return key_a == key_b or np.array_equal(np.asarray(adata.obsm[key_a])[:, :2], np.asarray(adata.obsm[key_b])[:, :2])
+
+
+umap_names = {
+    "pca": ("Before integration", "PCA UMAP"),
+    "scvi": ("After integration", "scVI UMAP"),
+    "harmony": ("After integration", "Harmony UMAP"),
+    "seurat_rpca": ("After integration", "Seurat RPCA UMAP"),
+    "seurat_cca": ("After integration", "Seurat CCA UMAP"),
+}
+
+
+def umap_title(key):
+    if key == "X_umap":
+        # the UMAP of the clustered graph: name the embedding it copies
+        same = [other for other in adata.obsm.keys()
+                if other.startswith("X_umap_") and find_embedding(other) and same_embedding(key, other)]
+        if same:
+            method = same[0].removeprefix("X_umap_")
+            name = umap_names[method][1] if method in umap_names else f"{method} UMAP"
+            return f"UMAP of the clustered graph: {name}"
+        return "UMAP of the clustered graph (X_umap)"
+    method = key.removeprefix("X_umap_")
+    if method in umap_names:
+        stage, name = umap_names[method]
+        return f"{stage} ({name})"
+    return f"{method} UMAP"
+
+
+default_umap = find_embedding(UMAP_FOR_PLOTS) if UMAP_FOR_PLOTS else None
+# The UMAPs drawn and the label columns shown, for the citations of the stage 1 tools that made them
+drawn_umaps = set()
+shown_label_tools = set()
+if default_umap is None:
+    note(f"UMAP <code>{html_escape(str(UMAP_FOR_PLOTS))}</code> (<code>--umap_for_plots</code>) is not in adata.obsm, "
+         f"or has fewer than two dimensions: the plots on it are skipped. Available: {html_list(adata.obsm.keys())}.")
+
+# The UMAPs to compare: --umap_color_by_embeddings, or when it is unset every X_umap_* key of the object
+# (X_umap, a copy of one of them, is left out); without the plotting UMAP itself and without keys that
+# hold the same embedding
+comparison_names = parse_list_param(UMAP_COLOR_BY_EMBEDDINGS)
+if not comparison_names:
+    comparison_names = sorted(key for key in adata.obsm.keys() if key.startswith("X_umap_"))
+comparison_umaps, missing_embeddings = [], []
+for name in comparison_names:
+    key = find_embedding(name)
+    if key is None:
+        missing_embeddings.append(name)
+        continue
+    if default_umap is not None and same_embedding(key, default_umap):
+        continue
+    if any(same_embedding(key, other) for other in comparison_umaps):
+        continue
+    comparison_umaps.append(key)
+
+if missing_embeddings:
+    note(f"Embedding(s) of <code>--umap_color_by_embeddings</code> not in adata.obsm (or with fewer than two "
+         f"dimensions), skipped: {html_list(missing_embeddings)}. Available: {html_list(adata.obsm.keys())}.")
+
+# The clustering column; ADATA_CHECKINPUT has checked it, a manual render may not have it
+has_clustering = selected_clustering in adata.obs.columns
+if not has_clustering:
+    note(f"No column <code>{html_escape(selected_clustering)}</code> (<code>--selected_clustering</code>) in adata.obs: "
+         "the cluster sections are skipped.")
+```
+
+```{python}
+display(HTML("<p>After filtering, the data set contains " + str(adata.n_obs) + " cells and " + str(adata.n_vars)
+             + " genes or transcripts. The number of cells per sample are listed below:</p>"))
+```
+
+```{python}
+if "sample" in adata.obs:
+    display(adata.obs.value_counts('sample').rename_axis('samples').reset_index(name='number of cells'))
+else:
+    note("No <code>sample</code> column in adata.obs: no cell counts per sample.")
+```
+
+---
+
+```{python}
+# Predicted labels, one section per tool: CellTypist (celltypist:<model>) and scANVI (scanvi:<model>).
+# Reference models can predict hundreds of labels. Only the max_predicted_labels labels with the most
+# cells are coloured, the others are grouped into one grey "other" category. Grouped columns are plotted
+# from a small in-memory AnnData, so scanpy never writes to the backed report object.
+import anndata as ad
+import numpy as np
+import pandas as pd
+
+# set by --report_max_celltype_labels (default 50); keeps the legend and the count table readable
+max_predicted_labels = int(MAX_CELLTYPE_LABELS)
+
+
+def group_predicted_labels(values, max_labels):
+    # cells per label, most cells first; the labels after the first max_labels are grouped as "other"
+    counts = values.value_counts()
+    counts = counts[counts > 0]
+    top, rest = counts.iloc[:max_labels], counts.iloc[max_labels:]
+    return top, rest, f"other ({len(rest)} labels)"
+
+
+def grouped_labels_note(top, rest):
+    return (f"Showing the {len(top)} labels with the most cells out of {len(top) + len(rest)}; "
+            f"the other {len(rest)} labels ({rest.sum()} cells)")
+
+
+def plot_predicted_labels(predicted_labels):
+    drawn_umaps.add(default_umap)
+    # the ':conf' columns are plotted as continuous values
+    for label in predicted_labels:
+        if label.endswith(':conf'):
+            sc.pl.embedding(adata, basis=default_umap, color=label)
+            continue
+
+        top, rest, other_name = group_predicted_labels(adata.obs[label], max_predicted_labels)
+        if rest.empty:
+            sc.pl.embedding(adata, basis=default_umap, color=label)
+            continue
+
+        values = adata.obs[label].astype(object)
+        grouped = values.where(values.isin(top.index) | values.isna(), other_name).to_numpy()
+        # "other" cells first, so they are drawn below the coloured cells
+        order = np.argsort(grouped != other_name, kind="stable")
+        label_obs = pd.DataFrame({label: pd.Categorical(grouped[order], categories=[*top.index, other_name])},
+                                 index=adata.obs_names[order])
+        adata_label = ad.AnnData(obs=label_obs, obsm={default_umap: np.asarray(adata.obsm[default_umap])[order]})
+
+        # scanpy's default colours for this many categories (default_102), grey for "other"
+        label_palette = dict(zip(top.index, sc.pl.palettes.default_102))
+        label_palette[other_name] = "lightgrey"
+        sc.pl.embedding(adata_label, basis=default_umap, color=label, palette=label_palette)
+        note(f"{grouped_labels_note(top, rest)} are shown in grey as 'other'.")
+
+
+def predicted_label_tables(predicted_labels):
+    for label in predicted_labels:
+        if not label.endswith(':conf'):
+            html = f'<font color="black"><details><summary>Click to expand {html_escape(label)} table</summary>'
+            top, rest, other_name = group_predicted_labels(adata.obs[label], max_predicted_labels)
+            if rest.empty:
+                df = adata.obs.value_counts(label).rename_axis(label).reset_index(name='number of cells')
+            else:
+                # top labels, then one row with the cells of all other labels
+                df = pd.DataFrame({label: [*top.index, other_name], 'number of cells': [*top.to_numpy(), rest.sum()]})
+                html += f"<p><b>Note:</b> {grouped_labels_note(top, rest)} are summed in the last row.</p>"
+            html += '<div style="overflow-y: scroll; overflow-x: scroll; max-height: 400px">' + df.to_html() + '</div></details></font>'
+            display(HTML(html))
+
+
+def predicted_labels_section(prefix, tool, option):
+    predicted_labels = [colname for colname in adata.obs.columns if colname.startswith(prefix)]
+    if not predicted_labels:
+        note(f"No {tool} predictions (<code>{prefix}&lt;model&gt;</code> columns) in adata.obs: "
+             f"{tool} was not run in the stage that made this object (<code>{option}</code>).")
+        return
+    shown_label_tools.add(tool)
+    if default_umap is None:
+        note("No UMAP to plot the predicted labels on (see the note at the top).")
+    else:
+        plot_predicted_labels(predicted_labels)
+    predicted_label_tables(predicted_labels)
+```
+
+## <font color='green'>CellTypist labels</font>
+
+Labels such as cell types are predicted for each cell by CellTypist (pre-trained logistic regression models, columns `celltypist:<model>`). The predicted labels of each model and the confidence of the predictions (columns ending in `:conf`) are displayed in the UMAPs below. Counts for the predicted labels are summarised in the table(s).
+
+```{python}
+predicted_labels_section("celltypist:", "CellTypist", "--celltypist_model")
+```
+
+## <font color='green'>scANVI labels</font>
+
+Labels are transferred to each cell by scANVI reference mapping (a pre-trained scANVI model, columns `scanvi:<model>`). The predicted labels and the confidence of the predictions (columns ending in `:conf`, the probability of the predicted label) are displayed in the UMAPs below. Counts for the predicted labels are summarised in the table.
+
+```{python}
+predicted_labels_section("scanvi:", "scANVI", "--scanvi_model")
+```
+
+---
+
+## <font color='green'>Clusters</font>
+
+```{python}
+if has_clustering:
+    display(HTML(f"Cells are grouped by {html_escape(selected_clustering)}. The number of cells per cluster are listed below:"))
+    display(adata.obs.value_counts(selected_clustering).rename_axis(selected_clustering).reset_index(name='number of cells'))
+```
+
+```{python}
+if has_clustering and default_umap is not None:
+    drawn_umaps.add(default_umap)
+    sc.pl.embedding(adata, basis=default_umap, color=[selected_clustering], title=f"{selected_clustering}: {umap_title(default_umap)}")
+elif has_clustering:
+    note("No UMAP to plot the clusters on (see the note at the top).")
+```
+
+```{python}
+if has_clustering:
+    for key in comparison_umaps:
+        drawn_umaps.add(key)
+        sc.pl.embedding(adata, basis=key, color=[selected_clustering], title=umap_title(key))
+```
+
+```{python}
+# define order of clusters: numerically when all names are integers (e.g. leiden), otherwise by name
+import numpy as np
+
+list_clusters = [str(x) for x in np.unique(adata.obs[selected_clustering].dropna().astype(str))] if has_clustering else []
+try:
+    list_clusters = sorted(list_clusters, key=int)
+except ValueError:
+    list_clusters = sorted(list_clusters)
+```
+
+```{python}
+# overlap with annotation
+import pandas as pd
+import anndata as ann
+
+def create_overlap_pct_label(adata: ann.AnnData, list_clusters: list, clustering: str, annotation: str,
+                             ntop: int=5, min_overlap_ratio: float=0.05) -> pd.DataFrame:
+    """
+    Computes the overlap with a given annotation for each cluster
+
+    Parameters
+    ----------
+    adata: ann.AnnData
+        AnnData object containing the clusters and annotation labels
+    list_clusters: list
+        A list of cluster IDs defining the order of rows in the output table
+    clustering: str
+        Name of clustering entry
+    annotation: str
+        Name of the annotation, e.g. celltypist annotation
+    ntop: int
+        Number of top annotations to be displayed
+    min_overlap_ratio: float
+        Minimum ration of cells to consider annotation label for output
+
+    Returns
+    -------
+    pd.DataFrame
+        Table listing the top N annotations per cluster including the percentage of cells
+    """
+    dict_clus_overlap = {}
+    # list_clusters holds the group names as strings
+    cluster_names = adata.obs[clustering].astype(str)
+
+    for clus in list_clusters:
+        size = adata[ cluster_names == clus ].shape[0]
+        list_topn = adata[ cluster_names == clus ].obs.value_counts(annotation)[0:ntop]
+
+        ratios = list_topn / size
+        ratios = ratios[ ratios >= min_overlap_ratio]
+        list_str = [ label + ' (' + str(round(ratio* 100, 2)) + '%)' for label, ratio in zip(ratios.index, ratios.values) ]
+
+        if len(list_str) < ntop:
+            nmissing = ntop - len(list_str)
+            list_str = list_str + nmissing * ['-']
+        dict_clus_overlap[clus] = list_str
+
+    df_overlap = pd.DataFrame(dict_clus_overlap).T
+    df_overlap.index.name = 'Cluster'
+    df_overlap.columns = ['top ' +  str(i+1) for i in list(range(ntop)) ]
+
+    return df_overlap
+```
+
+```{python}
+# The label columns of both tools (CellTypist, scANVI), without their ':conf' columns
+predicted_labels = [colname for colname in adata.obs.columns
+                    if colname.startswith(('celltypist:', 'scanvi:')) and not colname.endswith(':conf')]
+
+for label in predicted_labels if has_clustering else []:
+    df_overlap = create_overlap_pct_label(adata, list_clusters, selected_clustering, label)
+
+    html = "<h3><font color='green'>Cluster annotation - " + html_escape(label)
+    html += '</font></h3><font color="black"><details><summary>Click to expand table</summary>'
+    html += '<div style="overflow-y: scroll; overflow-x: scroll; max-height: 400px">' + df_overlap.to_html() + '</div></details></font>'
+    display(HTML(html))
+```
+
+---
+
+## <font color='green'>Requested UMAP plots</font>
+
+```{python}
+# Requested UMAP colourings: the obs columns in --umap_color_by, one figure per embedding in
+# --umap_color_by_embeddings (unset: every X_umap_* key of the object; outer loop: embeddings, inner
+# loop: columns). The plots use a small in-memory AnnData holding only those columns and embeddings, so
+# scanpy's sanitize step (strings to categories) never writes to the report object, which is opened
+# backed.
+import math
+
+import anndata as ad
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+color_by_max_legend_categories = 50
+
+color_by_cols = parse_list_param(UMAP_COLOR_BY)
+
+if not color_by_cols:
+    display(HTML("<p>No columns requested. Set <code>--umap_color_by</code> (e.g. <code>sex,diagnosis</code>) "
+                 "to plot obs columns here.</p>"))
+else:
+    # embeddings: accept X_umap_pca or umap_pca; keys that hold the same embedding (X_umap and the UMAP it
+    # copies) are plotted once, under the first requested
+    color_by_obsm, missing_color_by_embeddings, unusable_embeddings = {}, [], []
+    for name in comparison_names:
+        key = next((k for k in (name, f"X_{name}") if k in adata.obsm), None)
+        if key is None:
+            missing_color_by_embeddings.append(name)
+            continue
+        coords = np.asarray(adata.obsm[key])
+        if coords.ndim != 2 or coords.shape[1] < 2:
+            unusable_embeddings.append(key)
+            continue
+        if any(same_embedding(key, other) for other in color_by_obsm):
+            continue
+        color_by_obsm[key] = coords
+
+    missing_cols = [col for col in color_by_cols if col not in adata.obs.columns]
+    color_by_cols = [col for col in color_by_cols if col in adata.obs.columns]
+
+    if missing_color_by_embeddings:
+        note(f"Embedding(s) not found in adata.obsm and skipped: {html_list(missing_color_by_embeddings)}. "
+             f"Available: {html_list(adata.obsm.keys())}.")
+    if unusable_embeddings:
+        note(f"Embedding(s) with fewer than two dimensions skipped: {html_list(unusable_embeddings)}.")
+    if missing_cols:
+        note(f"Column(s) not found in adata.obs and skipped: {html_list(missing_cols)}. "
+             f"Available: {html_list(adata.obs.columns)}.")
+    if not color_by_obsm:
+        note("No embedding to plot. Set <code>--umap_color_by_embeddings</code> "
+             "(e.g. <code>X_umap_pca,X_umap_scvi</code>).")
+    if not color_by_cols:
+        note("None of the requested columns is in adata.obs.")
+
+    if color_by_obsm and color_by_cols:
+        color_by_obs = adata.obs[color_by_cols].copy()
+        for col in color_by_cols:
+            values = color_by_obs[col]
+            if isinstance(values.dtype, pd.CategoricalDtype):
+                color_by_obs[col] = values.cat.remove_unused_categories()
+            elif pd.api.types.is_object_dtype(values) or pd.api.types.is_string_dtype(values):
+                try:
+                    color_by_obs[col] = values.astype("category")
+                except TypeError:
+                    color_by_obs[col] = values.astype(str).astype("category")
+        adata_color_by = ad.AnnData(obs=color_by_obs, obsm=color_by_obsm)
+
+        many_categories = [col for col in color_by_cols
+                           if isinstance(color_by_obs[col].dtype, pd.CategoricalDtype)
+                           and len(color_by_obs[col].cat.categories) > color_by_max_legend_categories]
+        if many_categories:
+            note(f"Legend hidden for column(s) with more than {color_by_max_legend_categories} "
+                 f"categories: {html_list(many_categories)}.")
+
+        ncols = min(3, len(color_by_cols))
+        nrows = math.ceil(len(color_by_cols) / ncols)
+        failed_panels = []
+
+        for key in color_by_obsm:
+            drawn_umaps.add(key)
+            display(HTML(f"<h3>{html_escape(umap_title(key))}</h3>"))
+            fig, axs = plt.subplots(nrows, ncols, figsize=(ncols * 6, nrows * 5), squeeze=False,
+                                    layout="constrained")
+            panels = axs.ravel()
+
+            for ax, col in zip(panels, color_by_cols):
+                legend_kwargs = {"legend_loc": None} if col in many_categories else {}
+                try:
+                    sc.pl.embedding(adata_color_by, basis=key, color=col, ax=ax, show=False, title=col,
+                                    **legend_kwargs)
+                except Exception as err:
+                    ax.clear()
+                    ax.set_axis_off()
+                    failed_panels.append(f"{html_escape(str(col))} on {html_escape(key)} ({html_escape(str(err))})")
+
+            for ax in panels[len(color_by_cols):]:
+                ax.set_axis_off()
+
+            plt.show()
+            plt.close(fig)
+
+        if failed_panels:
+            note(f"Could not plot: {'; '.join(failed_panels)}.")
+```
+
+---
+
+## <font color='green'>Differential genes</font>
+
+```{python}
+# The marker entry of the tables (--markers_key) and the per-method entries in the object
+marker_entries = {
+    "rank_genes_groups": "the combined table (MARKERS_COMBINE)",
+    "rank_genes_groups_presto": "presto (Wilcoxon rank-sum test and AUC)",
+    "rank_genes_groups_cosg": "COSG (cosine-similarity score)",
+}
+present_entries = [key for key in marker_entries if key in adata.uns]
+
+# The per-method entries the combined table of this run was built from (its params' sources); a
+# per-method entry not among them comes from an earlier run on this object (a rerun replaces only the
+# entries it writes)
+combined_params = adata.uns.get("rank_genes_groups", {}).get("params", {}) if isinstance(adata.uns.get("rank_genes_groups"), dict) else {}
+current_sources = (
+    [source.strip() for source in str(combined_params["sources"]).split(",") if source.strip()]
+    if "sources" in combined_params else None
+)
+
+
+def entry_status(key):
+    if key != "rank_genes_groups" and current_sources is not None and key not in current_sources:
+        return " (from an earlier run, not recomputed)"
+    return ""
+
+has_markers = markers_key in adata.uns and "names" in adata.uns[markers_key]
+
+if not has_markers:
+    note(f"No marker entry <code>{html_escape(markers_key)}</code> (<code>--markers_key</code>) in adata.uns: "
+         "the marker tables are skipped. Entries present: " + (code_list(present_entries) or "none") + ".")
+else:
+    marker_results = adata.uns[markers_key]
+    # presto results (Wilcoxon test, AUC, p-values) have 'auc', COSG results 'cosg_scores'; either or both
+    has_presto = 'auc' in marker_results
+    has_cosg = 'cosg_scores' in marker_results
+    marker_params = marker_results.get('params', {})
+    marker_ranked_by = marker_params.get('ranked_by', 'auc' if has_presto else 'cosg')
+    marker_groupby = str(marker_params.get('groupby', selected_clustering))
+
+    display(HTML(
+        f"<p>The tables below show <code>adata.uns['{html_escape(markers_key)}']</code> (<code>--markers_key</code>). "
+        "Marker entries in this object: <ul>"
+        + "".join(f"<li><code>{key}</code>: {text}" + entry_status(key) + (" (shown)" if key == markers_key else "") + "</li>"
+                  for key, text in marker_entries.items() if key in present_entries)
+        + "</ul></p>"
+    ))
+    if marker_groupby != selected_clustering:
+        note(f"The marker entry is grouped by <code>{html_escape(marker_groupby)}</code>, not by "
+             f"<code>{html_escape(selected_clustering)}</code> (<code>--selected_clustering</code>).")
+
+    # used in the column legend above the marker tables
+    cosg_definition = (
+        "cosine similarity between the expression of a gene and membership of the cluster, penalised when the "
+        "gene is also similar to other clusters; higher means more specific to the cluster"
+    )
+    if marker_ranked_by == 'cosg':
+        marker_method_text = (
+            "Marker genes per cluster are found with COSG, comparing the cells of a cluster against all other cells, "
+            "and ranked by the COSG score; ties are ordered by log2FC, then by pct in."
+        )
+        if has_presto:
+            marker_method_text += " The Wilcoxon rank-sum test and AUC (presto) of the same comparison are shown too."
+    else:
+        marker_method_text = (
+            "Marker genes per cluster are found with a Wilcoxon rank-sum test and the AUC (presto), comparing the "
+            "cells of a cluster against all other cells, and ranked by AUC; ties are ordered by adj. p, then by log2FC"
+            + (", then by the COSG score." if has_cosg else ".")
+        )
+        if has_cosg:
+            marker_method_text += " COSG scores of the same comparison are shown too."
+
+    display(HTML(f"<p>{marker_method_text}</p>"))
+```
+
+```{python}
+# top 3 genes per cluster in the stored ranking order. Passed as var_names: without them the plot reads
+# the genes through sc.get.rank_genes_groups_df, which needs p-values (absent when only COSG ran). The plot
+# uses an in-memory AnnData with only these genes (the report object is opened backed). The dendrogram
+# that orders the clusters is computed on X_pca, as scanpy does for the whole object (more than 50 genes);
+# on the few genes of the small object it would use X.
+if has_markers and marker_groupby in adata.obs.columns:
+    marker_dotplot_genes = {
+        group: [gene for gene in marker_results['names'][group] if pd.notna(gene)][:3]
+        for group in marker_results['names'].dtype.names
+    }
+    dotplot_genes = list(dict.fromkeys(gene for genes in marker_dotplot_genes.values() for gene in genes))
+    adata_dotplot = adata[:, dotplot_genes].to_memory()
+    dotplot_kwargs = {}
+    if "X_pca" in adata_dotplot.obsm:
+        sc.tl.dendrogram(adata_dotplot, groupby=marker_groupby, use_rep="X_pca")
+    else:
+        dotplot_kwargs["dendrogram"] = False
+    sc.pl.rank_genes_groups_dotplot(adata_dotplot, groupby=marker_groupby, key=markers_key, standard_scale="var",
+                                    swap_axes=True, var_names=marker_dotplot_genes, **dotplot_kwargs)
+    del adata_dotplot
+elif has_markers:
+    note(f"No column <code>{html_escape(marker_groupby)}</code> in adata.obs: no dot plot of the marker genes.")
+```
+
+```{python}
+# add table search function
+from IPython.display import display, HTML
+
+html = """
+<script>
+function searchTable(inputId, containerId) {
+    let input = document.getElementById(inputId).value.toLowerCase();
+    let rows = document.querySelectorAll('#' + containerId + ' tbody tr');
+    rows.forEach(row => {
+        let rowText = row.textContent.toLowerCase();
+
+        if (rowText.includes(input)) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+// Number shown in a table cell: plain floats, '1.00e-05', and 'inf' / '-inf' as Python prints them.
+// Anything else (text, empty cells) is NaN. Shared by the column sort and the marker filters.
+function tableCellValue(text) {
+    let t = text.trim().toLowerCase();
+    if (t === 'inf') return Infinity;
+    if (t === '-inf') return -Infinity;
+    return t === '' ? NaN : Number(t);
+}
+
+// Column name of a header cell, without the sort arrow, which sits in its own span.
+function tableHeaderName(th) {
+    let arrow = th.querySelector('.sort-arrow');
+    let name = th.textContent;
+    if (arrow) name = name.replace(arrow.textContent, '');
+    return name.trim();
+}
+
+function sortTable(containerId, colIndex) {
+    let table = document.querySelector('#' + containerId + ' table');
+    if (!table || !table.tBodies.length) return;
+    let tbody = table.tBodies[0];
+    let rows = Array.from(tbody.rows);
+
+    // Clicking the column that is already sorted reverses it, any other column starts ascending.
+    let sorted = table.getAttribute('data-sort-col');
+    let ascending = !(sorted === String(colIndex) && table.getAttribute('data-sort-dir') === 'asc');
+
+    let cell = row => row.cells[colIndex] ? row.cells[colIndex].textContent.trim() : '';
+    let missing = text => ['', 'nan', 'none', '<na>'].includes(text.toLowerCase());
+    let present = rows.map(cell).filter(text => !missing(text));
+    let numeric = present.length > 0 && present.every(text => !Number.isNaN(tableCellValue(text)));
+
+    rows.sort((a, b) => {
+        let x = cell(a);
+        let y = cell(b);
+        // empty and NaN cells go last in either direction
+        if (missing(x) || missing(y)) return missing(x) - missing(y);
+        let order;
+        if (numeric) {
+            // compared, not subtracted: inf - inf is NaN
+            let vx = tableCellValue(x);
+            let vy = tableCellValue(y);
+            order = (vx > vy) - (vx < vy);
+        } else {
+            order = x.localeCompare(y, undefined, {numeric: true});
+        }
+        return ascending ? order : -order;
+    });
+
+    // Moving the rows keeps their style.display, so rows hidden by a search or filter stay hidden.
+    rows.forEach(row => tbody.appendChild(row));
+    table.setAttribute('data-sort-col', colIndex);
+    table.setAttribute('data-sort-dir', ascending ? 'asc' : 'desc');
+}
+</script>
+"""
+display(HTML(html))
+```
+
+```{python}
+# helper functions for creating HTML table
+import itertools
+import re
+
+import pandas as pd
+
+def sortable_headers(table_html: str, table_name: str) -> str:
+    """
+    Turn the header cells of a rendered table into sort handles.
+
+    Every `<th>` of the header row gets an onclick calling `sortTable` with its own column
+    index. The arrow goes into its own span, so that `tableHeaderName` (used by the marker
+    filters to find a column by its name) can leave it out.
+    """
+    header = re.search(r'<thead>.*?</thead>', table_html, flags=re.DOTALL)
+    if header is None:
+        return table_html
+
+    index = itertools.count()
+
+    def handle(match):
+        return (
+            "<th style='cursor: pointer' title='Click to sort' onclick=\"sortTable('"
+            + table_name + "', " + str(next(index)) + ")\">" + match.group(1)
+            + "<span class='sort-arrow' aria-hidden='true' style='margin-left: 4px'>&#8645;</span></th>"
+        )
+
+    return table_html.replace(
+        header.group(0), re.sub(r'<th>(.*?)</th>', handle, header.group(0), flags=re.DOTALL), 1
+    )
+
+def create_search_table_html(df: pd.DataFrame, search_text: str,
+                             sbox_name: str, table_name: str, ntop: int=100,
+                             lookupFunction: str="searchTable") -> str:
+    """
+    Creates HTML string for searchable table
+
+    Parameters
+    ----------
+    df: pd.DataFrame
+        Pandas DataFrame to be turned into searchable table
+    search_text: str
+        Text that will be displayed in search box before typing
+    sbox_name: str
+        Unique searchbox ID that will be assigned
+    table_name: str
+        Unique table ID that will be assigned
+    ntop: int
+        Limit the number of rows to this number to avoid giant HTMLs
+    lookupFunction: str
+        JavaScript function for text search, has to be defined beforehand.
+
+    Returns
+    -------
+    str
+        HTML table string trhat can be disaplyed with IPython.display.HTML
+    """
+
+    # input search box
+    table_html = "<input type='text' id='" + sbox_name + "' onkeyup=\"" + lookupFunction  + "('" + sbox_name + "', '" + table_name + "')\" "
+    table_html += "placeholder='"  + search_text + "'"
+    table_html += "style='width: 100%; max-width: 300px; padding: 10px; margin-top: 12px; font-family: sans-serif; border: 1px solid #D1D5DB; border-radius: 4px;'>"
+
+    # table of the first ntop rows, with every header cell wired to the sort handler of its own column.
+    # head() instead of to_html(max_rows=...): max_rows puts a '...' row in the middle, which would be sorted too.
+    table_body = sortable_headers(df.head(ntop).to_html(index=False), table_name)
+    table_html += "<div id=" + table_name + " style='overflow-y: scroll; max-height: 400px'>" + table_body + "</div>"
+
+    return table_html
+```
+
+```{python}
+# column legend of the marker tables (only with a marker entry)
+if has_markers:
+    from IPython.display import display, HTML
+
+    # column legend, one bullet per table column in the order of marker_table()
+    marker_legend = []
+    if has_presto:
+        marker_legend.append(('AUC', 'auc', "probability that a random cell of the cluster expresses the gene more "
+                              "highly than a random other cell; 0.5 means no difference, 1 a perfect marker"))
+    if has_cosg:
+        marker_legend.append(('COSG score', 'cosg', cosg_definition))
+    marker_legend += [
+        ('log2FC', None, "log2 fold change of the cluster over all other cells: the mean log-normalised expression "
+         "of each, converted back with expm1, as in scanpy"),
+        ('pct in', None, "percentage of cells of the cluster in which the gene is detected"),
+        ('pct out', None, "percentage of all other cells in which the gene is detected"),
+    ]
+    if has_presto:
+        marker_legend += [
+            ('p', None, "p-value of the Wilcoxon rank-sum test"),
+            ('adj. p', None, "Benjamini-Hochberg adjusted p-value of the Wilcoxon rank-sum test"),
+        ]
+
+    display(HTML(
+        f"<p>Tables show the top {ntop} genes per cluster, in ranking order. They can be sorted by clicking on a "
+        f"column header (click again to reverse); sorting acts on these top {ntop} genes. Columns:</p><ul>"
+        + "".join(f"<li><b>{name}</b>{' (ranking)' if key == marker_ranked_by else ''}: {text}</li>"
+                  for name, key, text in marker_legend)
+        + "</ul>"
+    ))
+```
+
+```{python}
+# filter panel of the marker tables (only with a marker entry)
+if has_markers:
+    # filter panel for all marker tables; inputs start empty, an empty input applies no filter
+    from IPython.display import display, HTML
+
+    marker_filter_js = """
+    <script>
+    // tableCellValue and tableHeaderName are defined with sortTable above
+    function markerFilterValues() {
+        let filters = [];
+        document.querySelectorAll('.marker-filter').forEach(input => {
+            let value = parseFloat(input.value);
+            if (!Number.isNaN(value)) {
+                filters.push({col: input.dataset.col, op: input.dataset.op, value: value});
+            }
+        });
+        return filters;
+    }
+
+    function filterMarkerTable(block, filters) {
+        // column names without the sort arrow, so that data-col of a filter matches its header
+        let headers = Array.from(block.querySelectorAll('thead th')).map(tableHeaderName);
+        let search = document.getElementById(block.dataset.search).value.toLowerCase();
+        let rows = block.querySelectorAll('tbody tr');
+        let shown = 0;
+        rows.forEach(row => {
+            let keep = row.textContent.toLowerCase().includes(search);
+            filters.forEach(f => {
+                let idx = headers.indexOf(f.col);
+                if (!keep || idx < 0) return;
+                let x = tableCellValue(row.cells[idx].textContent);
+                keep = !Number.isNaN(x) && (f.op === 'min' ? x >= f.value : x <= f.value);
+            });
+            row.style.display = keep ? '' : 'none';
+            if (keep) shown++;
+        });
+        document.getElementById(block.dataset.count).textContent = shown + ' of ' + rows.length + ' genes shown';
+    }
+
+    function applyMarkerFilters() {
+        let filters = markerFilterValues();
+        document.querySelectorAll('.marker-table').forEach(block => filterMarkerTable(block, filters));
+    }
+
+    function markerSearchTable(inputId, containerId) {
+        filterMarkerTable(document.getElementById(containerId).closest('.marker-table'), markerFilterValues());
+    }
+
+    function resetMarkerFilters() {
+        document.querySelectorAll('.marker-filter').forEach(input => { input.value = ''; });
+        applyMarkerFilters();
+    }
+    </script>
+    """
+
+    marker_filter_style = ("width: 110px; padding: 6px; margin-top: 4px; font-family: sans-serif; "
+                           "border: 1px solid #D1D5DB; border-radius: 4px;")
+
+    def marker_filter_input(input_id: str, label: str, column: str, op: str) -> str:
+        """Numeric filter input; data-col is the table header it applies to, data-op 'min' or 'max'."""
+        return ("<label style='display: flex; flex-direction: column; font-size: 0.85em; font-family: sans-serif;'>"
+                + label
+                + f"<input type='number' step='any' id='{input_id}' class='marker-filter' data-col='{column}' "
+                + f"data-op='{op}' placeholder='no filter' oninput='applyMarkerFilters()' style='{marker_filter_style}'>"
+                + "</label>")
+
+    # one input per table column that exists (AUC, p and adj. p only with presto; COSG score only with COSG)
+    marker_filters = []
+    if has_presto:
+        marker_filters.append(('markerFilterMinAuc', 'min AUC', 'AUC', 'min'))
+    if has_cosg:
+        marker_filters.append(('markerFilterMinCosg', 'min COSG score', 'COSG score', 'min'))
+    marker_filters.append(('markerFilterMinLogfc', 'min log2FC', 'log2FC', 'min'))
+    if has_presto:
+        marker_filters += [
+            ('markerFilterMaxP', 'max p', 'p', 'max'),
+            ('markerFilterMaxPadj', 'max adj. p', 'adj. p', 'max'),
+        ]
+    marker_filters += [
+        ('markerFilterMinPctIn', 'min pct in (%)', 'pct in', 'min'),
+        ('markerFilterMaxPctOut', 'max pct out (%)', 'pct out', 'max'),
+    ]
+
+    # the pipeline parameters that filter the exported marker JSON for these results
+    marker_export_params = ((["--markers_min_auc"] if has_presto else [])
+                            + ["--markers_min_logfc", "--markers_pct_nz"]
+                            + (["--markers_min_cosg_score"] if has_cosg else []))
+
+    marker_filter_panel = (
+        "<div id='markerFilterPanel' style='display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; "
+        "margin: 12px 0;'>"
+        + "".join(marker_filter_input(*f) for f in marker_filters)
+        + "<button type='button' id='markerFilterReset' onclick='resetMarkerFilters()' "
+        "style='padding: 6px 14px; font-family: sans-serif; border: 1px solid #D1D5DB; border-radius: 4px; "
+        "background: #F9FAFB; cursor: pointer;'>Reset</button>"
+        "</div>"
+    )
+
+    display(HTML(
+        marker_filter_js
+        + "<ul>"
+        + f"<li>The filters below act on the genes shown (the top {ntop} per cluster) in all cluster tables, "
+        "together with each table's gene search.</li>"
+        + "<li>An empty field applies no filter.</li>"
+        + "<li>The exported marker JSON is filtered with the pipeline parameters "
+        + ", ".join(marker_export_params[:-1]) + " and " + marker_export_params[-1] + " instead.</li>"
+        + "</ul>"
+        + marker_filter_panel
+    ))
+```
+
+```{python}
+import numpy as np
+import pandas as pd
+from IPython.display import display, HTML
+
+def marker_table(results: dict, group: str, ntop: int) -> pd.DataFrame:
+    """Top ntop genes of one cluster from the uns fields, in the stored ranking order."""
+    names = np.asarray(results['names'][group]).astype(str)[:ntop]
+    table = pd.DataFrame({'gene': names})
+    if 'auc' in results:
+        table['AUC'] = np.asarray(results['auc'][group][:ntop], dtype=float).round(3)
+    if 'cosg_scores' in results:
+        table['COSG score'] = np.asarray(results['cosg_scores'][group][:ntop], dtype=float).round(3)
+    table['log2FC'] = np.asarray(results['logfoldchanges'][group][:ntop], dtype=float).round(2)
+    table['pct in'] = (100 * results['pts'][group].reindex(names).to_numpy(dtype=float)).round(1)
+    table['pct out'] = (100 * results['pts_rest'][group].reindex(names).to_numpy(dtype=float)).round(1)
+    if 'pvals' in results:
+        table['p'] = [f"{p:.2e}" for p in np.asarray(results['pvals'][group][:ntop], dtype=float)]
+        table['adj. p'] = [f"{p:.2e}" for p in np.asarray(results['pvals_adj'][group][:ntop], dtype=float)]
+    return table
+
+marker_groups = set(marker_results['names'].dtype.names) if has_markers else set()
+missing_marker_clusters = []
+
+tableid = 0
+for clus in list_clusters if has_markers else []:
+
+    if clus not in marker_groups:
+        missing_marker_clusters.append(clus)
+        continue
+
+    box_name = 'sboxDiff' + str(tableid)
+    table_name = 'tableDiff' + str(tableid)
+    count_name = 'countDiff' + str(tableid)
+    text = "Search gene..."
+
+    df_markers = marker_table(marker_results, clus, ntop)
+    html = create_search_table_html(df_markers, text, box_name, table_name, ntop,
+                                    lookupFunction="markerSearchTable")
+    count_html = (f"<span id='{count_name}' style='margin-left: 12px; font-size: 0.6em; color: #6B7280;'>"
+                  f"{len(df_markers)} of {len(df_markers)} genes shown</span>")
+    display(HTML("<h3><font color='green'>Differential genes cluster " + html_escape(clus) + "</font>" + count_html + "</h3>"
+                 + f"<details><div class='marker-table' data-search='{box_name}' data-count='{count_name}'>"
+                 + html + "</div></details>"))
+
+    tableid += 1
+
+if missing_marker_clusters:
+    note(f"No marker results for cluster(s) {html_list(missing_marker_clusters)} in "
+         f"<code>adata.uns['{html_escape(markers_key)}']</code>.")
+```
+
+---
+
+## <font color='green'>Gene Set Enrichment</font>
+
+```{python}
+# g:Profiler results of SCANPY_ENRICH (uns['enrich_gprofiler']: params and one table per cluster)
+enrich = adata.uns.get('enrich_gprofiler')
+has_enrich = enrich is not None and 'results' in enrich
+
+if not has_enrich:
+    note("No <code>enrich_gprofiler</code> entry in adata.uns: no enrichment results.")
+else:
+    enrich_params = enrich.get('params', {})
+    enrich_source = str(enrich_params.get('markers_key', 'the marker entry'))
+    enrich_filters = (
+        f"in-group fraction &gt; {enrich_params.get('min_in_group_fraction', '?')}, "
+        f"out-group fraction &lt; {enrich_params.get('max_out_group_fraction', '?')}, "
+        f"log2 fold change &gt; {enrich_params.get('min_fold_change', '?')}"
+    )
+    pval_text = (f", and adjusted p-value &lt; {enrich_params['pval_cutoff']} (Wilcoxon test)"
+                 if 'pval_cutoff' in enrich_params else "")
+    display(HTML(
+        f"<p>g:Profiler gene set enrichment per cluster (organism <code>{html_escape(str(enrich_params.get('organism', '?')))}</code>). "
+        f"The differential genes of each cluster, from <code>adata.uns['{html_escape(enrich_source)}']</code>, are "
+        f"filtered by their expression inside and outside of the cluster ({enrich_filters}{pval_text}) before "
+        "computing enrichment.</p>"
+        f"<p>Results in tables are limited to the top {ntop} terms. Tables can be sorted by clicking on a "
+        f"column header (click again to reverse); sorting acts on these top {ntop} terms.</p>"
+    ))
+```
+
+```{python}
+import numpy as np
+from IPython.display import display, HTML
+
+enrich_results = enrich['results'] if has_enrich else {}
+missing_enrich_clusters = []
+
+tableid = 0
+for clus in list_clusters if has_enrich else []:
+
+    heading = "<h3><font color='green'>Enrichment cluster " + html_escape(clus) + "</font></h3>"
+    df_enrich = enrich_results.get(clus)
+    if df_enrich is None:
+        missing_enrich_clusters.append(clus)
+        continue
+    if 'note' in df_enrich.columns:
+        # a group SCANPY_ENRICH did not query (no genes after the filters) or whose query failed
+        display(HTML(heading + "<p><b>Note:</b> " + html_list(df_enrich['note'].astype(str)) + "</p>"))
+        continue
+    if df_enrich.empty:
+        display(HTML(heading + "<p>No significant terms.</p>"))
+        continue
+
+    box_name = 'sboxEnrich' + str(tableid)
+    table_name = 'tableEnrich' + str(tableid)
+    text = "Search term..."
+
+    html = create_search_table_html(df_enrich, text, box_name, table_name, ntop)
+    display(HTML(heading + "<details>" + html + "</details>"))
+
+    tableid += 1
+
+if missing_enrich_clusters:
+    note(f"No enrichment results for cluster(s) {html_list(missing_enrich_clusters)}.")
+```
+
+---
+
+## <font color='green'>Cell-cell interaction</font>
+
+LIANA+ consensus ligand-receptor interactions. LIANA+ uses ranking and aggregating to compute a `magnitude rank`. A lower `magnitude rank` indicates that an interaction is more likely to occur.
+
+Following methods are currently implemented in the LIANA+ framework:
+
+```{python}
+import liana as li
+
+li.mt.show_methods()
+```
+
+```{python}
+# create images
+import numpy as np
+import matplotlib.pyplot as plt
+import math
+
+ntop_liana_dotplot = 20
+
+paths_images = {}
+clusters_without_interactions = []
+dotplot_failures = []
+
+liana_res = adata.uns.get('liana_res')
+if liana_res is None:
+    note("No <code>liana_res</code> entry in adata.uns: no cell-cell interaction results.")
+elif liana_res.empty:
+    note("LIANA+ found no interaction between the clusters (none passed its filters): "
+         "<code>adata.uns['liana_res']</code> is empty.")
+else:
+    for clus in list_clusters:
+        # li.pl.dotplot filters by source first and then raises for any requested target
+        # that is missing from the remaining rows, so the targets must be taken per source.
+        # LIANA+ also skips clusters with too few cells (min_cells=5).
+        res_clus = liana_res[liana_res['source'].astype(str) == clus]
+        clus_targets = set(res_clus['target'].astype(str))
+        target_labels = [c for c in list_clusters if c in clus_targets]
+
+        if res_clus.empty or not target_labels:
+            clusters_without_interactions.append(clus)
+            continue
+
+        path_img = f"./dotplot_test_clus{clus}.png"
+
+        try:
+            fig = li.pl.dotplot(liana_res = liana_res,
+                  colour='magnitude_rank',
+                  size='specificity_rank',
+                  inverse_size=True,
+                  inverse_colour=True,
+                  source_labels=[clus],
+                  target_labels=target_labels,
+                  top_n=ntop_liana_dotplot,
+                  orderby='magnitude_rank',
+                  orderby_ascending=True,
+                  return_fig=True)
+
+            fig.save(path_img, bbox_inches='tight')
+        except ValueError as err:
+            # one cluster must never stop the report; it is reported in the HTML output
+            dotplot_failures.append((clus, str(err)))
+            continue
+
+        paths_images[clus] = path_img
+```
+
+```{python}
+# HTML output
+from IPython.display import display, HTML
+from html import escape
+import base64
+
+if liana_res is not None and not liana_res.empty:
+    df_liana = liana_res.copy()
+
+    if clusters_without_interactions:
+        display(HTML(
+            f"<p>No LIANA+ interactions with cluster(s) {html_list(clusters_without_interactions)} as source. "
+            "LIANA+ skips clusters with fewer than 5 cells, and a cluster can have no interactions that pass its filters.</p>"
+        ))
+
+    failure_messages = dict(dotplot_failures)
+
+    tableid = 0
+
+    for clus in list_clusters:
+        if clus not in paths_images and clus not in failure_messages:
+            continue
+
+        image_html = f'<h3><font color="green">Interactions cluster {escape(clus)}</font></h3>'
+
+        # dotplot
+        if clus in paths_images:
+            with open(paths_images[clus], "rb") as f_plot:
+                image_string = base64.b64encode(f_plot.read()).decode("utf-8")
+            image_html += '<details><summary>Click to expand dotplot</summary>'
+            image_html += f'<figure><img alt="liana image" src="data:image/png;base64,{image_string}" />'
+            image_html += f'<figcaption>Shown are the top {ntop_liana_dotplot} interactions between cluster {escape(clus)} and the other clusters. '
+            image_html += 'The color gradient and dot size indicate the -log10 <i>magnitude rank</i> and <i>specificity rank</i>, respectively. Higher values are better.</figcaption></figure></details>'
+        else:
+            image_html += f'<p>Dotplot for cluster {escape(clus)} could not be drawn: {escape(failure_messages[clus])}</p>'
+
+        # table
+        df_liana_clus = df_liana[ df_liana['source'].astype(str) == clus]
+
+        if not df_liana_clus.empty:
+            box_name = 'sboxLiana' + str(tableid)
+            table_name = 'tableLiana' + str(tableid)
+            text = "Search gene..."
+
+            html = create_search_table_html(df_liana_clus, text, box_name, table_name, ntop)
+            image_html += '<font color="black"><details><summary>Click to expand table</summary>'
+            image_html += html
+            image_html += (f"<p>Results in tables are limited to the top {ntop} interactions. Tables can be sorted by "
+                           f"clicking on a column header (click again to reverse); sorting acts on these top {ntop} "
+                           "interactions.</p></details></font>")
+
+            tableid += 1
+
+        display(HTML(image_html))
+```
+
+```{python}
+adata.file.close()
+```
+
+---
+
+## <font color='green'>Citations</font>
+
+### <font color='green'>[Nextflow](https://www.nextflow.io/)</font>
+
+_Di Tommaso P, Chatzou M, Floden EW, Barja PP, Palumbo E, Notredame C. (2017). Nextflow enables reproducible computational workflows. Nat Biotechnol., 35(4):316-319._
+
+### <font color='green'>[nf-core](https://nf-co.re/)</font>
+This pipeline, [UKDRI/sc-analysis-nf](https://github.com/UKDRI/sc-analysis-nf), is a port of the UK DRI fork ([UKDRI/scdownstream](https://github.com/UKDRI/scdownstream)) of [nf-core/scdownstream](https://github.com/nf-core/scdownstream), which was originally written by Nico Trummer. It is built on the nf-core pipeline template:
+
+_Ewels PA, Peltzer A, Fillinger S, Patel H, Alneberg J, Wilm A, Garcia MU, Di Tommaso P, Nahnsen S. (2020). The nf-core framework for community-curated bioinformatics pipelines. Nat Biotechnol., 38(3):276-278_
+
+```{python}
+#| output: asis
+
+def cite(name, url, reference):
+    print(f"\n### <font color='green'>[{name}]({url})</font>\n")
+    print(f"\n_{reference}_\n")
+
+
+# The tools that ran in this run (CITATION_TOOLS, set by the workflow; unknown keys are not cited),
+# and the stage 1 tools whose results the report shows: the CellTypist and scANVI label columns shown,
+# the Leiden clustering, and the scVI, Harmony and Seurat UMAPs drawn
+citation_tools = {key.lower() for key in parse_list_param(CITATION_TOOLS)}
+citation_tools |= {{"CellTypist": "celltypist", "scANVI": "scanvi"}[tool] for tool in shown_label_tools}
+if selected_clustering.startswith("leiden"):
+    citation_tools.add("leiden")
+
+
+def umap_tool(key):
+    # X_umap is a copy of one of the X_umap_* UMAPs: the tool of that one
+    if key == "X_umap":
+        same = [other for other in adata.obsm.keys()
+                if other.startswith("X_umap_") and find_embedding(other) and same_embedding(key, other)]
+        if not same:
+            return None
+        key = same[0]
+    method = key.removeprefix("X_umap_")
+    if method in ("scvi", "harmony"):
+        return method
+    if method.startswith("seurat"):
+        return "seurat"
+    return None
+
+
+citation_tools |= {tool for tool in map(umap_tool, drawn_umaps) if tool}
+
+if "scanpy" in citation_tools:
+    cite("Scanpy", "https://scanpy.readthedocs.io/en/stable/",
+         "Wolf FA, Angerer P, & Theis, FJ. (2018). SCANPY: large-scale single-cell gene expression data analysis. "
+         "Genome Biol., 19(1):15.")
+if "leiden" in citation_tools:
+    cite("Leiden clustering", "https://scanpy.readthedocs.io/en/stable/generated/scanpy.tl.leiden.html",
+         "Traag VA, Waltman L, & Van Eck NJ. (2019). From Louvain to Leiden: guaranteeing well-connected "
+         "communities., Sci. Rep., 9(1):5233.")
+if "celltypist" in citation_tools:
+    cite("Celltypist", "https://www.celltypist.org/",
+         "Domínguez Conde C, Xu C, Jarvis LB, Rainbow DB, Wells SB, Gomes T, ... & Teichmann, SA (2022). "
+         "Cross-tissue immune cell analysis reveals tissue-specific features in humans. Science, "
+         "376(6594):eabl5197.")
+if "scanvi" in citation_tools:
+    cite("scANVI", "https://scvi-tools.org/",
+         "Xu C, Lopez R, Mehlman E, Regier J, Jordan MI, & Yosef N. (2021). Probabilistic harmonization and "
+         "annotation of single-cell transcriptomics data with deep generative models. Mol. Syst. Biol., "
+         "17(1):e9620.")
+if "scvi" in citation_tools:
+    cite("scVI", "https://scvi-tools.org/",
+         "Lopez R, Regier J, Cole MB, Jordan MI, & Yosef N. (2018). Deep generative modeling for single-cell "
+         "transcriptomics. Nature methods, 15(12):1053-1058.")
+if "harmony" in citation_tools:
+    cite("Harmony", "https://github.com/slowkow/harmonypy",
+         "Korsunsky I, Millard N, Fan J, Slowikowski K, Zhang F, Wei K, Baglaenko Y, Brenner M, Loh PR, & "
+         "Raychaudhuri S. (2019). Fast, sensitive and accurate integration of single-cell data with Harmony. "
+         "Nat. Methods, 16(12):1289-1296.")
+if "seurat" in citation_tools:
+    cite("Seurat v5", "https://satijalab.org/seurat/",
+         "Hao Y, Stuart T, Kowalski MH, Choudhary S, Hoffman P, Hartman A, Srivastava A, Molla G, Madad S, "
+         "Fernandez-Granda C, & Satija R. (2024). Dictionary learning for integrative, multimodal and scalable "
+         "single-cell analysis. Nat. Biotechnol., 42(2):293-304.")
+if "presto" in citation_tools:
+    cite("presto", "https://github.com/immunogenomics/presto",
+         "Korsunsky I, Nathan A, Millard N, & Raychaudhuri S. (2019). Presto scales Wilcoxon and auROC analyses to "
+         "millions of observations. bioRxiv, 653253. doi: 10.1101/653253.")
+if "cosg" in citation_tools:
+    cite("COSG", "https://github.com/genecell/COSG",
+         "Dai M, Pei X, & Wang XJ. (2022). Accurate and fast cell marker gene identification with COSG. Brief. "
+         "Bioinform., 23(2):bbab579.")
+if "gprofiler" in citation_tools:
+    cite("gProfiler", "https://biit.cs.ut.ee/gprofiler/gost",
+         "Kolberg L, Raudvere U, Kuzmin I, Adler P, Vilo J, & Peterson H. (2023). g: Profiler—interoperable web "
+         "service for functional enrichment analysis and gene identifier mapping (2023 update). Nucleic Acids "
+         "Res., 51(W1):W207-W212.")
+if "liana" in citation_tools:
+    cite("LIANA+", "https://github.com/saezlab/liana-py",
+         "Dimitrov D, Schäfer PSL, Farr E, Rodriguez-Mier P, Lobentanzer S, Badia-i-Mompel P, ... & "
+         "Saez-Rodriguez J. (2024). LIANA+ provides an all-in-one framework for cell–cell communication "
+         "inference. Nat. Cell Biol., 26(9):1613-1622.")
+```

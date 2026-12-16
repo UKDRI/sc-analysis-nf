@@ -62,8 +62,33 @@
                 "save_intermediates": {
                     "type": "boolean",
                     "description": "Save intermediate files to the output directory",
-                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects). See the output documentation for the list.",
+                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects in qc_clustering, the marker, enrichment and LIANA+ fragments in downstream). See the output documentation for the list.",
                     "fa_icon": "fas fa-save"
+                }
+            }
+        },
+        "marker_export_options": {
+            "title": "Marker JSON and report table options",
+            "type": "object",
+            "fa_icon": "fas fa-file-export",
+            "description": "Set ids of the marker gene JSONs and the size of the report tables.",
+            "properties": {
+                "markers_sep": {
+                    "type": "string",
+                    "default": "--",
+                    "minLength": 1,
+                    "pattern": "^[^\"'\\\\$\\s]+$",
+                    "description": "Separator between the parts of the set ids in the marker gene JSONs",
+                    "help_text": "Set ids are `genes<sep>cluster<sep><cluster>` in the downstream marker gene JSON and `genes<sep><contrast><sep><group><sep><up|down>` in the differential genes marker gene JSON, e.g. `genes--AD_vs_ctrl--Microglia--up`. The run stops if a cluster value, group value or contrast id contains the separator, so the ids can always be split back into their parts. The default `--` is used because contrast ids often contain `__` (e.g. `condition__treated__vs__control`). To change it, set `markers_sep` in a `-params-file`: a value starting with `-` is awkward to pass on the command line. Quotes, backslashes, `$` and whitespace are not allowed.",
+                    "fa_icon": "fas fa-grip-lines-vertical"
+                },
+                "report_table_row_limit": {
+                    "type": "integer",
+                    "default": 250,
+                    "minimum": 1,
+                    "description": "Largest number of rows of a table in the report",
+                    "help_text": "The top N rows of each table are shown, to avoid large or slow HTML files.",
+                    "fa_icon": "fas fa-table"
                 }
             }
         },
@@ -196,6 +221,9 @@
     "allOf": [
         {
             "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/marker_export_options"
         },
         {
             "$ref": "#/$defs/plot_options"

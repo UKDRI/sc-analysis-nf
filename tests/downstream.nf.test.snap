@@ -1,0 +1,189 @@
+{
+    "--stage downstream": {
+        "content": [
+            12,
+            {
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_CHECKINPUT": {
+                    "anndata": "0.12.2",
+                    "h5py": "3.13.0",
+                    "python": "3.11.11"
+                },
+                "ADATA_PUBLISH": {
+                    "anndata": "0.12.2",
+                    "h5py": "3.13.0",
+                    "python": "3.11.11",
+                    "scipy": "1.16.1"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "LIANA_RANKAGGREGATE": {
+                    "anndata": "0.12.2",
+                    "liana": "1.6.1",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "MARKERS_COMBINE": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "MARKERS_COSG": {
+                    "anndata": "0.12.2",
+                    "cosg": "1.2.1",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "MARKERS_PRESTO": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scipy": "1.16.1"
+                },
+                "REPORT_DOWNSTREAM": {
+                    "anndata": "0.12.2",
+                    "liana": "1.6.1",
+                    "python": "3.11.11",
+                    "quarto": "1.9.38",
+                    "scanpy": "1.11.4"
+                },
+                "SCANPY_ENRICH": {
+                    "anndata": "0.12.2",
+                    "gprofiler-official": "1.0.0",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "SCANPY_EXPORT_MARKERS": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "downstream",
+                "downstream.h5ad",
+                "downstream/enrichment",
+                "downstream/enrichment/downstream_enrich.h5ad",
+                "downstream/liana",
+                "downstream/liana/downstream_liana.h5ad",
+                "downstream/markers",
+                "downstream/markers/downstream_markers.h5ad",
+                "downstream/markers/downstream_markers_cosg.h5ad",
+                "downstream/markers/downstream_markers_presto.h5ad",
+                "downstream_markers.json.gz",
+                "pipeline_info",
+                "pipeline_info/downstream_software_mqc_versions.yml",
+                "report",
+                "report/downstream_report.html"
+            ]
+        ],
+        "timestamp": "2026-12-16T14:23:55.496978",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "--stage downstream -stub": {
+        "content": [
+            11,
+            {
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_CHECKINPUT": {
+                    "anndata": "stub",
+                    "h5py": "stub",
+                    "python": "stub"
+                },
+                "ADATA_PUBLISH": {
+                    "anndata": "stub",
+                    "h5py": "stub",
+                    "python": "stub",
+                    "scipy": "stub"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "LIANA_RANKAGGREGATE": {
+                    "anndata": "stub",
+                    "liana": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "MARKERS_COMBINE": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "MARKERS_COSG": {
+                    "anndata": "stub",
+                    "cosg": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "REPORT_DOWNSTREAM": {
+                    "anndata": "stub",
+                    "liana": "stub",
+                    "python": "stub",
+                    "quarto": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_ENRICH": {
+                    "anndata": "stub",
+                    "gprofiler-official": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANPY_EXPORT_MARKERS": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "pipeline_info",
+                "pipeline_info/downstream_software_mqc_versions.yml",
+                "report",
+                "report/test_project_downstream_report.html",
+                "test_project_downstream.h5ad",
+                "test_project_downstream_markers.json.gz"
+            ]
+        ],
+        "timestamp": "2026-12-16T14:24:10.750807",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}

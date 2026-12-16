@@ -8,17 +8,18 @@ nextflow_pipeline {
     // nf-test passes `params {}` as a -params-file and `options` on the command line, and runs
     // nextflow with -quiet: log.info and log.warn messages are only in the log file.
     // The test profile sets stage = 'qc_clustering' and its samplesheet input; the
-    // qc_clustering runs themselves are in tests/qc_clustering.nf.test. The stages that are
-    // not ported yet fail before any task runs.
+    // qc_clustering and downstream runs themselves are in tests/qc_clustering.nf.test and
+    // tests/downstream.nf.test. The stages that are not ported yet fail before any task runs.
+    // The downstream checks here fail at the start, before any task runs, so an empty file
+    // serves as the h5ad.
 
-    test("downstream is not yet ported") {
+    test("downstream: --markers_key naming the table of a method that does not run fails") {
 
-        options "-stub"
+        options "-stub --markers_method presto --markers_key rank_genes_groups_cosg"
 
         when {
             params {
                 stage  = 'downstream'
-                // no h5ad fixture before the stage is ported: --input only has to exist
                 input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
                 outdir = "$outputDir"
             }
@@ -27,8 +28,177 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.exitStatus == 1 },
-                { assert workflow.stderr.any { line -> line.contains("Stage 'downstream' is not yet ported") } }
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--markers_key rank_genes_groups_cosg requires cosg in --markers_method (got presto): only the methods that run write their table.") } }
+            )
+        }
+    }
+
+    test("downstream: --markers_rank_by auc without presto fails") {
+
+        options "-stub --markers_method cosg --markers_rank_by auc"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--markers_rank_by auc requires presto in --markers_method (got cosg): only presto computes the AUC.") } }
+            )
+        }
+    }
+
+    test("downstream: --markers_rank_by cosg without cosg fails") {
+
+        options "-stub --markers_method presto --markers_rank_by cosg"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--markers_rank_by cosg requires cosg in --markers_method (got presto).") } }
+            )
+        }
+    }
+
+    test("downstream: --markers_min_cosg_score without cosg fails") {
+
+        options "-stub --markers_method presto --markers_min_cosg_score 0.5"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--markers_min_cosg_score requires cosg in --markers_method (got presto).") } }
+            )
+        }
+    }
+
+    test("downstream: --markers_min_cosg_score with --markers_key rank_genes_groups_presto fails") {
+
+        options "-stub --markers_min_cosg_score 0.5 --markers_key rank_genes_groups_presto"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--markers_min_cosg_score needs COSG scores in the --markers_key table: rank_genes_groups_presto has none. Use rank_genes_groups or rank_genes_groups_cosg, or unset --markers_min_cosg_score.") } }
+            )
+        }
+    }
+
+    test("downstream: --species mouse without --ortholog_hcop_directory fails") {
+
+        options "-stub --species mouse"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--species mouse requires --ortholog_hcop_directory: LIANA+ maps its human ligand-receptor resource onto mouse genes with the HCOP ortholog table human_mouse_hcop_fifteen_column.txt.gz in that directory.") } }
+            )
+        }
+    }
+
+    test("downstream: an unsupported --markers_method fails validation") {
+
+        options "-stub --markers_method presto,wilcoxon"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--markers_method") && line.contains("does not match regular expression") } }
+            )
+        }
+    }
+
+    test("downstream: a --markers_key that is not a marker table fails validation") {
+
+        options "-stub --markers_key markers"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--markers_key (markers): Expected any of [rank_genes_groups, rank_genes_groups_presto, rank_genes_groups_cosg]") } }
+            )
+        }
+    }
+
+    test("downstream: a samplesheet as --input fails with --validate_params false") {
+
+        // the schema rejects it otherwise (test "the stage's own schema is used"); the test
+        // profile's input is its samplesheet
+        options "-stub --validate_params false"
+
+        when {
+            params {
+                stage  = 'downstream'
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--stage downstream needs an h5ad file (.h5ad) as --input, not ") && line.contains("samplesheet.csv") } }
             )
         }
     }
@@ -124,7 +294,7 @@ nextflow_pipeline {
 
         when {
             params {
-                stage  = 'downstream'
+                stage  = 'differential_genes'
                 input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
                 outdir = "$outputDir"
             }
@@ -133,7 +303,7 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stderr.any { line -> line.contains("Stage 'downstream' is not yet ported") } },
+                { assert workflow.stderr.any { line -> line.contains("Stage 'differential_genes' is not yet ported") } },
                 { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
             )
         }
@@ -246,13 +416,13 @@ nextflow_pipeline {
         }
     }
 
-    test("a common parameter is accepted by another stage: --stage downstream --figure_dpi 150") {
+    test("a common parameter is accepted by another stage: --stage differential_genes --figure_dpi 150") {
 
         options "-stub --figure_dpi 150"
 
         when {
             params {
-                stage  = 'downstream'
+                stage  = 'differential_genes'
                 input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
                 outdir = "$outputDir"
             }
@@ -262,7 +432,7 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 // past validation and the foreign-parameter check, to the stage dispatch
-                { assert workflow.stderr.any { line -> line.contains("Stage 'downstream' is not yet ported") } },
+                { assert workflow.stderr.any { line -> line.contains("Stage 'differential_genes' is not yet ported") } },
                 { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
             )
         }
@@ -664,6 +834,9 @@ nextflow_pipeline {
                 { assert workflow.success },
                 // the downstream override of --input
                 { assert help.contains("h5ad written by the qc_clustering stage") },
+                // the downstream parameters, without those of qc_clustering
+                { assert help.contains("--markers_key") },
+                { assert !help.contains("--min_genes") },
                 { assert !path("${launchDir}/null").exists() }
             )
         }

@@ -6,10 +6,10 @@ anndata 0.12.2, pandas 2.3.2, numpy 2.2.6). Most modules run on the base image i
 (`docker.io/gcfntnu/scanpy@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44`, tag `1.11.4`).
 The images here add the tools the base does not ship.
 
-| Image                                           | Dockerfile                                            | Modules                                                                                                 |
-| ----------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet`, `celltypes/celltypist`, `adata/upsetgenes`, `scanpy/harmony`, `report/qc_clustering` |
-| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`, `anndata/to_seurat`, `seurat/normalize`, `seurat/integratelayers`                      |
+| Image                                           | Dockerfile                                            | Modules                                                                                                                                                                              |
+| ----------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2` | `scanpy-ukdri-suite/Dockerfile`                       | `scanpy/scrublet`, `celltypes/celltypist`, `adata/upsetgenes`, `scanpy/harmony`, `report/qc_clustering`, `markers/cosg`, `scanpy/enrich`, `liana/rankaggregate`, `report/downstream` |
+| `docker.io/nhecker/seurat-ukdri-suite:5.5.1-1`  | `seurat-ukdri-suite/Dockerfile` (+ `environment.yml`) | `celda/decontx`, `anndata/to_seurat`, `seurat/normalize`, `seurat/integratelayers`                                                                                                   |
 
 Pinned in the modules as `docker.io/nhecker/scanpy-ukdri-suite@sha256:4516240c15d5e8bf434497904741a6587d8327846f70ca7481843258abeab248`
 (tag `1.11.4-2`) and `docker.io/nhecker/seurat-ukdri-suite@sha256:3c60267acff7e270b9eb579f7c92aebbb55743b28608425efd3a16d0d6683eca`
@@ -108,13 +108,20 @@ Where it cannot, the difference is accepted and listed here:
   it: the neighbour graph, the UMAP coordinates and the Leiden clusters can differ between conda and
   the containers, so their tests assert keys, shapes and encodings, not values.
 
-- **Quarto report (`report/qc_clustering`)**: the image installs Quarto 1.9.38 from its `.deb` and has the full
+- **Quarto reports (`report/qc_clustering`, `report/downstream`)**: the image installs Quarto 1.9.38 from its `.deb` and has the full
   `matplotlib` 3.10.5 of the base; the conda environment has conda-forge's `quarto` 1.9.38 and `matplotlib-base`
   3.10.5 (the report draws with the non-interactive backend). The versions are the same. nbclient, nbformat and the
   other Jupyter dependencies of papermill and nbconvert are not pinned in the image either (pip resolved them at
   build time), so they can differ; the HTML is checked by its text, not by md5. conda-forge's quarto needs its
   activation script (`QUARTO_*` variables), which Nextflow's conda activation runs; a manual `quarto` call in the
   environment needs `conda activate` (or `conda run`) too.
+
+- **liana (`liana/rankaggregate`, `report/downstream`)**: the image installs liana 1.6.1 with pip. bioconda's
+  liana 1.6.1 requires `numba < 0.61`, and no numba below 0.61 installs with the base's numpy 2.2.6, so the conda
+  environments install the same liana release from PyPI (`pip: [liana==1.6.1]`) and list its dependencies as
+  conda packages (plotnine, mudata, docrep, session-info2, tqdm), so that pip installs only liana. The image's pip
+  resolved those dependencies at build time (they are not pinned in the Dockerfile), so their versions can differ
+  from the conda pins; the LIANA+ consensus resource is bundled with liana itself (no download).
 
 - **scvi-tools (`scvitools/scvi`, `scvitools/scanvi`)**: the CPU image's numpy, scipy and pytorch use MKL
   (`pytorch 2.7.1 cpu_mkl`); conda-forge on osx-arm64 gives the `cpu_generic` pytorch build and other BLAS

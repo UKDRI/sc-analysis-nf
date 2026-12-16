@@ -1,11 +1,12 @@
 name: "adata_add_obs_obsm"
 description: |
-  Add the obs columns and obsm entries of fragment h5ad files to a base AnnData object, by cell
-  name (the one merge module, DESIGN §6). Only obs and obsm are read from the fragments. The base
-  is reduced to the cells every fragment has, with a warning giving the count. Fragments are taken
-  in the order of their staged names; an obs column or obsm key in more than one fragment comes
-  from the first. Entries the base already has are kept unless ext.overwrite is true. Without
-  fragments the base is passed through unchanged.
+  Add the obs columns, obsm entries and top-level uns entries of fragment h5ad files to a base
+  AnnData object, by cell name (the one merge module, DESIGN §6). Only obs, obsm and uns are read
+  from the fragments. The base is reduced to the cells every fragment has, with a warning giving
+  the count (an uns fragment carries the base's full obs index, so it removes no cells). Fragments
+  are taken in the order of their staged names; an obs column, obsm key or uns entry in more than
+  one fragment comes from the first. Entries the base already has are kept unless ext.overwrite is
+  true. Without fragments the base is passed through unchanged.
   Per-call settings: ext.prefix; ext.overwrite (default false).
 keywords:
   - anndata
@@ -33,8 +34,8 @@ input:
     - fragments:
         type: file
         description: |
-          Fragment h5ad files (obs columns and obsm entries; X, var and the rest are not read),
-          staged as add/*; [] for none
+          Fragment h5ad files (obs columns, obsm entries and top-level uns entries; X, var and the
+          rest are not read), staged as add/*; [] for none
         pattern: "*.h5ad"
 output:
   h5ad:
@@ -43,7 +44,7 @@ output:
           description: Groovy Map containing sample information
       - ${prefix}.h5ad:
           type: file
-          description: The base object with the added obs columns and obsm entries
+          description: The base object with the added obs columns, obsm entries and uns entries
           pattern: "*.h5ad"
   versions:
     - versions.yml:

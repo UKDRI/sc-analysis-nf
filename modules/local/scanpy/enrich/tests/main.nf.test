@@ -1,0 +1,171 @@
+nextflow_process {
+
+    name "Test Process SCANPY_ENRICH"
+    script "../main.nf"
+    process "SCANPY_ENRICH"
+
+    tag "modules"
+    tag "modules_local"
+    tag "scanpy"
+    tag "scanpy/enrich"
+    tag "markers/presto"
+    tag "markers/cosg"
+
+    // The marker entries come from MARKERS_PRESTO and MARKERS_COSG on
+    // tests/data/h5ad/downstream_small.h5ad (300 cells, obs leiden with 4 clusters, human gene symbols).
+    // The g:Profiler queries need internet. The output is an uns fragment with uns['enrich_gprofiler'],
+    // read with jhdf (nft-anndata lists the uns keys only): its params and one table per cluster. The
+    // terms are not checked, as g:Profiler's data changes with its releases.
+
+    test("presto entry") {
+
+        setup {
+            run("MARKERS_PRESTO") {
+                script "../../../markers/presto/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = MARKERS_PRESTO.out.h5ad
+                input[1] = 'rank_genes_groups_presto'
+                input[2] = 'human'
+                input[3] = 0.25
+                input[4] = 1.0
+                input[5] = 0.5
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf -> closure(hdf) } }
+            def value = { key -> h5 { hdf -> hdf.getDatasetByPath("uns/${key}").getData() } }
+            def children = { key -> h5 { hdf -> (hdf.getByPath("uns/${key}").getChildren().keySet() as List).toSorted() } }
+            def columns = { key -> h5 { hdf -> hdf.getByPath("uns/${key}").getAttribute('column-order').getData() as List } }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.n_vars == 0 },
+                { assert adata.uns == ['enrich_gprofiler'] as Set },
+                { assert children('enrich_gprofiler/results') == ['0', '1', '2', '3'] },
+                // presto results have adjusted p-values: the genes are filtered by them
+                { assert value('enrich_gprofiler/params/pval_cutoff') == 0.05d },
+                { assert value('enrich_gprofiler/params/markers_key') == 'rank_genes_groups_presto' },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("COSG entry (no p-values), g:Profiler unreachable") {
+
+        // The queries fail with a network error: each group gets a note and the task succeeds
+        // (a successful task's warnings are not in process.stderr)
+        config "./network_failure.config"
+
+        setup {
+            run("MARKERS_COSG") {
+                script "../../../markers/cosg/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    input[2] = 1.0
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = MARKERS_COSG.out.h5ad
+                input[1] = 'rank_genes_groups_cosg'
+                input[2] = 'human'
+                input[3] = 0.25
+                input[4] = 1.0
+                input[5] = 0.5
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf -> closure(hdf) } }
+            def value = { key -> h5 { hdf -> hdf.getDatasetByPath("uns/${key}").getData() } }
+            def children = { key -> h5 { hdf -> (hdf.getByPath("uns/${key}").getChildren().keySet() as List).toSorted() } }
+            def columns = { key -> h5 { hdf -> hdf.getByPath("uns/${key}").getAttribute('column-order').getData() as List } }
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.uns == ['enrich_gprofiler'] as Set },
+                // each cluster's table is one note row (the query failed)
+                { assert children('enrich_gprofiler/results') == ['0', '1', '2', '3'] },
+                { assert ['0', '1', '2', '3'].every { group -> columns("enrich_gprofiler/results/${group}") == ['note'] } },
+                { assert value('enrich_gprofiler/results/0/note')[0].startsWith('The g:Profiler query failed (network or HTTP error') },
+                // COSG results have no p-values: no p-value filter
+                { assert !('pval_cutoff' in children('enrich_gprofiler/params')) },
+                { assert value('enrich_gprofiler/params/markers_key') == 'rank_genes_groups_cosg' }
+            )
+        }
+    }
+
+    test("missing marker entry") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'rank_genes_groups'
+                input[2] = 'human'
+                input[3] = 0.25
+                input[4] = 1.0
+                input[5] = 0.5
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                // the key is only in the runtime message (the rendered script has {markers_key})
+                { assert process.stderr.any { line -> line.contains("ValueError: downstream_small.h5ad has no uns['rank_genes_groups'] (--markers_key)") } }
+            )
+        }
+    }
+
+    test("presto entry - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'rank_genes_groups'
+                input[2] = 'human'
+                input[3] = 0.25
+                input[4] = 1.0
+                input[5] = 0.5
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

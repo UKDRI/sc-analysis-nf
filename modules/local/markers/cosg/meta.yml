@@ -1,0 +1,64 @@
+name: "markers_cosg"
+description: |
+  Marker genes per group by the COSG score (cosine similarity between a gene and a group indicator,
+  penalised by the similarity to the other groups), on the log-normalised values in X, independent
+  of presto. Stores the results in the structure of sc.tl.rank_genes_groups (names, scores and
+  cosg_scores, COSG's logfoldchanges, pts, pts_rest; ranked by COSG score, log2 fold change,
+  fraction of expressing cells; no AUC, no p-values) as uns['rank_genes_groups_cosg'] in an uns
+  fragment (the input's obs index, no X) for ADATA_ADD_OBS_OBSM. Fails with fewer than 2 groups
+  with cells or non-unique gene names.
+keywords:
+  - marker genes
+  - cosg
+  - single-cell
+tools:
+  - cosg:
+      description: Accurate and fast cell marker gene identification with COSG
+      homepage: https://github.com/genecell/COSG
+      documentation: https://cosg.readthedocs.io
+      tool_dev_url: https://github.com/genecell/COSG
+      doi: 10.1093/bib/bbab579
+      licence: ["BSD-3-Clause"]
+      identifier: ""
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'downstream' ]` (`[<project_name>_]downstream`)
+    - h5ad:
+        type: file
+        description: Object with log-normalised values in X (only X, obs and var are read)
+        pattern: "*.h5ad"
+  - obs_key:
+      type: string
+      description: obs column to group by (--selected_clustering)
+  - mu:
+      type: number
+      description: COSG's penalty on the similarity to the other groups (--markers_cosg_mu)
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - ${prefix}.h5ad:
+          type: file
+          description: uns fragment with the input's obs index, no X, uns['rank_genes_groups_cosg']
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

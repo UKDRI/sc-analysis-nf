@@ -137,6 +137,50 @@ The Quarto report is the view of the clustering and the predictions; MultiQC col
 per-sample QC. With `--email`, the MultiQC report is attached to the completion email (up to
 `--max_multiqc_email_size`).
 
+## Stage `downstream`
+
+### Main result
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `[<project_name>_]downstream.h5ad` (in `--outdir` itself): the input object with the results
+  added to `uns`:
+  - `rank_genes_groups_presto` and/or `rank_genes_groups_cosg`: each marker method's own table
+    (scanpy's `rank_genes_groups` layout, with the method's `params`);
+  - `rank_genes_groups`: the combined marker table, ordered by `--markers_rank_by`;
+  - `enrich_gprofiler`: `params` and one g:Profiler result table per group, from the
+    `--markers_key` table;
+  - `liana_res`: the LIANA+ ligand–receptor results (empty when none was found).
+
+  Run on an object that already has these entries, the stage replaces the ones it computes. A
+  per-method table it does not compute (e.g. `rank_genes_groups_cosg` with
+  `--markers_method presto`) stays in the object; the report marks it as from an earlier run.
+
+- `[<project_name>_]downstream_markers.json.gz`: the marker genes per group from the
+  `--markers_key` table, filtered by the `--markers_*` thresholds, with their statistics and the
+  parameters used.
+- `report/[<project_name>_]downstream_report.html`: the downstream report (Quarto).
+
+</details>
+
+### Intermediate files
+
+<details markdown="1">
+<summary>Output files</summary>
+
+Only with `--save_intermediates`. Each holds the cells' names and one step's `uns` entry, no
+`X`:
+
+- `downstream/markers/<name>_markers_presto.h5ad`, `<name>_markers_cosg.h5ad`,
+  `<name>_markers.h5ad` (combined);
+- `downstream/enrichment/<name>_enrich.h5ad`;
+- `downstream/liana/<name>_liana.h5ad`.
+
+`<name>` is `[<project_name>_]downstream`.
+
+</details>
+
 ## Pipeline information
 
 <details markdown="1">

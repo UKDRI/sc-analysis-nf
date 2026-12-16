@@ -1,0 +1,241 @@
+nextflow_pipeline {
+
+    name "Test pipeline: --stage downstream"
+    script "../main.nf"
+    tag "pipeline"
+    tag "downstream"
+
+    // --stage downstream on tests/data/h5ad/downstream_small.h5ad, a small stage 1 object
+    // (tests/data/h5ad/make_downstream_fixtures.py) with several Leiden clusters and enough
+    // ligand-receptor genes for LIANA+ to find interactions. Each test gives the stage and its
+    // input itself, on top of the test profile (whose qc_clustering parameters the downstream
+    // schema ignores; they are not on the command line, so they are not foreign parameters).
+    // The real test runs presto and COSG (the defaults), their combined table, g:Profiler
+    // (needs internet access), LIANA+ (human), the markers JSON and the report, and checks
+    // the uns keys the stage adds (DESIGN.md §2), the markers JSON and the report's sections,
+    // never marker values, which depend on the BLAS library. The output tree is snapshotted
+    // without the names tests/.nftignore lists (Nextflow's timestamped reports, params.json).
+    // The failure tests run the input check for real: it fails before any analysis.
+
+    test("--stage downstream") {
+
+        when {
+            params {
+                stage              = 'downstream'
+                input              = "${baseDir}/tests/data/h5ad/downstream_small.h5ad"
+                outdir             = "$outputDir"
+                save_intermediates = true
+                // a missing column gets a note in the report
+                umap_color_by      = 'sample,not_a_column'
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            def input = anndata("${baseDir}/tests/data/h5ad/downstream_small.h5ad")
+            def result = anndata("$outputDir/downstream.h5ad")
+            // uns values read with jhdf (nft-anndata lists uns keys only)
+            def uns_rows = { key ->
+                new io.jhdf.HdfFile(new File("$outputDir/downstream.h5ad")).withCloseable { hdf -> hdf.getDatasetByPath("uns/${key}/_index").getDimensions()[0] }
+            }
+            def uns_value = { key ->
+                new io.jhdf.HdfFile(new File("$outputDir/downstream.h5ad")).withCloseable { hdf -> hdf.getDatasetByPath("uns/${key}").getData() }
+            }
+            def uns_children = { key ->
+                new io.jhdf.HdfFile(new File("$outputDir/downstream.h5ad")).withCloseable { hdf -> hdf.getByPath("uns/${key}").getChildren().keySet() as List }
+            }
+            def markers = new groovy.json.JsonSlurper().parse(new java.util.zip.GZIPInputStream(new FileInputStream("$outputDir/downstream_markers.json.gz")))
+            def report_html = path("$outputDir/report/downstream_report.html").text
+            // the input's clusters
+            def clusters = input.obs.get('leiden').data.collect { value -> value.toString() }.unique().toSorted()
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    // number of successful tasks
+                    workflow.trace.succeeded().size(),
+                    // the versions file without the Nextflow version (tested on several versions)
+                    removeNextflowVersion("$outputDir/pipeline_info/downstream_software_mqc_versions.yml"),
+                    stable_name
+                ).match() },
+                // the input's cells, genes and keys are kept
+                { assert result.n_obs == input.n_obs },
+                { assert result.n_vars == input.n_vars },
+                { assert input.obs.colnames.every { col -> col in result.obs.colnames } },
+                { assert input.obsm.every { key -> key in result.obsm } },
+                // the uns entries the stage adds: one marker table per method, the combined
+                // table, the enrichment and LIANA+
+                { assert ['rank_genes_groups', 'rank_genes_groups_presto', 'rank_genes_groups_cosg', 'enrich_gprofiler', 'liana_res'].every { key -> key in result.uns } },
+                // the combined table: presto's statistics with COSG's scores, ordered by AUC (the
+                // default with presto), its params naming the sources
+                { assert ['names', 'scores', 'logfoldchanges', 'pvals', 'pvals_adj', 'auc', 'cosg_scores', 'pts', 'params'].every { key -> key in uns_children('rank_genes_groups') } },
+                { assert uns_value('rank_genes_groups/params/ranked_by') == 'auc' },
+                { assert uns_value('rank_genes_groups/params/groupby') == 'leiden' },
+                { assert 'sources' in uns_children('rank_genes_groups/params') },
+                // the per-method tables, each with its own statistics
+                { assert ['auc', 'pvals_adj'].every { key -> key in uns_children('rank_genes_groups_presto') } },
+                { assert !('cosg_scores' in uns_children('rank_genes_groups_presto')) },
+                { assert 'scores' in uns_children('rank_genes_groups_cosg') },
+                { assert !('auc' in uns_children('rank_genes_groups_cosg')) },
+                // the enrichment of the --markers_key table, with its parameters
+                { assert ['params', 'results'].every { key -> key in uns_children('enrich_gprofiler') } },
+                { assert uns_value('enrich_gprofiler/params/markers_key') == 'rank_genes_groups' },
+                // one result table per cluster
+                { assert uns_children('enrich_gprofiler/results').toSorted() == clusters },
+                { assert clusters == ['0', '1', '2', '3'] },
+                // LIANA+ finds interactions on the fixture
+                { assert uns_rows('liana_res') > 0 },
+                // the markers JSON of the combined table, named after the stage
+                { assert markers.project_name == 'downstream' },
+                { assert markers.sets.size() > 0 },
+                { assert markers.sets.keySet().every { id -> id.startsWith('genes--cluster--') } },
+                { assert markers.params.methods == 'presto,cosg' },
+                { assert markers.params.ranked_by == 'auc' },
+                { assert markers.sets.values().every { set -> set.list_name.size() > 0 && set.list_name.size() <= 100 && set.list_auc.every { auc -> auc >= 0.7 } } },
+                { assert !markers.method_summary.contains('scdownstream') },
+                // the report: its sections, the missing --umap_color_by column, and the tools that
+                // ran, cited (by their links, which pandoc never wraps)
+                { assert ['Clusters', 'Differential genes', 'Gene Set Enrichment', 'Cell-cell interaction', 'Citations'].every { heading -> report_html.contains(heading) } },
+                { assert report_html.contains('Column(s) not found in adata.obs and skipped') && report_html.contains('not_a_column') },
+                { assert ['https://github.com/immunogenomics/presto', 'https://github.com/genecell/COSG', 'https://biit.cs.ut.ee/gprofiler/gost', 'https://github.com/saezlab/liana-py'].every { link -> report_html.contains(link) } }
+            )
+        }
+    }
+
+    test("--stage downstream -stub") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage          = 'downstream'
+                input          = "${baseDir}/tests/data/h5ad/downstream_small.h5ad"
+                outdir         = "$outputDir"
+                // the outputs are named <project_name>_downstream…
+                project_name   = 'test_project'
+                // COSG alone, and the enrichment and the markers JSON on its own table
+                markers_method = 'cosg'
+                markers_key    = 'rank_genes_groups_cosg'
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            def versions = path("$outputDir/pipeline_info/downstream_software_mqc_versions.yml").yaml
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.trace.succeeded().size(),
+                    removeNextflowVersion("$outputDir/pipeline_info/downstream_software_mqc_versions.yml"),
+                    // no intermediates without --save_intermediates
+                    stable_name
+                ).match() },
+                { assert path("$outputDir/test_project_downstream.h5ad").exists() },
+                { assert path("$outputDir/test_project_downstream_markers.json.gz").exists() },
+                { assert path("$outputDir/report/test_project_downstream_report.html").exists() },
+                { assert !path("$outputDir/downstream").exists() },
+                { assert path("$outputDir/pipeline_info/params.json").json.stage == 'downstream' },
+                // presto does not run; the combined table is built from COSG's alone
+                { assert 'MARKERS_COSG' in versions && 'MARKERS_COMBINE' in versions },
+                { assert !('MARKERS_PRESTO' in versions) }
+            )
+        }
+    }
+
+    test("a --selected_clustering column the input lacks fails") {
+
+        when {
+            params {
+                stage               = 'downstream'
+                input               = "${baseDir}/tests/data/h5ad/downstream_small.h5ad"
+                outdir              = "$outputDir"
+                selected_clustering = 'not_a_column'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("has no obs column 'not_a_column' (--selected_clustering)") } }
+            )
+        }
+    }
+
+    test("a --selected_clustering column with a single group fails") {
+
+        // every cell of the fixture has the label 'unknown'
+        when {
+            params {
+                stage               = 'downstream'
+                input               = "${baseDir}/tests/data/h5ad/downstream_small.h5ad"
+                outdir              = "$outputDir"
+                selected_clustering = 'label'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("adata.obs['label'] (--selected_clustering) has 1 group(s) with cells") } }
+            )
+        }
+    }
+
+    test("a --umap_for_plots the input lacks fails") {
+
+        when {
+            params {
+                stage          = 'downstream'
+                input          = "${baseDir}/tests/data/h5ad/downstream_small.h5ad"
+                outdir         = "$outputDir"
+                umap_for_plots = 'X_umap_harmony'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("obsm key(s) not in") && line.contains("X_umap_harmony") } }
+            )
+        }
+    }
+
+    test("--stage downstream -stub --markers_key rank_genes_groups_presto --ortholog_hcop_directory") {
+
+        // the enrichment and the markers JSON read presto's table; the HCOP tables are not used
+        // with --species human (a warning; nf-test runs nextflow with -quiet, so it is only in
+        // the log file) and not staged for LIANA+
+        options "-stub"
+
+        when {
+            params {
+                stage                   = 'downstream'
+                input                   = "${baseDir}/tests/data/h5ad/downstream_small.h5ad"
+                outdir                  = "$outputDir"
+                markers_key             = 'rank_genes_groups_presto'
+                ortholog_hcop_directory = "${baseDir}/tests/data/hcop"
+            }
+        }
+
+        then {
+            // the files staged in the work directory of a process's task (found by the task name
+            // in its .command.run)
+            def work = new File("$outputDir/../work")
+            def staged = { process ->
+                def dirs = work.list()
+                    .collect { prefix -> new File(work, prefix) }
+                    .findAll { prefix -> prefix.isDirectory() }
+                    .collectMany { prefix -> prefix.list().collect { name -> new File(prefix, name) } }
+                def dir = dirs.find { d -> new File(d, '.command.run').with { run -> run.exists() && run.text.contains("### name: \"${process} (") } }
+                assert dir != null
+                dir.list().findAll { name -> !name.startsWith('.') } as List
+            }
+            assertAll(
+                { assert workflow.success },
+                { assert 'downstream_markers_presto.h5ad' in staged('DOWNSTREAM:SCANPY_ENRICH') },
+                { assert 'downstream_markers_presto.h5ad' in staged('DOWNSTREAM:SCANPY_EXPORT_MARKERS') },
+                { assert !('hcop' in staged('DOWNSTREAM:LIANA_RANKAGGREGATE')) },
+                { assert path("${outputDir}/../meta/nextflow.log").text.contains('--ortholog_hcop_directory is not used with --species human') }
+            )
+        }
+    }
+}

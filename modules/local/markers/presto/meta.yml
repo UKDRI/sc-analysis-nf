@@ -1,0 +1,61 @@
+name: "markers_presto"
+description: |
+  Marker genes per group: Wilcoxon rank-sum test and AUC of each group against all other cells, a
+  Python re-implementation of presto's wilcoxauc (results match R presto 1.1.0), on the
+  log-normalised values in X. Stores the results in the structure of sc.tl.rank_genes_groups
+  (names, scores, auc, logfoldchanges, pvals, pvals_adj, pts, pts_rest; ranked by AUC, adjusted
+  p-value, log2 fold change) as uns['rank_genes_groups_presto'] in an uns fragment (the input's obs
+  index, no X) for ADATA_ADD_OBS_OBSM. Fails with fewer than 2 groups with cells.
+keywords:
+  - marker genes
+  - wilcoxon
+  - auc
+  - single-cell
+tools:
+  - presto:
+      description: Fast Wilcoxon rank-sum test and auROC analysis (the method re-implemented here)
+      homepage: https://github.com/immunogenomics/presto
+      documentation: https://github.com/immunogenomics/presto
+      tool_dev_url: https://github.com/immunogenomics/presto
+      doi: 10.1101/653253
+      licence: ["GPL-3.0-only"]
+      identifier: ""
+  - scanpy:
+      description: Single-Cell Analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'downstream' ]` (`[<project_name>_]downstream`)
+    - h5ad:
+        type: file
+        description: Object with log-normalised values in X (only X, obs and var are read)
+        pattern: "*.h5ad"
+  - obs_key:
+      type: string
+      description: obs column to group by (--selected_clustering)
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - ${prefix}.h5ad:
+          type: file
+          description: uns fragment with the input's obs index, no X, uns['rank_genes_groups_presto']
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

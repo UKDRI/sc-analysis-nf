@@ -62,7 +62,7 @@
                 "save_intermediates": {
                     "type": "boolean",
                     "description": "Save intermediate files to the output directory",
-                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects). See the output documentation for the list.",
+                    "help_text": "Also publishes the h5ad files written between the steps of a stage (e.g. the converted inputs and the per-step QC objects in qc_clustering, the marker, enrichment and LIANA+ fragments in downstream). See the output documentation for the list.",
                     "fa_icon": "fas fa-save"
                 }
             }
@@ -85,7 +85,7 @@
                     "type": "string",
                     "pattern": "^X_[A-Za-z0-9_]+$",
                     "description": "UMAP (obsm key) of the report's default plots and clusters; unset uses X_umap",
-                    "help_text": "Unset (the default), the report uses `X_umap`, the UMAP of the neighbour graph Leiden clustered on (`--cluster_neighbors`). In qc_clustering, the UMAPs built are `X_umap`, `X_umap_pca` and, for each integration method, `X_umap_scvi`, `X_umap_harmony` or `X_umap_seurat_<method>` (`--seurat_integration_method`); a UMAP that the run does not build stops qc_clustering at the start, with a message listing the UMAPs that are built.",
+                    "help_text": "Unset (the default), the report uses `X_umap`, in qc_clustering's output the UMAP of the graph Leiden clustered on (`--cluster_neighbors`). In qc_clustering, the UMAPs built are `X_umap`, `X_umap_pca` and, for each integration method, `X_umap_scvi`, `X_umap_harmony` or `X_umap_seurat_<method>` (`--seurat_integration_method`); a UMAP that the run does not build stops qc_clustering at the start, with a message listing the UMAPs that are built. In downstream, the UMAP must be in the input; a missing one stops the run at its first step.",
                     "fa_icon": "fas fa-map"
                 }
             }
@@ -106,9 +106,194 @@
                 "umap_color_by_embeddings": {
                     "type": "string",
                     "pattern": "^X_[A-Za-z0-9_]+(,X_[A-Za-z0-9_]+)*$",
-                    "description": "The report's comparison UMAPs (obsm keys), comma-separated; unset uses every UMAP built",
-                    "help_text": "The report shows the samples on each of these UMAPs, and plots the `--umap_color_by` columns on each, one block per UMAP. Unset (the default), every UMAP built: in qc_clustering `X_umap_pca` (before integration), then `X_umap_scvi`, `X_umap_harmony` and `X_umap_seurat_<method>` (after integration) for the integration methods that run. In qc_clustering, a UMAP that the run does not build stops the run at the start, with a message listing the UMAPs that are built.",
+                    "description": "The report's comparison UMAPs (obsm keys), comma-separated; unset uses every UMAP built (qc_clustering) or every `X_umap_*` in the input (downstream)",
+                    "help_text": "The report shows the samples on each of these UMAPs, and plots the `--umap_color_by` columns on each, one block per UMAP. Unset (the default), every UMAP built: in qc_clustering `X_umap_pca` (before integration), then `X_umap_scvi`, `X_umap_harmony` and `X_umap_seurat_<method>` (after integration) for the integration methods that run; in downstream every `X_umap_*` UMAP of the input. In qc_clustering, a UMAP that the run does not build stops the run at the start, with a message listing the UMAPs that are built; in downstream, a UMAP that the input lacks stops the run at its first step.",
                     "fa_icon": "fas fa-map-marked-alt"
+                }
+            }
+        },
+        "downstream_options": {
+            "title": "Downstream options",
+            "type": "object",
+            "fa_icon": "fas fa-project-diagram",
+            "description": "The clustering and the species of the downstream analysis.",
+            "properties": {
+                "selected_clustering": {
+                    "type": "string",
+                    "default": "leiden",
+                    "minLength": 1,
+                    "description": "Obs column with the groups (clusters) of the marker genes, LIANA+ and the report",
+                    "help_text": "Any obs column of the input can be used, e.g. `leiden_1.0` or a cell type column such as `celltypist:<model>`. The run stops at its first step if the column is missing or has fewer than 2 groups.",
+                    "fa_icon": "fas fa-object-group"
+                },
+                "species": {
+                    "type": "string",
+                    "default": "human",
+                    "enum": [
+                        "human",
+                        "mouse"
+                    ],
+                    "description": "Species of the data, for the enrichment and the ligand-receptor analysis",
+                    "help_text": "g:Profiler queries the gene sets of this species (`hsapiens` or `mmusculus`). LIANA+ uses its human ligand-receptor resource, mapped onto mouse genes with the HCOP ortholog table of `--ortholog_hcop_directory`, which `mouse` requires.",
+                    "fa_icon": "fas fa-paw"
+                }
+            }
+        },
+        "marker_genes_options": {
+            "title": "Marker gene options",
+            "type": "object",
+            "fa_icon": "fas fa-dna",
+            "description": "Marker gene methods, their ranking and the marker gene JSON.",
+            "properties": {
+                "markers_method": {
+                    "type": "string",
+                    "default": "presto,cosg",
+                    "pattern": "^(presto|cosg)(, *(presto|cosg))*$",
+                    "description": "Marker gene methods to run, comma-separated: presto and/or cosg",
+                    "help_text": "By default both run, side by side. `presto` computes the Wilcoxon rank-sum statistics with the AUC, as in the R package presto (AUC, p-values, fractions of expressing cells, log2 fold change), and writes uns `rank_genes_groups_presto`. `cosg` computes the COSG cosine-similarity score (Dai et al. 2022), with its own log2 fold change and fractions of expressing cells, and writes uns `rank_genes_groups_cosg`. Their combined table is uns `rank_genes_groups`, ordered by `--markers_rank_by`. With `cosg` alone there are no AUC values or p-values, and `--markers_min_auc` is not applied.",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "markers_rank_by": {
+                    "type": "string",
+                    "enum": [
+                        "auc",
+                        "cosg"
+                    ],
+                    "description": "Score that orders the combined marker table; unset uses auc if presto runs, else cosg",
+                    "help_text": "`auc` orders the genes of each group by AUC (descending), then adjusted p-value (ascending), then log2 fold change (descending), then the COSG score (descending, if computed); it requires `presto` in `--markers_method`. `cosg` orders them by the COSG score (descending), then log2 fold change (descending), then the fraction of expressing cells in the group (descending); it requires `cosg` in `--markers_method`. Applies to uns `rank_genes_groups`, the combined table; the per-method entries keep their own order.",
+                    "fa_icon": "fas fa-sort-amount-down"
+                },
+                "markers_key": {
+                    "type": "string",
+                    "default": "rank_genes_groups",
+                    "enum": [
+                        "rank_genes_groups",
+                        "rank_genes_groups_presto",
+                        "rank_genes_groups_cosg"
+                    ],
+                    "description": "Marker table (uns entry) that the enrichment, the marker gene JSON and the report tables read",
+                    "help_text": "`rank_genes_groups` (the default) is the combined table of the methods that ran; `rank_genes_groups_presto` and `rank_genes_groups_cosg` are the tables of one method, which must be in `--markers_method`.",
+                    "fa_icon": "fas fa-key"
+                },
+                "markers_min_auc": {
+                    "type": "number",
+                    "default": 0.7,
+                    "minimum": 0.5,
+                    "maximum": 1,
+                    "description": "Minimum AUC of an exported marker gene",
+                    "help_text": "AUC of the gene's expression in the group against all other cells. An AUC of 0.5 means no difference between the group and the other cells. The default of 0.7 is the conventional threshold for acceptable discrimination in ROC analysis (0.7\u20130.8 acceptable, 0.8\u20130.9 excellent). Applies only when the `--markers_key` table has AUC values (presto ran); COSG alone computes no AUC.",
+                    "fa_icon": "fas fa-filter"
+                },
+                "markers_cosg_mu": {
+                    "type": "number",
+                    "default": 1.0,
+                    "minimum": 0,
+                    "description": "COSG `mu` parameter",
+                    "help_text": "Penalty for genes that are also expressed in other groups; COSG's default is 1. Used only when `cosg` is in `--markers_method`.",
+                    "fa_icon": "fas fa-sliders-h"
+                },
+                "markers_n_top": {
+                    "type": "integer",
+                    "default": 100,
+                    "minimum": 1,
+                    "description": "Largest number of marker genes per group in the marker gene JSON",
+                    "help_text": "If more than N genes pass the marker gene thresholds, the top N (in the order of the `--markers_key` table) are written to the marker gene JSON.",
+                    "fa_icon": "fas fa-sort-numeric-down"
+                },
+                "markers_pct_nz": {
+                    "type": "number",
+                    "default": 0.1,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Minimum fraction of the group's cells expressing an exported marker gene",
+                    "fa_icon": "fas fa-percentage"
+                },
+                "markers_min_logfc": {
+                    "type": "number",
+                    "default": 0.0,
+                    "minimum": 0,
+                    "description": "Minimum log2 fold change of an exported marker gene",
+                    "fa_icon": "fas fa-chart-line"
+                },
+                "markers_min_cosg_score": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Minimum COSG score of an exported marker gene; unset applies none",
+                    "help_text": "Requires `cosg` in `--markers_method` and a `--markers_key` table with COSG scores (`rank_genes_groups` or `rank_genes_groups_cosg`, not `rank_genes_groups_presto`); applies with either ranking (`--markers_rank_by auc` or `cosg`). COSG scores are between 0 and 1; a higher score means the gene is more specific to the group. The log2 fold change and expressing-fraction filters (`--markers_min_logfc`, `--markers_pct_nz`) still apply, and so does `--markers_min_auc` when presto ran.",
+                    "fa_icon": "fas fa-filter"
+                }
+            }
+        },
+        "enrichment_options": {
+            "title": "Gene set enrichment options",
+            "type": "object",
+            "fa_icon": "fas fa-layer-group",
+            "description": "Marker genes queried with g:Profiler (needs internet access).",
+            "properties": {
+                "enrich_min_in_group_fraction": {
+                    "type": "number",
+                    "default": 0.25,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Minimum fraction of the group's cells expressing a queried gene",
+                    "fa_icon": "fas fa-percentage"
+                },
+                "enrich_min_fold_change": {
+                    "type": "number",
+                    "default": 1.0,
+                    "minimum": 0,
+                    "description": "Minimum log2 fold change of a queried gene",
+                    "fa_icon": "fas fa-chart-line"
+                },
+                "enrich_max_out_group_fraction": {
+                    "type": "number",
+                    "default": 0.5,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Maximum fraction of the other groups' cells expressing a queried gene",
+                    "fa_icon": "fas fa-percentage"
+                }
+            }
+        },
+        "liana_options": {
+            "title": "LIANA+ options",
+            "type": "object",
+            "fa_icon": "fas fa-network-wired",
+            "description": "Cell-cell communication with LIANA+ rank aggregate.",
+            "properties": {
+                "ortholog_hcop_directory": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "exists": true,
+                    "description": "Directory holding the HCOP ortholog tables; required with `--species mouse`",
+                    "help_text": "LIANA+ reads `<directory>/human_<species>_hcop_fifteen_column.txt.gz` (e.g. `human_mouse_hcop_fifteen_column.txt.gz`) to map its human ligand-receptor resource onto non-human data. Download the fifteen-column files from https://www.genenames.org/download/hcop/tsv/ (they are served from https://storage.googleapis.com/public-download-files/hcop/). Not needed for human data.",
+                    "fa_icon": "fas fa-folder-open"
+                }
+            }
+        },
+        "marker_export_options": {
+            "title": "Marker JSON and report table options",
+            "type": "object",
+            "fa_icon": "fas fa-file-export",
+            "description": "Set ids of the marker gene JSONs and the size of the report tables.",
+            "properties": {
+                "markers_sep": {
+                    "type": "string",
+                    "default": "--",
+                    "minLength": 1,
+                    "pattern": "^[^\"'\\\\$\\s]+$",
+                    "description": "Separator between the parts of the set ids in the marker gene JSONs",
+                    "help_text": "Set ids are `genes<sep>cluster<sep><cluster>` in the downstream marker gene JSON and `genes<sep><contrast><sep><group><sep><up|down>` in the differential genes marker gene JSON, e.g. `genes--AD_vs_ctrl--Microglia--up`. The run stops if a cluster value, group value or contrast id contains the separator, so the ids can always be split back into their parts. The default `--` is used because contrast ids often contain `__` (e.g. `condition__treated__vs__control`). To change it, set `markers_sep` in a `-params-file`: a value starting with `-` is awkward to pass on the command line. Quotes, backslashes, `$` and whitespace are not allowed.",
+                    "fa_icon": "fas fa-grip-lines-vertical"
+                },
+                "report_table_row_limit": {
+                    "type": "integer",
+                    "default": 250,
+                    "minimum": 1,
+                    "description": "Largest number of rows of a table in the report",
+                    "help_text": "The top N rows of each table are shown, to avoid large or slow HTML files.",
+                    "fa_icon": "fas fa-table"
                 }
             }
         },
@@ -247,6 +432,21 @@
         },
         {
             "$ref": "#/$defs/report_umap_color_options"
+        },
+        {
+            "$ref": "#/$defs/downstream_options"
+        },
+        {
+            "$ref": "#/$defs/marker_genes_options"
+        },
+        {
+            "$ref": "#/$defs/enrichment_options"
+        },
+        {
+            "$ref": "#/$defs/liana_options"
+        },
+        {
+            "$ref": "#/$defs/marker_export_options"
         },
         {
             "$ref": "#/$defs/plot_options"

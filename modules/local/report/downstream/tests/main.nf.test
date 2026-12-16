@@ -1,0 +1,315 @@
+nextflow_process {
+
+    name "Test Process REPORT_DOWNSTREAM"
+    script "../main.nf"
+    process "REPORT_DOWNSTREAM"
+
+    tag "modules"
+    tag "modules_local"
+    tag "report"
+    tag "report/downstream"
+    tag "markers/presto"
+    tag "markers/cosg"
+    tag "markers/combine"
+    tag "scanpy/enrich"
+    tag "liana/rankaggregate"
+    tag "adata/add_obs_obsm"
+
+    // tests/data/h5ad/downstream_small.h5ad (make_downstream_fixtures.py): 300 cells, obs leiden with 4
+    // clusters, sample, celltypist:Immune_All_Low and scanvi:small_reference labels, obsm X_umap_pca,
+    // X_umap_scvi and X_umap (a copy of the scVI UMAP), no uns entries. The full test adds the stage's
+    // results to it as the workflow does: the marker entries, the enrichment (g:Profiler, needs internet;
+    // offline each cluster gets a note) and LIANA+, merged with ADATA_ADD_OBS_OBSM.
+    // The HTML embeds a timestamp and the plots, so it is checked by its text, not by md5.
+
+    test("all results, default parameters") {
+
+        setup {
+            run("MARKERS_PRESTO") {
+                script "../../../markers/presto/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    """
+                }
+            }
+            run("MARKERS_COSG") {
+                script "../../../markers/cosg/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    input[2] = 1.0
+                    """
+                }
+            }
+            run("MARKERS_COMBINE") {
+                script "../../../markers/combine/main.nf"
+                process {
+                    """
+                    input[0] = MARKERS_PRESTO.out.h5ad.join(MARKERS_COSG.out.h5ad).map { meta, presto, cosg -> [ meta, [ presto, cosg ] ] }
+                    input[1] = ''
+                    """
+                }
+            }
+            run("SCANPY_ENRICH") {
+                script "../../../scanpy/enrich/main.nf"
+                process {
+                    """
+                    input[0] = MARKERS_COMBINE.out.h5ad
+                    input[1] = 'rank_genes_groups'
+                    input[2] = 'human'
+                    input[3] = 0.25
+                    input[4] = 1.0
+                    input[5] = 0.5
+                    """
+                }
+            }
+            run("LIANA_RANKAGGREGATE") {
+                script "../../../liana/rankaggregate/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    input[2] = 'human'
+                    input[3] = []
+                    """
+                }
+            }
+            run("ADATA_ADD_OBS_OBSM") {
+                script "../../../adata/add_obs_obsm/main.nf"
+                process {
+                    """
+                    input[0] = MARKERS_COMBINE.out.h5ad
+                        .join(MARKERS_PRESTO.out.h5ad)
+                        .join(MARKERS_COSG.out.h5ad)
+                        .join(SCANPY_ENRICH.out.h5ad)
+                        .join(LIANA_RANKAGGREGATE.out.h5ad)
+                        .map { meta, combined, presto, cosg, enrich, liana ->
+                            [ meta, file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true), [ combined, presto, cosg, enrich, liana ] ]
+                        }
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = ADATA_ADD_OBS_OBSM.out.h5ad
+                input[1] = file("${moduleDir}/templates/downstream.qmd", checkIfExists: true)
+                input[2] = 'leiden'
+                input[3] = 'rank_genes_groups'
+                input[4] = 250
+                input[5] = 'X_umap'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 50
+                input[9] = 'scanpy,presto,cosg,gprofiler,liana'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert html.contains('sc-analysis-nf: downstream report') },
+                { assert ['CellTypist labels', 'scANVI labels', 'Clusters', 'Requested UMAP plots', 'Differential genes', 'Gene Set Enrichment', 'Cell-cell interaction', 'Citations'].every { heading -> html.contains(heading) } },
+                // a table, an enrichment section and a LIANA+ dot plot per cluster
+                { assert ['0', '1', '2', '3'].every { clus -> html.contains("Differential genes cluster ${clus}") } },
+                { assert ['0', '1', '2', '3'].every { clus -> html.contains("Enrichment cluster ${clus}") } },
+                { assert html.contains('Interactions cluster 0') },
+                // the three marker entries are listed, the combined one shown
+                { assert html.contains('<code>rank_genes_groups</code>') },
+                { assert html.contains('<code>rank_genes_groups_presto</code>') },
+                { assert html.contains('<code>rank_genes_groups_cosg</code>') },
+                // no missing-key notes on the full object
+                { assert !html.contains('No marker entry') },
+                { assert !html.contains('No <code>enrich_gprofiler</code> entry') },
+                { assert !html.contains('No <code>liana_res</code> entry') },
+                { assert !html.contains('LIANA+ found no interaction') },
+                { assert !html.contains('not in adata.obsm') },
+                // the tools in citation_tools are cited, and the stage 1 tools whose results are shown:
+                // the label columns, the Leiden clusters and X_umap, a copy of the scVI UMAP
+                { assert ['Scanpy', 'presto', 'COSG', 'gProfiler', 'LIANA+', 'Celltypist', 'scANVI', 'Leiden clustering', 'scVI'].every { tool -> html.contains(">${tool}</a>") } },
+                { assert !['Harmony', 'Seurat v5'].any { tool -> html.contains(">${tool}</a>") } },
+                // every per-method entry is a source of this run's combined table
+                { assert !html.contains('from an earlier run') },
+                // "scdownstream" only in the attribution (DESIGN §3), not in the title
+                { assert !(html =~ /<title>[^<]*scdownstream/).find() },
+                { assert snapshot(
+                    file(process.out.html[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("no results, UMAPs requested") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'project_downstream' ],
+                    file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${moduleDir}/templates/downstream.qmd", checkIfExists: true)
+                input[2] = 'leiden'
+                input[3] = 'rank_genes_groups'
+                input[4] = 250
+                input[5] = 'X_umap_pca'
+                input[6] = 'sample,not_a_column'
+                input[7] = 'X_umap_scvi,X_umap_harmony'
+                input[8] = 5
+                input[9] = 'scanpy'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.html[0][1]).name == 'project_downstream_report.html' },
+                { assert html.contains('No marker entry <code>rank_genes_groups</code>') },
+                { assert html.contains('No <code>enrich_gprofiler</code> entry in adata.uns') },
+                { assert html.contains('No <code>liana_res</code> entry in adata.uns') },
+                { assert html.contains('Column(s) not found in adata.obs and skipped') },
+                { assert html.contains('not_a_column') },
+                { assert html.contains('X_umap_harmony') },
+                // scanpy from citation_tools; the label tools, Leiden and scVI (X_umap_scvi is drawn) from
+                // the object; not Harmony (its UMAP is missing) nor the tools that did not run
+                { assert ['Scanpy', 'Celltypist', 'scANVI', 'Leiden clustering', 'scVI'].every { tool -> html.contains(">${tool}</a>") } },
+                { assert !['presto', 'COSG', 'gProfiler', 'LIANA+', 'Harmony', 'Seurat v5'].any { tool -> html.contains(">${tool}</a>") } }
+            )
+        }
+    }
+
+    test("rerun: a per-method entry from an earlier run, no LIANA+ interaction") {
+
+        // The combined table is built from presto alone, while the object also holds a COSG entry (as
+        // after a rerun with --markers_method presto on a result of a presto,cosg run); LIANA+ finds no
+        // interaction with the tests/data/hcop_no_interactions table, so liana_res is empty
+        setup {
+            run("MARKERS_PRESTO") {
+                script "../../../markers/presto/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    """
+                }
+            }
+            run("MARKERS_COSG") {
+                script "../../../markers/cosg/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    input[2] = 1.0
+                    """
+                }
+            }
+            run("MARKERS_COMBINE") {
+                script "../../../markers/combine/main.nf"
+                process {
+                    """
+                    input[0] = MARKERS_PRESTO.out.h5ad.map { meta, presto -> [ meta, [ presto ] ] }
+                    input[1] = ''
+                    """
+                }
+            }
+            run("LIANA_RANKAGGREGATE") {
+                script "../../../liana/rankaggregate/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'leiden'
+                    input[2] = 'mouse'
+                    input[3] = file("${projectDir}/tests/data/hcop_no_interactions", checkIfExists: true)
+                    """
+                }
+            }
+            run("ADATA_ADD_OBS_OBSM") {
+                script "../../../adata/add_obs_obsm/main.nf"
+                process {
+                    """
+                    input[0] = MARKERS_COMBINE.out.h5ad
+                        .join(MARKERS_PRESTO.out.h5ad)
+                        .join(MARKERS_COSG.out.h5ad)
+                        .join(LIANA_RANKAGGREGATE.out.h5ad)
+                        .map { meta, combined, presto, cosg, liana ->
+                            [ meta, file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true), [ combined, presto, cosg, liana ] ]
+                        }
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = ADATA_ADD_OBS_OBSM.out.h5ad
+                input[1] = file("${moduleDir}/templates/downstream.qmd", checkIfExists: true)
+                input[2] = 'leiden'
+                input[3] = 'rank_genes_groups'
+                input[4] = 250
+                input[5] = 'X_umap'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 50
+                input[9] = 'scanpy,presto,liana'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                // the COSG entry is labelled, the presto entry (a source of the combined table) is not
+                { assert html.contains('<code>rank_genes_groups_cosg</code>: COSG (cosine-similarity score) (from an earlier run, not recomputed)') },
+                { assert html.contains('<code>rank_genes_groups_presto</code>: presto (Wilcoxon rank-sum test and AUC)</li>') },
+                { assert html.contains('<code>rank_genes_groups</code>: the combined table (MARKERS_COMBINE) (shown)') },
+                { assert html.contains('LIANA+ found no interaction between the clusters') },
+                { assert !html.contains('No <code>liana_res</code> entry') },
+                { assert html.contains('No <code>enrich_gprofiler</code> entry in adata.uns') }
+            )
+        }
+    }
+
+    test("all results - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'downstream' ],
+                    file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${moduleDir}/templates/downstream.qmd", checkIfExists: true)
+                input[2] = 'leiden'
+                input[3] = 'rank_genes_groups'
+                input[4] = 250
+                input[5] = 'X_umap'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 50
+                input[9] = 'scanpy,presto,cosg,gprofiler,liana'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

@@ -33,7 +33,7 @@ workflow PIPELINE_INITIALISATION {
     show_hidden       // boolean: show hidden parameters in the help message
     stage             //  string: the stage to run, or null
     supplied_params   //    list: names of the parameters given on the command line or in -params-file
-    input             //  string: --input (the samplesheet in qc_clustering), or null
+    input             //  string: --input (the samplesheet in qc_clustering, an h5ad in downstream), or null
     stage_checks      //     map: the values the cross-parameter checks of every stage and of the selected stage read
 
     main:
@@ -73,6 +73,10 @@ workflow PIPELINE_INITIALISATION {
     checkFigureParameters(stage_checks)
     if (stage == 'qc_clustering') {
         checkQcClusteringParameters(stage_checks)
+    }
+    if (stage == 'downstream') {
+        checkH5adInput(stage, input)
+        checkDownstreamParameters(stage_checks)
     }
 
     //
@@ -192,6 +196,92 @@ def checkQcClusteringParameters(checks) {
     def built_umaps = qcClusteringUmaps(methods, checks.seurat_integration_method)
     umapForPlots(checks.umap_for_plots, built_umaps)
     umapColorByEmbeddings(checks.umap_color_by_embeddings, built_umaps)
+}
+
+//
+// The main input of a stage that starts from an h5ad: --input is set and names an .h5ad file.
+// The stage's schema checks the same, but not with --validate_params false
+//
+def checkH5adInput(stage, input) {
+    if (!input) {
+        error("--stage ${stage} needs --input, an h5ad file (.h5ad)")
+    }
+    if (!input.toString().endsWith('.h5ad')) {
+        error("--stage ${stage} needs an h5ad file (.h5ad) as --input, not ${input}")
+    }
+}
+
+//
+// Cross-parameter checks of --stage downstream (checks: a map of the values they read:
+// markers_method, markers_rank_by, markers_min_cosg_score, markers_key, species,
+// ortholog_hcop_directory). The marker methods to run, the score that orders the combined table
+// and the table the consumers read must be computed by one of them, and a COSG score filter needs
+// COSG scores in that table; a species other than human needs the HCOP ortholog tables for
+// LIANA+ (with human they are not used, with a warning)
+//
+def checkDownstreamParameters(checks) {
+    def supported_methods = ['presto', 'cosg']
+    def methods = markersMethods(checks.markers_method)
+    if (!methods) {
+        error("--markers_method must name at least one method (${supported_methods.join(', ')}).")
+    }
+    def unsupported_methods = methods.findAll { method -> !(method in supported_methods) }
+    if (unsupported_methods) {
+        error("--markers_method: unsupported method(s) ${unsupported_methods.join(', ')}. Supported: ${supported_methods.join(', ')}.")
+    }
+    if (checks.markers_rank_by == 'auc' && !methods.contains('presto')) {
+        error("--markers_rank_by auc requires presto in --markers_method (got ${checks.markers_method}): only presto computes the AUC.")
+    }
+    if (checks.markers_rank_by == 'cosg' && !methods.contains('cosg')) {
+        error("--markers_rank_by cosg requires cosg in --markers_method (got ${checks.markers_method}).")
+    }
+    if (checks.markers_min_cosg_score != null && !methods.contains('cosg')) {
+        error("--markers_min_cosg_score requires cosg in --markers_method (got ${checks.markers_method}).")
+    }
+    def key_method = [rank_genes_groups_presto: 'presto', rank_genes_groups_cosg: 'cosg'][checks.markers_key]
+    if (key_method && !methods.contains(key_method)) {
+        error("--markers_key ${checks.markers_key} requires ${key_method} in --markers_method (got ${checks.markers_method}): only the methods that run write their table. Leave out --markers_key to use rank_genes_groups, the combined table.")
+    }
+    if (checks.markers_min_cosg_score != null && key_method == 'presto') {
+        error("--markers_min_cosg_score needs COSG scores in the --markers_key table: rank_genes_groups_presto has none. Use rank_genes_groups or rank_genes_groups_cosg, or unset --markers_min_cosg_score.")
+    }
+    if (checks.species != 'human' && !checks.ortholog_hcop_directory) {
+        error("--species ${checks.species} requires --ortholog_hcop_directory: LIANA+ maps its human ligand-receptor resource onto ${checks.species} genes with the HCOP ortholog table human_${checks.species}_hcop_fifteen_column.txt.gz in that directory.")
+    }
+    if (checks.species == 'human' && checks.ortholog_hcop_directory) {
+        log.warn("--ortholog_hcop_directory is not used with --species human: LIANA+ uses its human ligand-receptor resource as it is.")
+    }
+}
+
+//
+// The marker gene methods of --markers_method (comma-separated): trimmed, lower case, unique,
+// in the given order; [] for null or ''
+//
+def markersMethods(value) {
+    return (value ?: '').toString()
+        .tokenize(',')
+        .collect { method -> method.trim().toLowerCase() }
+        .findAll { method -> method }
+        .unique()
+}
+
+//
+// The score that orders the combined marker table: --markers_rank_by when set (null or '' is
+// unset), otherwise auc when presto runs, else cosg (methods: markersMethods)
+//
+def markersRankBy(markers_rank_by, methods) {
+    if (markers_rank_by) {
+        return markers_rank_by
+    }
+    return methods.contains('presto') ? 'auc' : 'cosg'
+}
+
+//
+// The tools --stage downstream cites in its report: Scanpy, the marker methods that run
+// (presto, COSG; methods: markersMethods), g:Profiler and LIANA+, which always run
+//
+def downstreamTools(methods) {
+    return ['scanpy'] + ['presto', 'cosg'].findAll { method -> methods.contains(method) } + ['gprofiler', 'liana']
 }
 
 //

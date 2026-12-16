@@ -1,0 +1,83 @@
+nextflow_process {
+
+    name "Test Process MARKERS_PRESTO"
+    script "../main.nf"
+    process "MARKERS_PRESTO"
+
+    tag "modules"
+    tag "modules_local"
+    tag "markers"
+    tag "markers/presto"
+
+    // tests/data/h5ad/downstream_small.h5ad (make_downstream_fixtures.py): 300 cells x 405 genes,
+    // log-normalised X, obs leiden with 4 clusters and label with one group. The output is an uns
+    // fragment: the 300 cells, no genes, uns['rank_genes_groups_presto'] (nft-anndata exposes only the
+    // uns keys, so the values, which equal the fork's presto results, are not checked here).
+
+    test("leiden clusters") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 300 },
+                { assert adata.n_vars == 0 },
+                { assert adata.uns == ['rank_genes_groups_presto'] as Set },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("one group") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'label'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                // the count is only in the runtime message (the rendered script has {len(groups)})
+                { assert process.stderr.any { line -> line.contains("ValueError: adata.obs['label'] has fewer than 2 groups with cells (1), so there are no marker genes") } }
+            )
+        }
+    }
+
+    test("leiden clusters - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'downstream' ], file("${projectDir}/tests/data/h5ad/downstream_small.h5ad", checkIfExists: true) ])
+                input[1] = 'leiden'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

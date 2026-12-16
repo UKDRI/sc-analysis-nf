@@ -3,7 +3,8 @@
 > [!WARNING]
 > This is a development version. `--stage qc_clustering` runs loading, per-sample quality
 > control, CellTypist annotation, the merge of all samples, normalisation, PCA, integration (scVI,
-> Harmony, Seurat), scANVI label transfer, UMAP, Leiden clustering, the QC report and MultiQC.
+> Harmony, Seurat), scANVI label transfer, UMAP, Leiden clustering, the QC report and MultiQC;
+> `--stage downstream` runs marker genes, enrichment, cell–cell communication and its report.
 > The other stages stop
 > with `Stage '<stage>' is not yet ported` (exit code 1). The stage sections below are filled in
 > as the stages are ported.
@@ -540,6 +541,151 @@ UMAPs that are built.
   used, and the software versions now include MultiQC and the report.
 - The report is named `[<project_name>_]qc_clustering_report.html` (the fork:
   `<name or scdownstream>_qc_clustering_report.html`).
+
+## Stage `downstream`
+
+`--stage downstream` starts from the result of `qc_clustering` and adds marker genes, gene set
+enrichment and cell–cell communication per cluster, a marker gene JSON and a report:
+
+```bash
+nextflow run ukdri/sc-analysis-nf -profile docker --stage downstream \
+    --input results/qc_clustering.h5ad --outdir results_downstream
+```
+
+`--input` is an h5ad with the keys `qc_clustering` writes (log-normalised `X`, the clustering
+column, the UMAPs). Any object with the same keys works, e.g. an annotated one.
+
+### Workflow overview
+
+```mermaid
+flowchart TD
+    input[/"qc_clustering.h5ad"/] --> check["Input check<br/>X, --selected_clustering (at least 2 groups),<br/>unique gene names, the given UMAPs"]
+    check --> presto["Marker genes: presto<br/>AUC, p-values, logFC"]
+    check --> cosg["Marker genes: COSG<br/>COSG scores, logFC"]
+    check --> liana["Cell–cell communication<br/>LIANA+ rank aggregate"]
+    presto --> combine["Combined marker table<br/>ordered by --markers_rank_by"]
+    cosg --> combine
+    combine --> key{"--markers_key"}
+    presto -.-> key
+    cosg -.-> key
+    key --> enrich["Gene set enrichment<br/>g:Profiler (internet)"]
+    key --> export["Marker gene JSON"]
+    presto --> merge["Add the results to the input object"]
+    cosg --> merge
+    combine --> merge
+    enrich --> merge
+    liana --> merge
+    merge --> output[/"downstream.h5ad"/]
+    export --> json[/"downstream_markers.json.gz"/]
+    output --> report[/"Downstream report<br/>Quarto"/]
+
+    classDef optional stroke-dasharray: 5 5
+    class presto,cosg optional
+```
+
+presto and COSG run as chosen with `--markers_method` (both by default) and side by side with
+LIANA+. The enrichment, the JSON and the report's marker tables read the marker table named by
+`--markers_key`: the combined table by default, or one method's own table.
+
+### Marker genes
+
+Each method writes its own table to `uns`, and a combined table is built from them once:
+
+- `uns["rank_genes_groups_presto"]`: presto (a Wilcoxon AUC test, one group against the rest):
+  AUC, p-values (Benjamini–Hochberg), log2 fold change, and the fraction of cells expressing each
+  gene in and outside the group.
+- `uns["rank_genes_groups_cosg"]`: COSG scores, log2 fold change and the same fractions.
+- `uns["rank_genes_groups"]`: the combined table, presto's statistics plus the COSG scores (with
+  one method: that method's table), ordered by `--markers_rank_by`. Its `params` record the
+  methods and the ordering.
+
+All three use scanpy's `rank_genes_groups` layout, so e.g.
+`sc.get.rank_genes_groups_df(adata, group="3", key="rank_genes_groups_cosg")` reads them.
+
+The marker gene JSON (`[<project_name>_]downstream_markers.json.gz`) lists the top genes of
+each group that pass the `--markers_*` thresholds, with their statistics. Its set ids are
+`genes<sep>cluster<sep><group>` (`<sep>` is `--markers_sep`).
+
+| Parameter                  | Default             | Description                                                                                                                                |
+| -------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--selected_clustering`    | `leiden`            | `obs` column with the groups of the marker genes, LIANA+ and the report (e.g. `leiden_1.0`, or a cell type column)                         |
+| `--markers_method`         | `presto,cosg`       | Methods to run, comma-separated                                                                                                            |
+| `--markers_rank_by`        | unset               | Order of the combined table: `auc` or `cosg`; unset: `auc` if presto runs, else `cosg`                                                     |
+| `--markers_key`            | `rank_genes_groups` | Table the enrichment, the JSON and the report read: `rank_genes_groups` (combined), `rank_genes_groups_presto` or `rank_genes_groups_cosg` |
+| `--markers_cosg_mu`        | `1.0`               | COSG's `mu` (penalty on expression in other groups)                                                                                        |
+| `--markers_n_top`          | `100`               | Largest number of genes per group in the JSON                                                                                              |
+| `--markers_min_auc`        | `0.7`               | Minimum AUC of a gene in the JSON (only with presto)                                                                                       |
+| `--markers_pct_nz`         | `0.1`               | Minimum fraction of the group's cells expressing a gene in the JSON                                                                        |
+| `--markers_min_logfc`      | `0.0`               | Minimum log2 fold change of a gene in the JSON                                                                                             |
+| `--markers_min_cosg_score` | unset               | Minimum COSG score of a gene in the JSON (only with COSG)                                                                                  |
+| `--markers_sep`            | `--`                | Separator in the JSON's set ids                                                                                                            |
+
+`--markers_key rank_genes_groups_presto` needs presto in `--markers_method` (and `_cosg` needs
+COSG); `--markers_rank_by auc` needs presto, `cosg` and `--markers_min_cosg_score` need COSG, and
+`--markers_min_cosg_score` also needs a `--markers_key` table with COSG scores (not
+`rank_genes_groups_presto`). A combination that cannot run stops the run at the start.
+
+### Gene set enrichment
+
+For each group, the genes of the `--markers_key` table that pass the thresholds below (and, with
+presto's p-values, an adjusted p-value below 0.05) are queried with
+[g:Profiler](https://biit.cs.ut.ee/gprofiler/). The results go to `uns["enrich_gprofiler"]`
+(`params`, and one table per group). **This step needs internet access.** When g:Profiler cannot
+be reached, the run still finishes: each affected group gets a table with a note, and the report
+shows it.
+
+| Parameter                         | Default | Description                                                     |
+| --------------------------------- | ------- | --------------------------------------------------------------- |
+| `--species`                       | `human` | `human` or `mouse`; also used by LIANA+                         |
+| `--enrich_min_in_group_fraction`  | `0.25`  | Minimum fraction of the group's cells expressing a queried gene |
+| `--enrich_min_fold_change`        | `1.0`   | Minimum log2 fold change of a queried gene                      |
+| `--enrich_max_out_group_fraction` | `0.5`   | Maximum fraction of the other groups' cells expressing the gene |
+
+### Cell–cell communication
+
+[LIANA+](https://liana-py.readthedocs.io/) scores ligand–receptor pairs between the groups with
+its rank aggregate of several methods, using LIANA's consensus resource (shipped with LIANA, no
+download). The result is `uns["liana_res"]`. When no ligand–receptor pair is found (e.g. gene
+symbols that don't match the resource), `liana_res` is empty, the run warns and the report says
+so.
+
+The resource is human. For `--species mouse`, `--ortholog_hcop_directory` must point to a
+directory holding `human_mouse_hcop_fifteen_column.txt.gz` from
+[HCOP](https://www.genenames.org/download/hcop/tsv/); the resource is translated with the
+orthologs that have at least 3 supporting sources. With `--species human` the directory is not used (a warning).
+
+### Report
+
+`report/[<project_name>_]downstream_report.html` shows the cells per sample, the CellTypist and
+scANVI predictions, the clusters (with their overlap with the predicted labels), the
+`--umap_color_by` columns, the marker genes (dot plot and searchable tables), the enrichment and
+the LIANA+ interactions. It takes the report parameters of `qc_clustering`
+([Report and MultiQC](#report-and-multiqc)) except the MultiQC ones, plus
+`--report_table_row_limit` (default `250`, rows per table). In `downstream`, `--umap_for_plots`
+(unset: `X_umap`) and `--umap_color_by_embeddings` (unset: every `X_umap_*` in the object) are
+checked against the input object by the first step.
+
+### Changes from the UKDRI/scdownstream fork
+
+- `--base_adata` → `--input`.
+- presto and COSG each keep their own table (`rank_genes_groups_presto`,
+  `rank_genes_groups_cosg`); the combined table the fork wrote to `rank_genes_groups` is built
+  from them, with the same content and order. `--markers_uns_key` is replaced by
+  `--markers_key`, which also chooses the table the enrichment reads (the fork: always
+  `rank_genes_groups`).
+- The enrichment results are `uns["enrich_gprofiler"]` (the fork:
+  `uns["rank_genes_groups"]["enrich"]`). A failed g:Profiler query is reported as such; any
+  other error stops the run (the fork turned every error into an empty table).
+- The input is checked first. A clustering column with fewer than 2 groups stops the run (the
+  fork finished without writing results). LIANA+ without any interaction writes an empty result
+  with a warning (the fork wrote nothing).
+- The steps run in parallel and the object is written once (the fork rewrote it after every
+  step). LIANA+'s `.pkl` file is no longer written.
+- `--skip_liana` and `--skip_rankgenesgroups` are gone (they had no effect).
+- The report shows the published object, follows the UMAPs in the object, has separate
+  CellTypist and scANVI sections, and cites the tools the run used.
+- The stage collects the software versions of every process
+  (`pipeline_info/downstream_software_mqc_versions.yml`) and sends the completion email.
 
 ## Profiles
 
