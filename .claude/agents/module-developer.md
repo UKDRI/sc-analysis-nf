@@ -68,7 +68,14 @@ When porting a module:
    container rules, `meta.yml`, tests).
 3. Keep the computation identical unless `DESIGN.md` lists the change. Results on the kept path
    must match the fork; any other difference is a porting bug.
-4. List every deviation from the fork module in your summary, with the reason.
+4. List every deviation from the fork module in your summary, with the reason. The summary is
+   the only place for it: do not write fork comparisons into the code ("Port of the fork's X",
+   "Changes: …", "the fork did …") in template docstrings, `.qmd` headers, `main.nf` or `meta.yml`.
+   Users don't go back to the fork. Headers and comments describe what the code does and why;
+   statements about the method with its reference (e.g. presto's Wilcoxon AUC, COSG, the LIANA+
+   rank aggregate) are welcome. The fork-change records live in `DESIGN.md` §5.3/§9 and
+   `CHANGELOG.md`, which the main session writes. Existing fork notes are removed in a later
+   clean-up step; leave them alone unless the task says otherwise.
 
 Never port a tool, branch or option that `DESIGN.md` lists as not ported. Fork modules are older
 Nextflow code: bring every ported `main.nf` up to the language rules below.
