@@ -54,8 +54,8 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
-                    // number of successful tasks
-                    workflow.trace.succeeded().size(),
+                    // number of successful tasks (by task_id: Nextflow's trace race, tests/lib/TraceUtils.groovy)
+                    TraceUtils.succeededTaskCount(outputDir),
                     // the versions file without the Nextflow version (tested on several versions)
                     removeNextflowVersion("$outputDir/pipeline_info/differential_genes_software_mqc_versions.yml"),
                     stable_name
@@ -123,13 +123,13 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
-                    workflow.trace.succeeded().size(),
+                    TraceUtils.succeededTaskCount(outputDir),
                     removeNextflowVersion("$outputDir/pipeline_info/differential_genes_software_mqc_versions.yml"),
                     // no intermediates without --save_intermediates
                     stable_name
                 ).match() },
                 // 2 groups (the stub's split) x 4 contrasts
-                { assert workflow.trace.succeeded().findAll { task -> task.name.contains('PYDESEQ2_DIFFERENTIAL_GENES') }.size() == 8 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'PYDESEQ2_DIFFERENTIAL_GENES') == 8 },
                 { assert path("$outputDir/differential_genes/deseq2/A/test_project_differential_genes___A---treated_vs_control.tsv").exists() },
                 { assert path("$outputDir/test_project_differential_genes_markers.json.gz").exists() },
                 { assert path("$outputDir/report/test_project_differential_genes_report.html").exists() },

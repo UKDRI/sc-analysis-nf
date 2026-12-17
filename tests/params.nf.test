@@ -10,9 +10,9 @@ nextflow_pipeline {
     // The test profile sets stage = 'qc_clustering' and its samplesheet input; the
     // qc_clustering, downstream and differential_genes runs themselves are in
     // tests/qc_clustering.nf.test, tests/downstream.nf.test and tests/differential_genes.nf.test.
-    // The stages that are not ported yet fail before any task runs. The downstream and
-    // differential_genes checks here fail at the start, before any task runs, so an empty file
-    // serves as the h5ad.
+    // The stages that are not ported yet (train_models, annotate) fail before any task runs. The
+    // downstream and differential_genes checks here fail at the start, before any task runs, so an
+    // empty file serves as the h5ad.
 
     test("downstream: --markers_key naming the table of a method that does not run fails") {
 
@@ -337,8 +337,10 @@ nextflow_pipeline {
 
     test("--validate_params false on the command line is false") {
 
-        // memory_scale has a minimum of 1: the run only gets past validation (to the stage
-        // dispatch) if validate_params arrives as false (the String 'false' would be true)
+        // memory_scale has a minimum of 1 and the differential_genes schema requires
+        // --diffgenes_contrasts, --diffgenes_group_col and --diffgenes_sample_col: the run only gets
+        // past validation (to the stage's own check in PIPELINE_INITIALISATION) if validate_params
+        // arrives as false (the String 'false' would be true)
         options "-stub --validate_params false --memory_scale 0.5"
 
         when {
@@ -352,7 +354,8 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.stderr.any { line -> line.contains("Stage 'differential_genes' is not yet ported") } },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--stage differential_genes needs --diffgenes_contrasts, --diffgenes_group_col, --diffgenes_sample_col:") } },
                 { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
             )
         }
