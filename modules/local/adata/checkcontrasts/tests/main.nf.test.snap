@@ -1,0 +1,59 @@
+{
+    "valid contrasts - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "differential_genes"
+                        },
+                        "differential_genes_small.h5ad:md5,ee1a666949fc0c05c993070b286d60b3"
+                    ]
+                ],
+                "1": [
+                    "warnings.txt:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "2": [
+                    "versions.yml:md5,83f103655941256526f140b62c529c43"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "differential_genes"
+                        },
+                        "differential_genes_small.h5ad:md5,ee1a666949fc0c05c993070b286d60b3"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,83f103655941256526f140b62c529c43"
+                ],
+                "warnings": [
+                    "warnings.txt:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-17T09:09:06.998863",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "valid contrasts: passed through, numeric blocking column warned about": {
+        "content": [
+            "differential_genes_small.h5ad",
+            {
+                "ADATA_CHECKCONTRASTS": {
+                    "anndata": "0.12.2",
+                    "h5py": "3.13.0",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T20:10:16.935984",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

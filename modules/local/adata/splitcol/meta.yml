@@ -1,0 +1,51 @@
+name: "adata_splitcol"
+description: |
+  Splits an object by an obs column: one h5ad per value, named after the value with every character
+  other than letters, digits and '_' replaced by '_' and runs of '_' collapsed to one ('unnamed' when
+  nothing is left), with a numeric
+  suffix for values that end up with the same name. Observations without a value (NaN or empty) are
+  left out, with a warning.
+keywords:
+  - anndata
+  - split
+  - single-cell
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:anndata
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'differential_genes' ]`
+    - h5ad:
+        type: file
+        description: The object to split
+        pattern: "*.h5ad"
+  - column:
+      type: string
+      description: obs column to split by
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - "*.h5ad":
+          type: list
+          description: One object per value, '<value>.h5ad' (file-safe); always a list
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

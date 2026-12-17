@@ -4,7 +4,8 @@
 > This is a development version. `--stage qc_clustering` runs loading, per-sample quality
 > control, CellTypist annotation, the merge of all samples, normalisation, PCA, integration (scVI,
 > Harmony, Seurat), scANVI label transfer, UMAP, Leiden clustering, the QC report and MultiQC;
-> `--stage downstream` runs marker genes, enrichment, cell–cell communication and its report.
+> `--stage downstream` runs marker genes, enrichment, cell–cell communication and its report;
+> `--stage differential_genes` runs pseudobulk differential expression and its report.
 > The other stages stop
 > with `Stage '<stage>' is not yet ported` (exit code 1). The stage sections below are filled in
 > as the stages are ported.
@@ -686,6 +687,175 @@ checked against the input object by the first step.
   CellTypist and scANVI sections, and cites the tools the run used.
 - The stage collects the software versions of every process
   (`pipeline_info/downstream_software_mqc_versions.yml`) and sends the completion email.
+
+## Stage `differential_genes`
+
+`--stage differential_genes` tests contrasts between conditions within each group (cluster or cell
+type) on pseudobulk profiles: the counts of each sample's cells in a group are summed, and DESeq2
+(PyDESeq2) compares the samples of two levels of a variable. It starts from the result of
+`downstream` (any object with `layers["counts"]` and the columns named below works):
+
+```bash
+nextflow run ukdri/sc-analysis-nf -profile docker --stage differential_genes \
+    --input results_downstream/downstream.h5ad \
+    --diffgenes_contrasts contrasts.tsv \
+    --diffgenes_group_col cell_type --diffgenes_sample_col sample \
+    --outdir results_differential_genes
+```
+
+### Workflow overview
+
+```mermaid
+flowchart TD
+    input[/"downstream.h5ad"/] --> check["Input check<br/>counts layer, group, sample and contrast columns,<br/>contrast levels"]
+    contrasts[/"contrasts.tsv"/] --> check
+    check --> pseudobulk["Pseudobulk<br/>decoupler: counts summed per sample × group<br/>× contrast variables"]
+    pseudobulk --> filter["Filter profiles<br/>--diffgenes_min_counts, --diffgenes_min_cells"]
+    filter --> split["One object per group"]
+    split --> deseq["DESeq2 per group × contrast<br/>PyDESeq2 Wald test"]
+    deseq --> skipped["Fits that cannot run:<br/>skipped with a reason"]
+    deseq --> tsv[/"DE tables per group × contrast"/]
+    tsv --> json[/"differential_genes_markers.json.gz"/]
+    tsv --> report[/"Differential genes report<br/>Quarto"/]
+    skipped --> report
+
+    classDef optional stroke-dasharray: 5 5
+    class skipped optional
+```
+
+### Contrasts file
+
+`--diffgenes_contrasts` is a tab-separated file with a header row and one contrast per row. The
+columns are read by name:
+
+| Column                   | Required | Description                                                                                |
+| ------------------------ | -------- | ------------------------------------------------------------------------------------------ |
+| `id`                     | yes      | Unique name of the contrast, used in file names and set ids                                |
+| `variable`               | yes      | `obs` column with the condition                                                            |
+| `reference`              | yes      | Level of `variable` compared against (the denominator of the fold change)                  |
+| `target`                 | yes      | Level of `variable` tested (log2 fold change > 0: higher in `target`)                      |
+| `blocking`               | no       | `obs` columns added to the design, comma-separated (`~ variable + blocking…`)              |
+| `exclude_samples_col`    | no       | Sample-level `obs` column; samples whose value is in `exclude_samples_values` are left out |
+| `exclude_samples_values` | no       | Comma-separated values of `exclude_samples_col`; set both columns or neither               |
+
+```tsv
+id	variable	reference	target	blocking	exclude_samples_col	exclude_samples_values
+treated_vs_control	condition	control	treated
+treated_vs_control_batch	condition	control	treated	batch
+treated_vs_control_qc_pass	condition	control	treated		qc_flag	fail
+```
+
+Every contrast is tested in every group of `--diffgenes_group_col`. Samples with other levels of
+`variable` stay in the fit (they help estimate the dispersions) but are not compared.
+
+A numeric blocking column (e.g. an integer `batch`) enters the design as a continuous covariate;
+the run warns. To treat it as a factor, store it as text (e.g. `batch_1`, `batch_2`). Text,
+categorical and boolean blocking columns are factors. Profiles with a missing value in `variable`
+are left out of that contrast.
+
+Levels are compared as text with the values of `variable`, so `0`/`1` or `True`/`False` work as
+written. Contrast ids may contain letters, digits and `. _ + : ~ / -`.
+
+The variable and the blocking columns must have one value per sample within each group: a column
+that varies within a sample (e.g. a cell-level annotation) would split the sample into several
+profiles that DESeq2 would treat as independent replicates, so the run stops.
+
+### What stops the run, and what is skipped
+
+These stop the run before any fit, with a message naming the problem:
+
+- a missing `--diffgenes_contrasts`, `--diffgenes_group_col` or `--diffgenes_sample_col`, or the
+  same column for both;
+- a duplicate contrast `id`, an `id` containing `--markers_sep`, `target` equal to `reference`,
+  or only one of the two exclude columns;
+- no `layers["counts"]`, cells without a sample value, a missing column, a `target` or `reference` that is not a level of
+  `variable` anywhere in the object, an exclude column that varies within a sample, or a variable
+  or blocking column that varies within a sample × group;
+- a separator (`--diffgenes_group_sep`, `--diffgenes_contrast_sep`) inside a file-safe group value
+  or contrast id, or two contrast ids that give the same file-safe name (e.g. `a-b` and `a_b`);
+- (at the pseudobulk step) a value of the group, variable or blocking columns, or a sample id,
+  that makes two pseudobulk labels or profile names equal, joined with `--diffgenes_group_sep` or
+  with the `_` decoupler uses internally (e.g. samples `ctrl` and `ctrl_1` with groups `1_Oligo`
+  and `Oligo`).
+
+A group × contrast that cannot be fitted is **skipped**, with a warning and the reason in the
+report:
+
+- fewer than `--diffgenes_min_samples` samples on either side (after the profile filter and the
+  exclusion), e.g. a cell type found only in control samples;
+- a missing value in a blocking column;
+- a design that cannot be fitted: a blocking variable confounded with the contrast or with
+  another blocking variable, or constant in that group;
+- no residual degrees of freedom (no more samples than design columns, e.g. 2 against 2 samples
+  with a 3-level blocking variable).
+
+If no group × contrast can be fitted at all, the run stops and lists the reasons.
+
+Counts that are not whole numbers (e.g. decontX-corrected counts) are summed and then rounded for
+DESeq2, with a warning.
+
+### Parameters
+
+| Parameter                            | Default | Description                                                                              |
+| ------------------------------------ | ------- | ---------------------------------------------------------------------------------------- |
+| `--diffgenes_contrasts`              | —       | Contrasts file (required)                                                                |
+| `--diffgenes_group_col`              | —       | `obs` column with the groups (clusters or cell types) to test within (required)          |
+| `--diffgenes_sample_col`             | —       | `obs` column with the biological sample (required)                                       |
+| `--diffgenes_min_counts`             | `1000`  | Minimum counts of a pseudobulk profile                                                   |
+| `--diffgenes_min_cells`              | `10`    | Minimum cells of a pseudobulk profile                                                    |
+| `--diffgenes_min_samples`            | `2`     | Minimum samples on each side of a contrast                                               |
+| `--diffgenes_markers_n_top`          | `100`   | Genes per set in the marker gene JSON                                                    |
+| `--diffgenes_markers_thr_adj_pvalue` | `0.05`  | Largest adjusted p-value of a gene in the JSON                                           |
+| `--diffgenes_markers_min_logfc`      | `0`     | Smallest absolute log2 fold change of a gene in the JSON                                 |
+| `--diffgenes_report_padj`            | `0.05`  | Largest adjusted p-value of a significant gene in the report                             |
+| `--diffgenes_report_min_logfc`       | `1.0`   | Smallest absolute log2 fold change of a significant gene in the report                   |
+| `--diffgenes_group_sep`              | `___`   | Separator before the group in the result file names, and in the pseudobulk profile names |
+| `--diffgenes_contrast_sep`           | `---`   | Separator before the contrast in the result file names                                   |
+| `--markers_sep`                      | `--`    | Separator in the JSON's set ids (`genes<sep><contrast><sep><group><sep><up\|down>`)      |
+| `--report_table_row_limit`           | `250`   | Rows per table in the report                                                             |
+
+The result tables are named `<name><group_sep><group><contrast_sep><contrast>.tsv`, with the group
+value and contrast id made file-safe (characters other than letters, digits and `_` become `_`,
+and runs of `_` become one, e.g. `B - naive` → `B_naive`),
+e.g. `differential_genes___T_cell---treated_vs_control.tsv`. Change a separator if a group value or
+contrast id contains it. `--diffgenes_group_sep` also joins the sample and the values of the group,
+variable and blocking columns into the pseudobulk profile names
+(`<sample><group_sep><group><group_sep><variable>…`).
+
+The log2 fold changes are DESeq2's maximum-likelihood estimates (not shrunken), as in the fork.
+
+### Report
+
+`report/[<project_name>_]differential_genes_report.html` lists the contrasts, the number of
+significant genes per group and contrast (by the `--diffgenes_report_*` rule, which it states),
+the skipped fits with their reasons, a summary of the pseudobulk profiles, and per group a volcano
+plot and searchable tables of the genes up and down in each contrast.
+
+### Changes from the UKDRI/scdownstream fork
+
+- `--base_adata` → `--input`; `--diffgenes_group_col` and `--diffgenes_sample_col` are required.
+- The input and the contrasts are checked first; the contrasts file is read by column name, and
+  contrast ids must be unique.
+- A group × contrast that cannot be fitted is skipped with a reason that the report shows (the fork
+  skipped too few samples silently and stopped the whole run on a confounded design); if nothing
+  can be fitted, the run stops (the fork finished without a report).
+- A numeric blocking column is a continuous covariate, with a warning (the fork failed on it).
+  Non-integer counts are rounded with a warning (the fork failed on them).
+- The report's significance rule is set with `--diffgenes_report_padj` and
+  `--diffgenes_report_min_logfc` (the fork: fixed at 0.05 and 1). It shows the skipped fits.
+- The report and the marker gene JSON use the original group values (e.g. `T cell`, the fork:
+  `T_cell`); the result files keep file-safe names.
+- The marker gene JSON is `[<project_name>_]differential_genes_markers.json.gz` (the fork:
+  `<name or scdownstream>_differential_genes.json.gz`); the result tables are
+  `<name>___<group>---<contrast>.tsv` (the fork: `<name>_<group>_<contrast>.tsv`, ambiguous).
+- Numeric and boolean contrast levels are accepted (the fork refused them); a variable or blocking
+  column that varies within a sample stops the run (the fork split the samples silently).
+- The pseudobulk profile names are joined with `--diffgenes_group_sep`, and names that clash stop
+  the run (the fork: `___` fixed, and a clash merged profiles or failed with an unclear error).
+- The genes in the result tables keep the order of the input object (the fork: decoupler's
+  shuffled order); the values are the same. The pseudobulk step leaves `X` on disk (backed mode).
+- The stage collects the software versions of every process
+  (`pipeline_info/differential_genes_software_mqc_versions.yml`) and sends the completion email.
 
 ## Profiles
 

@@ -1,0 +1,52 @@
+{
+    "empty profiles removed - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "differential_genes"
+                        },
+                        "differential_genes_pseudobulk_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,7c7122b642951745b6481548fba1e686"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "differential_genes"
+                        },
+                        "differential_genes_pseudobulk_filtered.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,7c7122b642951745b6481548fba1e686"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T20:14:42.305439",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "empty profiles removed": {
+        "content": [
+            "differential_genes_pseudobulk_filtered.h5ad",
+            {
+                "DECOUPLER_FILTER_PSEUDOBULK": {
+                    "anndata": "0.12.2",
+                    "decoupler": "2.1.1",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T20:13:51.684191",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

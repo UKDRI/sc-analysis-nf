@@ -1,0 +1,941 @@
+---
+title: '<font color=''green''><b><u>sc-analysis-nf: differential genes report</u></b></font>'
+jupyter: python3
+execute:
+  echo: false
+  warning: false
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    embed-resources: true
+---
+
+
+```{python}
+#| tags: [parameters]
+
+# Set by REPORT_DIFFERENTIAL_GENES (quarto render -P, every value a quoted YAML string); the defaults
+# here only serve a manual render
+# The filtered pseudobulk profiles (DECOUPLER_FILTER_PSEUDOBULK)
+PSEUDOBULK_FILE = "pseudobulk.h5ad"
+# Directories of the DESeq2 result tables and of the status files (one row per group and contrast)
+RESULTS_DIR = "results"
+STATUS_DIR = "status"
+# The contrasts of the run: TSV with a header row
+CONTRASTS_FILE = "contrasts.tsv"
+# obs column identifying the biological sample (--diffgenes_sample_col)
+SAMPLE_COLUMN = ""
+# Comma-separated: the group column followed by the variable and the blocking variables of every
+# contrast, as passed to the pseudobulk aggregation
+GROUP_COLUMNS = ""
+# Rows per gene table (--report_table_row_limit)
+NTOP = 250
+# The significance rule of this report: padj below PADJ_THRESHOLD and |log2FoldChange| above
+# LFC_THRESHOLD (--diffgenes_report_padj, --diffgenes_report_min_logfc)
+PADJ_THRESHOLD = 0.05
+LFC_THRESHOLD = 1.0
+# Tools to cite, comma-separated keys (scanpy, decoupler, pydeseq2); unknown keys are ignored
+CITATION_TOOLS = "scanpy,decoupler,pydeseq2"
+```
+
+```{python}
+import warnings
+warnings.filterwarnings('ignore')
+```
+
+```{python}
+import base64
+import csv
+import glob
+import io
+import itertools
+import os
+import re
+from html import escape as escape_html
+
+import anndata as ad
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from IPython.display import display, HTML
+```
+
+```{python}
+def parse_list_param(value) -> list:
+    """Comma-separated -P value as a list (empty for None or '')."""
+    if value is None:
+        return []
+    items = [item.strip() for item in str(value).split(',')]
+    return list(dict.fromkeys(item for item in items if item))
+
+
+path_pseudobulk = str(PSEUDOBULK_FILE)
+results_dir = str(RESULTS_DIR)
+status_dir = str(STATUS_DIR)
+path_contrasts = str(CONTRASTS_FILE).strip()
+sample_column = str(SAMPLE_COLUMN).strip()
+group_columns = parse_list_param(GROUP_COLUMNS)
+padj_threshold = float(PADJ_THRESHOLD)
+lfc_threshold = float(LFC_THRESHOLD)
+ntop = int(NTOP)
+
+# Labelled genes per volcano plot, and the most values of a column tabulated in the pseudobulk summary
+# (a column such as the sample one can have thousands of values)
+n_label_genes = 10
+max_categories = 50
+
+# The first entry of GROUP_COLUMNS is the group column the pseudobulk was split by; every contrast is
+# tested separately within each of its values.
+group_column = group_columns[0] if group_columns else ''
+group_label = group_column if group_column else 'group'
+
+# padj is floored before the log so that padj == 0 does not produce an infinite y value.
+MIN_PADJ = 1e-300
+
+# Columns of a DESeq2 result table
+RESULT_COLUMNS = ['feature', 'baseMean', 'log2FoldChange', 'lfcSE', 'stat', 'pvalue', 'padj']
+NUMERIC_COLUMNS = RESULT_COLUMNS[1:]
+# Missing values of the numeric columns; a gene called "NA" stays a gene name
+NA_STRINGS = ['', 'NaN', 'nan', 'NA']
+
+# Columns of a status file (one row per group and contrast)
+STATUS_COLUMNS = ['file', 'group', 'contrast', 'variable', 'target', 'reference', 'status', 'reason',
+                  'n_target', 'n_reference', 'note']
+
+# Columns of the contrasts file; the first four are required
+CONTRAST_COLUMNS = [
+    'id', 'variable', 'reference', 'target', 'blocking',
+    'exclude_samples_col', 'exclude_samples_values',
+]
+REQUIRED_CONTRAST_COLUMNS = ['id', 'variable', 'reference', 'target']
+
+
+def code(text) -> str:
+    """Text as escaped inline code, for naming columns and files in prose."""
+    return "<code>" + escape_html(str(text)) + "</code>"
+
+
+def esc(text) -> str:
+    return escape_html(str(text))
+
+
+group_label_html = code(group_column) if group_column else "the group column"
+rule_html = (
+    f"<code>padj</code> &lt; {padj_threshold} and |log2FoldChange| &gt; {lfc_threshold}"
+)
+```
+
+```{python}
+# add table search function
+# One handler serves every table in the document; the ids of the box and of the table it
+# filters are passed in, which is what keeps a search local to its own table.
+
+html = """
+<script>
+function searchTable(inputId, containerId) {
+    let input = document.getElementById(inputId).value.toLowerCase();
+    let rows = document.querySelectorAll('#' + containerId + ' tbody tr');
+    rows.forEach(row => {
+        let rowText = row.textContent.toLowerCase();
+
+        if (rowText.includes(input)) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+
+function sortTable(containerId, colIndex) {
+    let table = document.querySelector('#' + containerId + ' table');
+    let tbody = table.tBodies[0];
+    let rows = Array.from(tbody.rows);
+
+    // Clicking the column that is already sorted reverses it, any other column starts ascending.
+    let sorted = table.getAttribute('data-sort-col');
+    let ascending = !(sorted === String(colIndex) && table.getAttribute('data-sort-dir') === 'asc');
+
+    let cell = row => row.cells[colIndex].textContent.trim();
+    let numeric = rows.every(row => cell(row) === '' || !isNaN(parseFloat(cell(row))));
+
+    rows.sort((a, b) => {
+        let x = cell(a);
+        let y = cell(b);
+        let order = numeric ? parseFloat(x) - parseFloat(y) : x.localeCompare(y);
+        return ascending ? order : -order;
+    });
+
+    rows.forEach(row => tbody.appendChild(row));
+    table.setAttribute('data-sort-col', colIndex);
+    table.setAttribute('data-sort-dir', ascending ? 'asc' : 'desc');
+}
+</script>
+"""
+display(HTML(html))
+```
+
+```{python}
+# helper functions for creating HTML table
+
+def sortable_headers(table_html: str, table_name: str) -> str:
+    """
+    Turn the header cells of a rendered table into sort handles.
+
+    Every `<th>` of the header row gets an onclick calling `sortTable` with its own column
+    index, so a reader can order the genes by fold change, p-value or any other column. The
+    handler decides numeric or text ordering from the values themselves.
+    """
+    header = re.search(r'<thead>.*?</thead>', table_html, flags=re.DOTALL)
+    if header is None:
+        return table_html
+
+    index = itertools.count()
+
+    def handle(match):
+        return (
+            "<th style='cursor: pointer' title='Click to sort' onclick=\"sortTable('"
+            + table_name + "', " + str(next(index)) + ")\">" + match.group(1) + " &#8645;</th>"
+        )
+
+    return table_html.replace(
+        header.group(0), re.sub(r'<th>(.*?)</th>', handle, header.group(0), flags=re.DOTALL)
+    )
+
+
+def create_search_table_html(df: pd.DataFrame, search_text: str,
+                             sbox_name: str, table_name: str, ntop: int = 100,
+                             lookupFunction: str = "searchTable") -> str:
+    """
+    HTML of a searchable, sortable table, limited to ntop rows.
+
+    search_text is the placeholder of the search box; sbox_name and table_name are the unique ids of
+    the box and of the table; lookupFunction is the JavaScript search function defined above.
+    """
+    # input search box
+    table_html = "<input type='text' id='" + sbox_name + "' onkeyup=\"" + lookupFunction + "('" + sbox_name + "', '" + table_name + "')\" "
+    table_html += "placeholder='" + search_text + "'"
+    table_html += "style='width: 100%; max-width: 300px; padding: 10px; margin-top: 12px; font-family: sans-serif; border: 1px solid #D1D5DB; border-radius: 4px;'>"
+
+    # table, with every header cell wired to the sort handler of its own column
+    table_body = sortable_headers(df.to_html(index=False, max_rows=ntop), table_name)
+    table_html += "<div id=" + table_name + " style='overflow-y: scroll; max-height: 400px'>" + table_body + "</div>"
+
+    return table_html
+
+
+def inline_table_html(df: pd.DataFrame) -> str:
+    """
+    A small plain table on a single line, for printing from an `output: asis` cell.
+
+    The rendered table is printed as a raw HTML block of the markdown. to_html indents its
+    rows, and pandoc reads a run of 4+ spaces inside the block as an indented code block,
+    which ends the raw HTML after the first header cell; every line is therefore stripped
+    before the lines are joined.
+    """
+    return ''.join(line.strip() for line in df.to_html(index=False).splitlines())
+```
+
+```{python}
+def split_list(value: str) -> list:
+    """Comma-separated contrasts file entry as a list, empty entries dropped."""
+    return [item.strip() for item in str(value).split(',') if item.strip()]
+
+
+def read_contrasts(path: str):
+    """
+    Read the contrasts file of the run.
+
+    Returns (dataframe, message). Exactly one of the two is None: a missing, empty or
+    malformed file yields a message that is reported in place of the table. Optional
+    columns absent from the file are added as empty strings.
+    """
+    if not path or not os.path.exists(path):
+        return None, f"The contrasts file {code(path)} is missing, so the contrasts cannot be listed."
+    if os.path.getsize(path) == 0:
+        return None, f"The contrasts file {code(path)} is empty, so the contrasts cannot be listed."
+
+    try:
+        contrasts = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+    except (pd.errors.EmptyDataError, pd.errors.ParserError):
+        return None, f"The contrasts file {code(path)} could not be parsed, so the contrasts cannot be listed."
+
+    contrasts.columns = [str(column).strip() for column in contrasts.columns]
+    missing = [column for column in REQUIRED_CONTRAST_COLUMNS if column not in contrasts.columns]
+    if missing:
+        return None, (
+            f"The contrasts file {code(path)} is missing the column(s) "
+            f"{', '.join(code(column) for column in missing)}, so the contrasts cannot be listed."
+        )
+
+    # Empty cells at the end of a row may be missing (NaN)
+    contrasts = contrasts.reindex(columns=CONTRAST_COLUMNS, fill_value='').fillna('')
+    for column in CONTRAST_COLUMNS:
+        contrasts[column] = contrasts[column].astype(str).str.strip()
+    contrasts = contrasts[contrasts['id'] != '']
+
+    if contrasts.empty:
+        return None, f"The contrasts file {code(path)} contains no contrasts."
+
+    return contrasts.reset_index(drop=True), None
+
+
+def describe_exclusion(column: str, values: list) -> str:
+    """The samples a contrast leaves out, in words."""
+    if column and values:
+        return f"{column} in {', '.join(values)}"
+    return "—"
+
+
+def describe_contrasts(contrasts: pd.DataFrame) -> pd.DataFrame:
+    """One readable row per contrast, with the direction of the fold change spelled out."""
+    rows = []
+    for _, contrast in contrasts.iterrows():
+        blocking = split_list(contrast['blocking'])
+        rows.append({
+            'contrast': contrast['id'],
+            'variable': contrast['variable'],
+            'target': contrast['target'],
+            'reference': contrast['reference'],
+            'log2 fold change': (
+                f"> 0: higher in {contrast['target']} than in {contrast['reference']}"
+            ),
+            'blocking': ', '.join(blocking) if blocking else '—',
+            'excluded samples': describe_exclusion(
+                contrast['exclude_samples_col'], split_list(contrast['exclude_samples_values'])
+            ),
+        })
+    return pd.DataFrame(rows)
+
+
+def read_statuses(directory: str) -> pd.DataFrame:
+    """
+    The status rows of every fit, one per group and contrast: the result file (fitted) or the reason
+    it was skipped. Groups are the values of the group column as they are in the object.
+    """
+    frames = []
+    for path in sorted(glob.glob(os.path.join(directory, '*'))):
+        # Plain tab-separated text, not quoted
+        frame = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+        frames.append(frame.reindex(columns=STATUS_COLUMNS, fill_value='').fillna(''))
+    if not frames:
+        return pd.DataFrame(columns=STATUS_COLUMNS)
+    return pd.concat(frames, ignore_index=True)
+
+
+def read_results(path: str):
+    """
+    Read one DESeq2 result table.
+
+    Returns (dataframe, message). Exactly one of the two is None: a missing, empty or
+    malformed file yields a message that is reported in place of the plot. Only empty fields
+    (and NaN spellings) of the numeric columns are missing values, so a gene called "NA" stays a
+    gene name.
+    """
+    if not os.path.exists(path):
+        return None, f"Result file {code(os.path.basename(path))} is missing."
+    if os.path.getsize(path) == 0:
+        return None, f"Result file {code(os.path.basename(path))} is empty."
+
+    try:
+        results = pd.read_csv(
+            path,
+            sep="\t",
+            dtype={'feature': str},
+            keep_default_na=False,
+            na_values={column: NA_STRINGS for column in NUMERIC_COLUMNS},
+        )
+    except (pd.errors.EmptyDataError, pd.errors.ParserError):
+        return None, f"Result file {code(os.path.basename(path))} could not be parsed."
+
+    if results.empty:
+        return None, f"Result file {code(os.path.basename(path))} contains no rows."
+
+    missing = [column for column in RESULT_COLUMNS if column not in results.columns]
+    if missing:
+        return None, f"Result file {code(os.path.basename(path))} is missing the column(s): {', '.join(missing)}."
+
+    for column in NUMERIC_COLUMNS:
+        results[column] = pd.to_numeric(results[column], errors='coerce')
+
+    return results, None
+
+
+def tested_results(path: str):
+    """
+    Read one result table and keep the genes that can be placed on a volcano plot.
+
+    pydeseq2 writes NaN padj for independently filtered genes; those cannot be placed on a
+    -log10 axis and are dropped. Returns (dataframe, n_total, message), where n_total is
+    the number of genes in the file. The dataframe is None, and the message says why, when
+    there is nothing left to plot.
+    """
+    results, message = read_results(path)
+    if results is None:
+        return None, 0, message
+
+    n_total = len(results)
+    results = results.dropna(subset=['padj', 'log2FoldChange'])
+
+    if results.empty:
+        return None, n_total, (
+            f"All {n_total} gene(s) in {code(os.path.basename(path))} have a missing adjusted p-value."
+        )
+
+    return results, n_total, None
+
+
+def significant_genes(results: pd.DataFrame) -> pd.Series:
+    """
+    The significance rule of this report: padj below and |log2FoldChange| above threshold.
+
+    The volcano plots, the gene tables and the up/down counts all use this one mask.
+    """
+    return (results['padj'] < padj_threshold) & (results['log2FoldChange'].abs() > lfc_threshold)
+
+
+def count_significant(results: pd.DataFrame) -> tuple:
+    """Number of significant up- and down-regulated genes."""
+    significant = significant_genes(results)
+    lfc = results['log2FoldChange']
+    return int((significant & (lfc > 0)).sum()), int((significant & (lfc < 0)).sum())
+
+
+def order_by_contrast(table: pd.DataFrame, contrast_ids: list) -> pd.DataFrame:
+    """
+    Rows ordered by the position of their contrast in the contrasts file.
+
+    Contrasts that are not in the file (or when there is no file) follow, alphabetically.
+    """
+    position = {contrast: index for index, contrast in enumerate(contrast_ids)}
+    key = table['contrast'].map(position).fillna(len(position))
+    return (
+        table.assign(_order=key)
+        .sort_values(['_order', 'contrast'], kind='stable')
+        .drop(columns='_order')
+    )
+
+
+NO_RESULTS_NOTE = "no usable results (see the contrast below)"
+
+
+def result_path(row) -> str:
+    return os.path.join(results_dir, row['file'])
+
+
+def summarise_results(statuses: pd.DataFrame, contrast_ids: list) -> pd.DataFrame:
+    """
+    One row per group and contrast, with significant up/down and tested genes, or the reason the
+    fit was skipped. Counts are display strings, with "—" where there is nothing to count.
+    """
+    rows = []
+    for group, group_rows in statuses.groupby('group', sort=True):
+        for _, row in group_rows.iterrows():
+            base = {'group': group, 'contrast': row['contrast']}
+            if row['status'] != 'ok':
+                rows.append({
+                    **base,
+                    'significant up': '—', 'significant down': '—', 'tested genes': '—',
+                    'note': f"skipped: {row['reason']}", 'overview': 'skipped',
+                })
+                continue
+
+            results, _n_total, _message = tested_results(result_path(row))
+            if results is None:
+                rows.append({
+                    **base,
+                    'significant up': '—', 'significant down': '—', 'tested genes': '—',
+                    'note': NO_RESULTS_NOTE, 'overview': 'no results',
+                })
+                continue
+
+            n_up, n_down = count_significant(results)
+            rows.append({
+                **base,
+                'significant up': str(n_up), 'significant down': str(n_down),
+                'tested genes': str(len(results)),
+                'note': row['note'], 'overview': f"{n_up} up / {n_down} down",
+            })
+
+    columns = ['group', 'contrast', 'significant up', 'significant down', 'tested genes',
+               'note', 'overview']
+    if not rows:
+        return pd.DataFrame(columns=columns)
+
+    summary = pd.DataFrame(rows, columns=columns)
+    return pd.concat(
+        [order_by_contrast(table, contrast_ids) for _, table in summary.groupby('group', sort=True)]
+    ).reset_index(drop=True)
+```
+
+```{python}
+contrasts, contrasts_message = read_contrasts(path_contrasts)
+contrast_ids = [] if contrasts is None else list(dict.fromkeys(contrasts['id']))
+
+statuses = read_statuses(status_dir)
+fitted = statuses[statuses['status'] == 'ok']
+skipped = statuses[statuses['status'] != 'ok']
+de_summary = summarise_results(statuses, contrast_ids)
+
+display(HTML(
+    "<p>For each value of " + group_label_html + " and each contrast, the counts were summed per "
+    "sample (pseudobulk) and tested for differential expression with DESeq2 (PyDESeq2). "
+    + str(len(fitted)) + " of " + str(len(statuses)) + " group and contrast pairs were fitted; "
+    + str(len(skipped)) + " were skipped (see <i>Skipped fits</i>).</p>"
+    "<p>In this report, a gene is significant when " + rule_html + " (the report's thresholds, "
+    "<code>--diffgenes_report_padj</code> and <code>--diffgenes_report_min_logfc</code>). The "
+    "markers JSON selects its genes with its own thresholds.</p>"
+))
+```
+
+---
+
+## <font color='green'>Contrasts</font>
+
+```{python}
+display(HTML(
+    "<p>Groups are the values of " + group_label_html + "; each contrast is tested "
+    "separately within each group. A contrast compares the <i>target</i> with the "
+    "<i>reference</i> level of its variable, so its log2 fold change is "
+    "log2(target / reference): a positive value means higher expression in the target. "
+    "Blocking variables are added to the design to account for them (a numeric one as a continuous "
+    "covariate), and excluded samples are left out of that contrast only.</p>"
+))
+
+if contrasts is None:
+    display(HTML("<p>" + contrasts_message + "</p>"))
+else:
+    contrasts_table = describe_contrasts(contrasts)
+    display(HTML(create_search_table_html(
+        contrasts_table,
+        "Search contrast...",
+        "sboxContrasts",
+        "tableContrasts",
+        max(len(contrasts_table), 1),
+    )))
+```
+
+---
+
+## <font color='green'>Significant genes overview</font>
+
+```{python}
+if de_summary.empty:
+    display(HTML(
+        "<p>No differential expression results were produced, so there is nothing to "
+        "summarise here.</p>"
+    ))
+else:
+    display(HTML(
+        "<p>Number of significant up- and down-regulated genes per value of "
+        + group_label_html + " (rows) and contrast (columns): " + rule_html
+        + ", the same rule the volcano plots use. <i>skipped</i> marks a contrast that could not "
+        "be fitted in that group (the reason is under <i>Skipped fits</i>), <i>no results</i> one "
+        "whose result table could not be used.</p>"
+    ))
+
+    overview_columns = list(dict.fromkeys(de_summary['contrast']))
+    overview = (
+        de_summary.drop_duplicates(['group', 'contrast'])
+        .pivot(index='group', columns='contrast', values='overview')
+        .reindex(columns=overview_columns)
+        .fillna('—')
+        .reset_index()
+        .rename(columns={'group': group_label})
+    )
+    overview.columns.name = None
+
+    display(HTML(create_search_table_html(
+        overview,
+        "Search " + escape_html(group_label, quote=True) + "...",
+        "sboxOverview",
+        "tableOverview",
+        max(len(overview), 1),
+    )))
+```
+
+---
+
+## <font color='green'>Skipped fits</font>
+
+```{python}
+if skipped.empty:
+    display(HTML("<p>Every group and contrast pair was fitted.</p>"))
+else:
+    display(HTML(
+        "<p>These group and contrast pairs could not be fitted and have no result table: too few "
+        "samples on a side of the contrast (a level absent from the group has none), missing values "
+        "in a blocking column, no residual degrees of freedom (no more samples than columns in the "
+        "design matrix, so the dispersion cannot be estimated), or a design that is not of full rank "
+        "(a blocking variable confounded with the variable or with another blocking variable, or "
+        "constant in that group). The sample numbers are counted after the contrast's exclusion.</p>"
+    ))
+    skipped_table = order_by_contrast(skipped, contrast_ids).sort_values('group', kind='stable')
+    skipped_table = skipped_table[['group', 'contrast', 'target', 'reference', 'n_target', 'n_reference', 'reason']]
+    skipped_table = skipped_table.rename(columns={
+        'group': group_label, 'n_target': 'samples (target)', 'n_reference': 'samples (reference)',
+    })
+    display(HTML(create_search_table_html(
+        skipped_table,
+        "Search skipped fit...",
+        "sboxSkipped",
+        "tableSkipped",
+        max(len(skipped_table), 1),
+    )))
+```
+
+---
+
+## <font color='green'>Pseudobulk summary</font>
+
+```{python}
+sample_column_html = code(sample_column) if sample_column else "the sample column"
+
+display(HTML(
+    "<p>Counts were aggregated per sample (" + sample_column_html + ") and per group ("
+    + group_label_html + ") before testing for differential expression with PyDESeq2. The "
+    "pseudobulk object below is the input to those tests, after the profiles with too few cells or "
+    "counts were removed. The profiles are broken down by the columns this analysis is defined by: "
+    "the sample column, the group column, and the variable and blocking variables of the contrasts.</p>"
+))
+```
+
+```{python}
+adata = ad.read_h5ad(path_pseudobulk, backed='r')
+
+display(HTML(
+    "<p>The pseudobulk data set contains " + str(adata.n_obs) + " pseudobulk profiles and "
+    + str(adata.n_vars) + " genes or transcripts.</p>"
+))
+```
+
+```{python}
+def summarise_column(obs: pd.DataFrame, column: str) -> pd.DataFrame:
+    """Value counts for one .obs column, returned as a two column table."""
+    return (
+        obs.value_counts(column)
+        .rename_axis(column)
+        .reset_index(name='number of pseudobulk profiles')
+    )
+
+
+def requested_columns(sample_column: str, group_columns: list) -> list:
+    """
+    The .obs columns this analysis is defined by, in the order they are reported: the sample
+    column, then the group column, then the variable and the blocking variables of every contrast.
+    A column named twice is kept only at its first position.
+    """
+    return list(dict.fromkeys(column for column in [sample_column] + list(group_columns) if column))
+```
+
+```{python}
+obs = adata.obs.copy()
+
+requested = requested_columns(sample_column, group_columns)
+columns_to_show = [column for column in requested if column in obs.columns]
+missing_columns = [column for column in requested if column not in obs.columns]
+
+if not requested:
+    display(HTML(
+        "<p>No sample or group column was passed to the report, so no breakdown of the "
+        "pseudobulk profiles is shown.</p>"
+    ))
+
+if missing_columns:
+    display(HTML(
+        "<p>The following column(s) of this analysis are not present in <code>.obs</code> of "
+        "the pseudobulk object and are therefore not broken down below: "
+        + ", ".join(code(column) for column in missing_columns) + ".</p>"
+    ))
+
+for column in columns_to_show:
+    header = "<h3><font color='green'>Pseudobulk profiles per " + esc(column) + "</font></h3>"
+    n_levels = obs[column].astype(str).nunique(dropna=False)
+
+    # A column such as the sample one can have thousands of levels; the table would be as
+    # long as the object itself and tells the reader nothing, so only its size is reported.
+    if n_levels > max_categories:
+        display(HTML(
+            header + "<p>Column " + code(column) + " has " + str(n_levels)
+            + " distinct values, more than the " + str(max_categories)
+            + " tabulated here, so no table is shown for it.</p>"
+        ))
+        continue
+
+    table = summarise_column(obs, column)
+    html = header
+    html += '<font color="black"><details><summary>Click to expand table</summary>'
+    html += '<div style="overflow-y: scroll; overflow-x: scroll; max-height: 400px">'
+    html += table.to_html(index=False) + '</div></details></font>'
+    display(HTML(html))
+
+adata.file.close()
+```
+
+---
+
+## <font color='green'>Volcano plots</font>
+
+```{python}
+display(HTML(
+    "<p>Groups are the values of " + group_label_html + "; each contrast is tested "
+    "separately within each group, and each group has its own section below. Each section "
+    "starts with a table of the significant up- and down-regulated genes per contrast and "
+    "the number of tested genes, i.e. genes with an adjusted p-value.</p>"
+    "<p>Genes are called differentially expressed when " + rule_html
+    + ". Up- and down-regulated genes are coloured red and blue, respectively; the "
+    + str(n_label_genes) + " most significant of them are labelled. Genes with a missing "
+    + "<code>padj</code> (filtered out by pydeseq2) are excluded from the plot. Volcano plots "
+    + "of contrasts without any significant gene are collapsed; click to show them.</p>"
+    + "<p>Each plot is followed by two searchable tables of the genes behind it, one for "
+    + "the up- and one for the down-regulated genes. Each of the two tables is limited to "
+    + "the top " + str(ntop) + " genes, is searchable, and can be sorted by clicking on a "
+    + "column header.</p>"
+))
+```
+
+```{python}
+def volcano_png(results: pd.DataFrame, title: str) -> str:
+    """Draw one volcano plot and return it as a base64 encoded PNG."""
+    fig, ax = plt.subplots(figsize=(6, 5))
+
+    padj = results['padj'].clip(lower=MIN_PADJ)
+    neg_log_padj = -np.log10(padj)
+    lfc = results['log2FoldChange']
+
+    significant = significant_genes(results)
+    up = significant & (lfc > 0)
+    down = significant & (lfc < 0)
+    rest = ~significant
+
+    ax.scatter(lfc[rest], neg_log_padj[rest], s=6, c='lightgrey', label='not significant')
+    ax.scatter(lfc[down], neg_log_padj[down], s=6, c='tab:blue', label='down')
+    ax.scatter(lfc[up], neg_log_padj[up], s=6, c='tab:red', label='up')
+
+    ax.axhline(-np.log10(max(padj_threshold, MIN_PADJ)), color='grey', lw=0.6, ls='--')
+    ax.axvline(lfc_threshold, color='grey', lw=0.6, ls='--')
+    ax.axvline(-lfc_threshold, color='grey', lw=0.6, ls='--')
+
+    labelled = results.loc[significant].assign(_y=neg_log_padj[significant])
+    labelled = labelled.sort_values('_y', ascending=False).head(n_label_genes)
+    for _, row in labelled.iterrows():
+        ax.annotate(
+            str(row['feature']),
+            (row['log2FoldChange'], row['_y']),
+            fontsize=7,
+            xytext=(2, 2),
+            textcoords='offset points',
+        )
+
+    ax.set_xlabel('log2 fold change')
+    ax.set_ylabel('-log10 adjusted p-value')
+    ax.set_title(title, fontsize=10)
+    ax.legend(fontsize=7, frameon=False, loc='best')
+    fig.tight_layout()
+
+    buffer = io.BytesIO()
+    fig.savefig(buffer, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+
+    return base64.b64encode(buffer.getvalue()).decode('utf-8')
+```
+
+```{python}
+def table_ids(index: int, group: str, contrast: str, direction: str) -> tuple:
+    """
+    Searchbox and table id for one direction of one group and contrast.
+
+    Every character that is not allowed in an HTML id is replaced; the running index keeps two
+    tables from sharing an id when different identifiers sanitise to the same string.
+    """
+    stem = re.sub(r'[^0-9A-Za-z]+', '_', f"{group}_{contrast}").strip('_')
+    return f"sboxDiff{index}{direction}_{stem}", f"tableDiff{index}{direction}_{stem}"
+
+
+def group_anchor(index: int, group: str) -> str:
+    """
+    Explicit id of a group section heading: only letters, digits, '_' and '-' are kept, and the
+    running index keeps it unique.
+    """
+    stem = re.sub(r'[^0-9A-Za-z_]+', '-', str(group)).strip('-')
+    return f"group-{index}-{stem}" if stem else f"group-{index}"
+
+
+def group_counts_table(summary: pd.DataFrame) -> pd.DataFrame:
+    """The up/down table at the start of one group section; the note only when needed."""
+    table = summary[['contrast', 'significant up', 'significant down', 'tested genes', 'note']]
+    if (table['note'] == '').all():
+        table = table.drop(columns='note')
+    return table
+
+
+def top_genes_table(results: pd.DataFrame, ntop: int, direction: str) -> pd.DataFrame:
+    """
+    The most interesting up- or down-regulated genes of one contrast, ordered for reading.
+
+    The direction ('up' or 'down') selects the sign of the log2 fold change, and the row
+    limit applies to the selection. Genes passing the significance rule are listed first, and
+    within both blocks the ordering is by adjusted p-value. p-values are formatted rather than
+    rounded because they span many orders of magnitude.
+    """
+    table = results[RESULT_COLUMNS].copy()
+
+    if direction == 'up':
+        table = table[table['log2FoldChange'] > 0]
+    else:
+        table = table[table['log2FoldChange'] < 0]
+
+    significant = significant_genes(table)
+
+    table = (
+        table.assign(_not_significant=(~significant).astype(int))
+        .sort_values(['_not_significant', 'padj', 'pvalue'])
+        .drop(columns='_not_significant')
+        .head(ntop)
+    )
+
+    for column in ['baseMean', 'log2FoldChange', 'lfcSE', 'stat']:
+        table[column] = table[column].round(3)
+    for column in ['pvalue', 'padj']:
+        table[column] = table[column].map('{:.3g}'.format)
+
+    return table.rename(columns={'feature': 'gene'})
+```
+
+```{python}
+#| output: asis
+
+if statuses.empty:
+    print("No group and contrast pair was run, so there is nothing to plot here.\n")
+else:
+    # Counter over all (group x contrast) pairs. Together with the direction it keeps the ids of
+    # the searchable tables unique across the document.
+    table_index = 0
+
+    for group_index, (group, rows) in enumerate(statuses.groupby('group', sort=True)):
+        # Pandoc heading attribute '{#id}', built by concatenation: a doubled brace in an
+        # f-string is flagged by the template_strings check of nf-core pipelines lint
+        anchor_attr = "{#" + group_anchor(group_index, group) + "}"
+        print(
+            f"\n### <font color='green'>{esc(group_label)} = {esc(group)}"
+            f"</font> {anchor_attr}\n"
+        )
+
+        # Up/down counts first, so the outcome of every contrast of this group, skipped
+        # ones included, is visible before the plots.
+        group_summary = de_summary[de_summary['group'] == group]
+        print(f"\n<p>Significant genes per contrast ({rule_html}):</p>\n")
+        print(f"\n{inline_table_html(group_counts_table(group_summary))}\n")
+
+        for _, row in order_by_contrast(rows, contrast_ids).iterrows():
+            contrast = row['contrast']
+            print(f"\n**Contrast: {esc(contrast)}**\n")
+
+            if row['status'] != 'ok':
+                print(f"\n<p>Skipped: {esc(row['reason'])}</p>\n")
+                continue
+            if row['note']:
+                print(f"\n<p>Note: {esc(row['note'])}</p>\n")
+
+            results, n_total, message = tested_results(result_path(row))
+            if results is None:
+                print(f"\n{message} No volcano plot is shown for this contrast.\n")
+                continue
+
+            n_dropped = n_total - len(results)
+            n_up, n_down = count_significant(results)
+            n_significant = n_up + n_down
+
+            image_string = volcano_png(results, f"{group} - {contrast}")
+
+            figure = (
+                f'<figure><img alt="volcano plot {esc(group)} {esc(contrast)}" '
+                f'src="data:image/png;base64,{image_string}" />'
+                f'<figcaption>{n_significant} of {len(results)} tested gene(s) pass '
+                f'{rule_html} ({n_up} up, {n_down} down). '
+                f'{n_dropped} gene(s) with a missing adjusted p-value were excluded.'
+                f'</figcaption></figure>'
+            )
+
+            # A plot without a single significant gene says no more than its caption, so it
+            # is collapsed; plots with hits stay open.
+            if n_significant == 0:
+                figure = (
+                    "<details><summary><font color='green'>Volcano plot — no significant "
+                    "genes (click to show)</font></summary>" + figure + "</details>"
+                )
+
+            print(f"\n{figure}\n")
+
+            # Searchable tables of the very genes plotted above, split by the sign of the log2
+            # fold change; one <details> per direction, so each table can be opened and searched
+            # on its own.
+            for direction, label in [('up', 'Upregulated'), ('down', 'Downregulated')]:
+                sbox_name, table_name = table_ids(table_index, group, contrast, direction)
+                genes = top_genes_table(results, ntop, direction)
+
+                if genes.empty:
+                    print(f"\n<p>No {label.lower()} gene was tested in this contrast.</p>\n")
+                    continue
+
+                table_html = create_search_table_html(
+                    genes,
+                    "Search gene...",
+                    sbox_name,
+                    table_name,
+                    ntop,
+                )
+
+                print(
+                    f"\n<details><summary><font color='green'>{label} genes</font>"
+                    f" - click to expand table</summary>{table_html}</details>\n"
+                )
+
+            table_index += 1
+```
+
+---
+
+## <font color='green'>Citations</font>
+
+### <font color='green'>[Nextflow](https://www.nextflow.io/)</font>
+
+_Di Tommaso P, Chatzou M, Floden EW, Barja PP, Palumbo E, Notredame C. (2017). Nextflow enables reproducible computational workflows. Nat Biotechnol., 35(4):316-319._
+
+### <font color='green'>[nf-core](https://nf-co.re/)</font>
+This pipeline, [UKDRI/sc-analysis-nf](https://github.com/UKDRI/sc-analysis-nf), is a port of the UK DRI fork ([UKDRI/scdownstream](https://github.com/UKDRI/scdownstream)) of [nf-core/scdownstream](https://github.com/nf-core/scdownstream), which was originally written by Nico Trummer. It is built on the nf-core pipeline template:
+
+_Ewels PA, Peltzer A, Fillinger S, Patel H, Alneberg J, Wilm A, Garcia MU, Di Tommaso P, Nahnsen S. (2020). The nf-core framework for community-curated bioinformatics pipelines. Nat Biotechnol., 38(3):276-278_
+
+```{python}
+#| output: asis
+
+def cite(name, url, reference):
+    print(f"\n### <font color='green'>[{name}]({url})</font>\n")
+    print(f"\n_{reference}_\n")
+
+
+# The tools that ran in this run (CITATION_TOOLS, set by the workflow; unknown keys are not cited)
+citation_tools = {key.lower() for key in parse_list_param(CITATION_TOOLS)}
+
+if "scanpy" in citation_tools:
+    cite("Scanpy", "https://scanpy.readthedocs.io/en/stable/",
+         "Wolf FA, Angerer P, & Theis, FJ. (2018). SCANPY: large-scale single-cell gene expression data analysis. "
+         "Genome Biol., 19(1):15.")
+if "decoupler" in citation_tools:
+    cite("decoupler", "https://decoupler.readthedocs.io/",
+         "Badia-i-Mompel P, Vélez Santiago J, Braunger J, Geiss C, Dimitrov D, Müller-Dott S, ... & "
+         "Saez-Rodriguez J. (2022). decoupleR: ensemble of computational methods to infer biological activities "
+         "from omics data. Bioinform. Adv., 2(1):vbac016.")
+if "pydeseq2" in citation_tools:
+    cite("PyDESeq2", "https://pydeseq2.readthedocs.io/",
+         "Muzellec B, Teleńczuk M, Cabeli V, & Andreux M. (2023). PyDESeq2: a python package for bulk RNA-seq "
+         "differential expression analysis. Bioinformatics, 39(9):btad547.")
+    cite("DESeq2", "https://bioconductor.org/packages/DESeq2/",
+         "Love MI, Huber W, & Anders S. (2014). Moderated estimation of fold change and dispersion for RNA-seq "
+         "data with DESeq2. Genome Biol., 15(12):550.")
+```

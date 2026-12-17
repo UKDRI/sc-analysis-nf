@@ -31,6 +31,7 @@ groups:
   enrichment_options: [downstream]
   liana_options: [downstream]
   marker_export_options: [downstream, differential_genes]
+  differential_genes_options: [differential_genes]
   plot_options: common
   generic_options: common
 

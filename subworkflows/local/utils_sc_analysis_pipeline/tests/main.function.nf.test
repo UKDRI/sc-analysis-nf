@@ -1745,4 +1745,687 @@ nextflow_function {
             )
         }
     }
+
+    // checkDifferentialGenesParameters(checks), differentialGenesContrasts(contrasts_file,
+    // group_col, sample_col, sep, group_sep, contrast_sep), fileSafeName,
+    // differentialGenesGroupCols, differentialGenesContrastsTable,
+    // checkDifferentialGenesFits(status_files)
+
+    test("checkDifferentialGenesParameters: the contrasts, a group and a sample column pass") {
+
+        function "checkDifferentialGenesParameters"
+
+        when {
+            function {
+                """
+                input[0] = [diffgenes_contrasts: 'contrasts.tsv', diffgenes_group_col: 'cluster', diffgenes_sample_col: 'sample', diffgenes_group_sep: '___', diffgenes_contrast_sep: '---']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkDifferentialGenesParameters: missing parameters fail, naming them") {
+
+        function "checkDifferentialGenesParameters"
+
+        when {
+            function {
+                """
+                input[0] = [diffgenes_contrasts: null, diffgenes_group_col: 'cluster', diffgenes_sample_col: '']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--stage differential_genes needs --diffgenes_contrasts, --diffgenes_sample_col:") } }
+            )
+        }
+    }
+
+    test("checkDifferentialGenesParameters: the same group and sample column fails") {
+
+        function "checkDifferentialGenesParameters"
+
+        when {
+            function {
+                """
+                input[0] = [diffgenes_contrasts: 'contrasts.tsv', diffgenes_group_col: 'sample', diffgenes_sample_col: 'sample']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--diffgenes_group_col and --diffgenes_sample_col are both 'sample'") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: read by column name, an empty cell or a missing column is ''") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'target\tid\treference\tvariable\tblocking\nB\tB_vs_A\tA\tcondition\tbatch,sex\ntreated\tc2\tcontrol\tcondition\t\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == [
+                    [id: 'B_vs_A', variable: 'condition', reference: 'A', target: 'B', blocking: 'batch,sex', exclude_samples_col: '', exclude_samples_values: ''],
+                    [id: 'c2', variable: 'condition', reference: 'control', target: 'treated', blocking: '', exclude_samples_col: '', exclude_samples_values: ''],
+                ] }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: exclude_samples_col without exclude_samples_values fails") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\texclude_samples_col\nc1\tcondition\tcontrol\ttreated\tdonor\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast 'c1' (--diffgenes_contrasts): exclude_samples_col and exclude_samples_values go together") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: exclude_samples_values without exclude_samples_col fails") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\texclude_samples_values\nc1\tcondition\tcontrol\ttreated\td1,d2\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast 'c1' (--diffgenes_contrasts): exclude_samples_col and exclude_samples_values go together") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: target = reference fails") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\nc1\tcondition\tcontrol\tcontrol\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast 'c1' (--diffgenes_contrasts): target and reference are both 'control'") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: the group column as the variable fails") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\nc1\tcluster\tc0\tc1\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast 'c1' (--diffgenes_contrasts): the variable cluster is the group column (--diffgenes_group_col)") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: the sample column as a blocking variable fails") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\tblocking\nc1\tcondition\tcontrol\ttreated\tbatch,sample\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast 'c1' (--diffgenes_contrasts): the blocking variable sample is the sample column (--diffgenes_sample_col)") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: the variable as a blocking variable fails") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\tblocking\nc1\tcondition\tcontrol\ttreated\tcondition\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast 'c1' (--diffgenes_contrasts): the variable condition is also a blocking variable") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: an id with the marker JSON separator fails") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\ntreated--control\tcondition\tcontrol\ttreated\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast 'treated--control' (--diffgenes_contrasts): the id contains the marker JSON separator '--' (--markers_sep)") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: a duplicate id fails") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\nc1\tcondition\tcontrol\ttreated\nc1\tcondition\ttreated\tcontrol\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Detected duplicate entries: [id:c1]") } }
+            )
+        }
+    }
+
+    test("checkDifferentialGenesParameters: the same separators fail") {
+
+        function "checkDifferentialGenesParameters"
+
+        when {
+            function {
+                """
+                input[0] = [diffgenes_contrasts: 'contrasts.tsv', diffgenes_group_col: 'cluster', diffgenes_sample_col: 'sample', diffgenes_group_sep: '___', diffgenes_contrast_sep: '___']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--diffgenes_group_sep '___' and --diffgenes_contrast_sep '___' must differ, and neither may contain the other") } }
+            )
+        }
+    }
+
+    test("checkDifferentialGenesParameters: a separator containing the other fails") {
+
+        function "checkDifferentialGenesParameters"
+
+        when {
+            function {
+                """
+                input[0] = [diffgenes_contrasts: 'contrasts.tsv', diffgenes_group_col: 'cluster', diffgenes_sample_col: 'sample', diffgenes_group_sep: '--', diffgenes_contrast_sep: '---']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--diffgenes_group_sep '--' and --diffgenes_contrast_sep '---' must differ, and neither may contain the other") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: numeric and boolean levels and quoted cells stay as written") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\texclude_samples_col\texclude_samples_values\n1_vs_0\tgenotype\t0\t1\tdonor\t3,4\n"T_vs_F"\t"treated"\tFalse\tTrue\t\t\n2.0_vs_1.5\tdose\t1.5\t2.0\t\t\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result.collect { contrast -> [contrast.id, contrast.variable, contrast.reference, contrast.target, contrast.exclude_samples_values] } == [
+                    ['1_vs_0', 'genotype', '0', '1', '3,4'],
+                    ['T_vs_F', 'treated', 'False', 'True', ''],
+                    ['2.0_vs_1.5', 'dose', '1.5', '2.0', ''],
+                ] }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: ids with the same file-safe name fail, naming them") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\na-b\tcondition\tcontrol\ttreated\na__b\tcondition\ttreated\tcontrol\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--diffgenes_contrasts: contrast ids with the same file-safe name") } },
+                { assert function.stderr.any { line -> line.contains("a-b, a__b -> a_b") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: a file-safe id containing a file name separator of the user's fails") {
+
+        // with the defaults no file-safe name can contain a separator; '_vs_' as --diffgenes_group_sep
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\ntreated_vs_control\tcondition\tcontrol\ttreated\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '_vs_'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast 'treated_vs_control' (--diffgenes_contrasts): its file-safe name 'treated_vs_control' contains the file name separator '_vs_' (--diffgenes_group_sep)") } }
+            )
+        }
+    }
+
+    test("differentialGenesContrasts: an id with a space fails validation, naming the allowed characters") {
+
+        function "differentialGenesContrasts"
+
+        when {
+            function {
+                def contrasts = new File("${outputDir}/contrasts.tsv")
+                contrasts.parentFile.mkdirs()
+                contrasts.text = 'id\tvariable\treference\ttarget\ntreated vs control\tcondition\tcontrol\ttreated\n'
+                """
+                input[0] = '${contrasts.canonicalPath}'
+                input[1] = 'cluster'
+                input[2] = 'sample'
+                input[3] = '--'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("Contrast id must be provided and may contain only letters, digits and . _ + : ~ / -") } }
+            )
+        }
+    }
+
+    test("fileSafeName: every character other than a letter, digit or '_' becomes '_', runs of '_' become one") {
+
+        function "fileSafeName"
+
+        when {
+            function {
+                """
+                input[0] = 'T cell/CD4+.naive-1'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'T_cell_CD4_naive_1' }
+            )
+        }
+    }
+
+    test("fileSafeName: 'a - b' becomes 'a_b'") {
+
+        function "fileSafeName"
+
+        when {
+            function {
+                """
+                input[0] = 'a - b'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'a_b' }
+            )
+        }
+    }
+
+    test("fileSafeName: an empty name becomes 'unnamed'") {
+
+        function "fileSafeName"
+
+        when {
+            function {
+                """
+                input[0] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'unnamed' }
+            )
+        }
+    }
+
+    test("checkDifferentialGenesFits: two fits with the same file name fail, naming them") {
+
+        function "checkDifferentialGenesFits"
+
+        when {
+            function {
+                def header = 'file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\n'
+                def dir = new File("${outputDir}/status")
+                dir.mkdirs()
+                new File(dir, 'a.status.tsv').text = header + 'r.tsv\tT cell\tc1\tcondition\ttreated\tcontrol\tok\t\t4\t4\t\n'
+                new File(dir, 'b.status.tsv').text = header + 'r.tsv\tT/cell\tc1\tcondition\ttreated\tcontrol\tok\t\t4\t4\t\n'
+                """
+                input[0] = [file('${dir.canonicalPath}/a.status.tsv'), file('${dir.canonicalPath}/b.status.tsv')]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--stage differential_genes: fits with the same file name, whose files would overwrite each other:") } },
+                { assert function.stderr.any { line -> line.contains("r.tsv: T cell x c1, T/cell x c1") } }
+            )
+        }
+    }
+
+    test("differentialGenesGroupCols: the group column, then every variable and blocking variable, unique") {
+
+        function "differentialGenesGroupCols"
+
+        when {
+            function {
+                """
+                input[0] = 'cluster'
+                input[1] = [
+                    [id: 'c1', variable: 'condition', blocking: 'batch,sex'],
+                    [id: 'c2', variable: 'genotype', blocking: ' sex , batch'],
+                    [id: 'c3', variable: 'condition', blocking: ''],
+                ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'cluster,condition,batch,sex,genotype' }
+            )
+        }
+    }
+
+    test("differentialGenesContrastsTable: every column, sorted by id") {
+
+        function "differentialGenesContrastsTable"
+
+        when {
+            function {
+                """
+                input[0] = [
+                    [id: 'c2', variable: 'condition', reference: 'control', target: 'treated', blocking: '', exclude_samples_col: 'donor', exclude_samples_values: 'd1,d2'],
+                    [id: 'c1', variable: 'condition', reference: 'treated', target: 'control', blocking: 'batch', exclude_samples_col: '', exclude_samples_values: ''],
+                ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'id\tvariable\treference\ttarget\tblocking\texclude_samples_col\texclude_samples_values\nc1\tcondition\ttreated\tcontrol\tbatch\t\t\nc2\tcondition\tcontrol\ttreated\t\tdonor\td1,d2\n' }
+            )
+        }
+    }
+
+    test("checkDifferentialGenesFits: one fit ok passes, the rows sorted by group and contrast") {
+
+        function "checkDifferentialGenesFits"
+
+        when {
+            function {
+                def header = 'file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\n'
+                def dir = new File("${outputDir}/status")
+                dir.mkdirs()
+                new File(dir, 'b.tsv').text = header + 'r___T_cell---c1.tsv\tT cell\tc1\tcondition\ttreated\tcontrol\tok\t\t4\t4\tthe pseudobulk counts are not integers; rounded\n'
+                new File(dir, 'a.tsv').text = header + '\tB\tc1\tcondition\ttreated\tcontrol\tskipped\ttoo few samples: 1 treated, 4 control (--diffgenes_min_samples 2)\t1\t4\t\n'
+                """
+                input[0] = [file('${dir.canonicalPath}/b.tsv'), file('${dir.canonicalPath}/a.tsv')]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result.collect { row -> [row.group, row.status] } == [['B', 'skipped'], ['T cell', 'ok']] },
+                { assert function.result[0].reason == 'too few samples: 1 treated, 4 control (--diffgenes_min_samples 2)' },
+                { assert function.result[1].note == 'the pseudobulk counts are not integers; rounded' }
+            )
+        }
+    }
+
+    test("checkDifferentialGenesFits: no fit ok fails, listing the reasons") {
+
+        function "checkDifferentialGenesFits"
+
+        when {
+            function {
+                def header = 'file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\n'
+                def dir = new File("${outputDir}/status")
+                dir.mkdirs()
+                new File(dir, 'a.tsv').text = header + '\tB\tc1\tcondition\ttreated\tcontrol\tskipped\ttreated is absent from this group\t0\t4\t\n'
+                """
+                input[0] = [file('${dir.canonicalPath}/a.tsv')]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--stage differential_genes: no group × contrast could be fitted:") } },
+                { assert function.stderr.any { line -> line.contains("B x c1: treated is absent from this group") } }
+            )
+        }
+    }
+
+    test("differentialGenesTools: Scanpy, decoupler and PyDESeq2") {
+
+        function "differentialGenesTools"
+
+        when {
+            function {
+                """
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'decoupler', 'pydeseq2'] }
+            )
+        }
+    }
 }

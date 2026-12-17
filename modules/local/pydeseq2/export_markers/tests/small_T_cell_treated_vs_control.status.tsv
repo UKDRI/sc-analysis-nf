@@ -1,0 +1,2 @@
+file	group	contrast	variable	target	reference	status	reason	n_target	n_reference	note
+small_T_cell_treated_vs_control.tsv	T cell	treated_vs_control	condition	treated	control	ok		4	4	counts rounded to integers (max |x - round(x)| = 0.5)

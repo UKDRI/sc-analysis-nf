@@ -1,0 +1,299 @@
+nextflow_process {
+
+    name "Test Process PYDESEQ2_DIFFERENTIAL_GENES"
+    script "../main.nf"
+    process "PYDESEQ2_DIFFERENTIAL_GENES"
+
+    tag "modules"
+    tag "modules_local"
+    tag "pydeseq2"
+    tag "pydeseq2/differential_genes"
+    tag "decoupler/pseudobulk"
+    tag "decoupler/filter_pseudobulk"
+    tag "adata/splitcol"
+
+    // The per-group profiles come from DECOUPLER_PSEUDOBULK, DECOUPLER_FILTER_PSEUDOBULK and ADATA_SPLITCOL
+    // on tests/data/h5ad/differential_genes_small.h5ad (make_differential_genes_fixtures.py): T_cell.h5ad and
+    // B_cell.h5ad with 4 control and 4 treated samples, Monocyte.h5ad with the 4 control samples only. The
+    // genes DEUP01-08 are 4-fold higher and DEDN01-04 4-fold lower in treated in T cell and B cell; batch is
+    // numeric (balanced), site is confounded with condition, qc_flag is 'fail' in ctrl_4 and trt_4, female is
+    // bool, treated_code is 0/1 (control/treated), pool has 3 levels, responder is missing in ctrl_4 and trt_4.
+    // Each output is identified by its meta (group_file, contrast); meta.contrast_file is the file-safe
+    // contrast id, as the workflow makes it, and the file names come from conf/modules.config
+    // ('<id>___<group_file>---<contrast_file>').
+
+    test("fits and skips") {
+
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../../decoupler/pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition,batch,qc_flag,site,female,treated_code,donor_id,pool,responder'
+                    input[3] = '___'
+                    """
+                }
+            }
+            run("DECOUPLER_FILTER_PSEUDOBULK") {
+                script "../../../decoupler/filter_pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                    input[1] = 1000
+                    input[2] = 10
+                    """
+                }
+            }
+            run("ADATA_SPLITCOL") {
+                script "../../../adata/splitcol/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_FILTER_PSEUDOBULK.out.h5ad
+                    input[1] = 'cell_type'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                def plain = [ id: 'treated_vs_control', variable: 'condition', reference: 'control', target: 'treated', blocking: '', exclude_samples_col: '', exclude_samples_values: '' ]
+                input[0] = ADATA_SPLITCOL.out.h5ad
+                    .flatMap { meta, files -> files.collect { h5ad -> [ h5ad.baseName, meta, h5ad ] } }
+                    .combine(channel.of(
+                        [ 'T_cell', plain ],
+                        // a numeric and a categorical blocking column
+                        [ 'T_cell', plain + [ id: 'blocking', blocking: 'batch,qc_flag' ] ],
+                        [ 'T_cell', plain + [ id: 'exclude', exclude_samples_col: 'qc_flag', exclude_samples_values: 'fail' ] ],
+                        // rank-deficient: site is confounded with condition
+                        [ 'T_cell', plain + [ id: 'confounded', blocking: 'site' ] ],
+                        // a bool blocking column (a factor of its values as text)
+                        [ 'T_cell', plain + [ id: 'female', blocking: 'female' ] ],
+                        // numeric levels, compared as text
+                        [ 'T_cell', plain + [ id: 'code', variable: 'treated_code', reference: '0', target: '1' ] ],
+                        // 2 vs 2 samples and 3 pools: 4 design columns, no residual degrees of freedom
+                        [ 'T_cell', plain + [ id: 'zero_df', blocking: 'pool', exclude_samples_col: 'donor_id', exclude_samples_values: '103,104,107,108' ] ],
+                        // the profiles without a value of the variable are left out
+                        [ 'T_cell', plain + [ id: 'responder', variable: 'responder', reference: 'no', target: 'yes' ] ],
+                        // the target is absent from Monocyte
+                        [ 'Monocyte', plain ],
+                        // a quote and a backslash in the id are not pasted into the script (nf-test cannot read
+                        // a trace with a double quote in a task name)
+                        [ 'B_cell', plain + [ id: "q'u\\\\te-x" ] ],
+                    ), by: 0)
+                    .map { group_file, meta, h5ad, contrast -> [ meta + [ group_file: group_file, contrast: contrast.id, contrast_file: contrast.id.replaceAll('[^A-Za-z0-9_]', '_').replaceAll('_+', '_') ], h5ad, contrast ] }
+                input[1] = 'cell_type'
+                input[2] = 2
+                """
+            }
+        }
+
+        then {
+            def find = { channel_out, group_file, contrast ->
+                channel_out.find { meta, out_file -> meta.group_file == group_file && meta.contrast == contrast }
+            }
+            def status = { group_file, contrast ->
+                def lines = path(find(process.out.status, group_file, contrast)[1]).text.readLines()
+                [ lines[0].split('\t', -1).toList(), lines[1].split('\t', -1).toList() ].transpose().collectEntries { pair -> [ (pair[0]): pair[1] ] }
+            }
+            def table = { group_file, contrast ->
+                def lines = path(find(process.out.tsv, group_file, contrast)[1]).text.readLines()
+                def header = lines[0].split('\t', -1).toList()
+                lines.drop(1).collect { line -> [ header, line.split('\t', -1).toList() ].transpose().collectEntries { pair -> [ (pair[0]): pair[1] ] } }
+            }
+            def taskErr = { group_file, contrast -> path(find(process.out.status, group_file, contrast)[1]).parent.resolve('.command.err').text }
+            def plain = table('T_cell', 'treated_vs_control')
+            def planted_up = plain.findAll { row -> row.feature.startsWith('DEUP') }
+            def planted_down = plain.findAll { row -> row.feature.startsWith('DEDN') }
+            assertAll(
+                { assert process.success },
+                // one status per fit, a table per fitted pair
+                { assert process.out.status.size() == 10 },
+                { assert process.out.tsv.size() == 7 },
+                { assert path(find(process.out.tsv, 'T_cell', 'treated_vs_control')[1]).text.readLines()[0] == 'feature\tbaseMean\tlog2FoldChange\tlfcSE\tstat\tpvalue\tpadj' },
+                { assert file(find(process.out.tsv, 'T_cell', 'treated_vs_control')[1]).name == 'differential_genes___T_cell---treated_vs_control.tsv' },
+                { assert file(find(process.out.status, 'T_cell', 'treated_vs_control')[1]).name == 'differential_genes___T_cell---treated_vs_control.status.tsv' },
+                { assert plain.size() == 200 },
+                // the planted genes, in their direction; a gene called NA stays a gene name
+                { assert planted_up.size() == 8 && planted_up.every { row -> (row.padj as double) < 0.05 && (row.log2FoldChange as double) > 1 } },
+                { assert planted_down.size() == 4 && planted_down.every { row -> (row.padj as double) < 0.05 && (row.log2FoldChange as double) < -1 } },
+                { assert plain.any { row -> row.feature == 'NA' } },
+                { assert status('T_cell', 'treated_vs_control') == [ file: 'differential_genes___T_cell---treated_vs_control.tsv', group: 'T cell', contrast: 'treated_vs_control', variable: 'condition', target: 'treated', reference: 'control', status: 'ok', reason: '', n_target: '4', n_reference: '4', note: '' ] },
+                { assert status('T_cell', 'blocking').status == 'ok' },
+                { assert status('T_cell', 'female').status == 'ok' },
+                // the same fit as condition treated vs control
+                { assert table('T_cell', 'code') == plain },
+                { assert status('T_cell', 'code').subMap([ 'status', 'target', 'reference' ]) == [ status: 'ok', target: '1', reference: '0' ] },
+                { assert status('T_cell', 'responder').subMap([ 'status', 'n_target', 'n_reference' ]) == [ status: 'ok', n_target: '3', n_reference: '3' ] },
+                { assert status('T_cell', 'zero_df').subMap([ 'status', 'n_target', 'n_reference' ]) == [ status: 'skipped', n_target: '2', n_reference: '2' ] },
+                { assert status('T_cell', 'zero_df').reason == 'no residual degrees of freedom (4 samples after excluding 4 sample(s) with donor_id in [103, 104, 107, 108], 4 design columns in ~condition + pool): DESeq2 needs more samples than design columns to estimate the dispersion' },
+                { assert status('T_cell', 'exclude').subMap([ 'status', 'n_target', 'n_reference' ]) == [ status: 'ok', n_target: '3', n_reference: '3' ] },
+                // skipped, with the reason and a warning
+                { assert find(process.out.tsv, 'T_cell', 'confounded') == null },
+                { assert status('T_cell', 'confounded').status == 'skipped' },
+                { assert status('T_cell', 'confounded').reason.startsWith('the design ~condition + site is not of full rank (2 of 3 columns') },
+                { assert status('T_cell', 'confounded').reason.endsWith('a blocking column is confounded with the variable or with another blocking column, or constant in this group') },
+                { assert status('Monocyte', 'treated_vs_control').subMap([ 'file', 'group', 'status', 'n_target', 'n_reference' ]) == [ file: '', group: 'Monocyte', status: 'skipped', n_target: '0', n_reference: '4' ] },
+                { assert status('Monocyte', 'treated_vs_control').reason == "too few samples: target 'treated' is absent from this group, reference 'control' has 4 sample(s) (minimum 2 per side)" },
+                { assert taskErr('Monocyte', 'treated_vs_control').contains("WARNING: PYDESEQ2_DIFFERENTIAL_GENES: cell_type 'Monocyte', contrast 'treated_vs_control': skipped: too few samples") },
+                { assert taskErr('T_cell', 'confounded').contains("WARNING: PYDESEQ2_DIFFERENTIAL_GENES: cell_type 'T cell', contrast 'confounded': skipped: the design ~condition + site is not of full rank") },
+                { assert !taskErr('T_cell', 'treated_vs_control').contains('WARNING: PYDESEQ2_DIFFERENTIAL_GENES') },
+                // the id's characters reach the status as they are, and the file name has the formula characters replaced
+                { assert status('B_cell', "q'u\\te-x").contrast == "q'u\\te-x" },
+                { assert file(find(process.out.tsv, 'B_cell', "q'u\\te-x")[1]).name == 'differential_genes___B_cell---q_u_te_x.tsv' },
+                { assert snapshot(
+                    process.out.status.collect { meta, status_file -> path(status_file).text }.toSorted(),
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("too few samples after the exclusion") {
+
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../../decoupler/pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition'
+                    input[3] = '___'
+                    """
+                }
+            }
+            run("DECOUPLER_FILTER_PSEUDOBULK") {
+                script "../../../decoupler/filter_pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                    input[1] = 1000
+                    input[2] = 10
+                    """
+                }
+            }
+            run("ADATA_SPLITCOL") {
+                script "../../../adata/splitcol/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_FILTER_PSEUDOBULK.out.h5ad
+                    input[1] = 'cell_type'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = ADATA_SPLITCOL.out.h5ad
+                    .flatMap { meta, files -> files.findAll { h5ad -> h5ad.baseName == 'B_cell' }.collect { h5ad -> [ meta + [ group_file: 'B_cell', contrast_file: 'exclude' ], h5ad ] } }
+                    .map { meta, h5ad -> [ meta, h5ad, [ id: 'exclude', variable: 'condition', reference: 'control', target: 'treated', blocking: '', exclude_samples_col: 'qc_flag', exclude_samples_values: 'fail' ] ] }
+                input[1] = 'cell_type'
+                input[2] = 4
+                """
+            }
+        }
+
+        then {
+            def lines = path(process.out.status[0][1]).text.readLines()
+            assertAll(
+                { assert process.success },
+                { assert process.out.tsv.size() == 0 },
+                { assert lines[1].split('\t', -1).toList() == [ '', 'B cell', 'exclude', 'condition', 'treated', 'control', 'skipped', "too few samples: target 'treated' has 3 sample(s), reference 'control' has 3 sample(s) (minimum 4 per side) after excluding 2 sample(s) with qc_flag in [fail]", '3', '3', '' ] }
+            )
+        }
+    }
+
+    test("non-integer counts: rounded with a warning") {
+
+        // tests/data/h5ad/differential_genes_noninteger.h5ad: the T cells, the counts scaled by 0.93
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../../decoupler/pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_noninteger.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition'
+                    input[3] = '___'
+                    """
+                }
+            }
+            run("DECOUPLER_FILTER_PSEUDOBULK") {
+                script "../../../decoupler/filter_pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                    input[1] = 1000
+                    input[2] = 10
+                    """
+                }
+            }
+            run("ADATA_SPLITCOL") {
+                script "../../../adata/splitcol/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_FILTER_PSEUDOBULK.out.h5ad
+                    input[1] = 'cell_type'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = ADATA_SPLITCOL.out.h5ad
+                    .flatMap { meta, files -> files.collect { h5ad -> [ meta + [ group_file: h5ad.baseName, contrast_file: 'treated_vs_control' ], h5ad ] } }
+                    .map { meta, h5ad -> [ meta, h5ad, [ id: 'treated_vs_control', variable: 'condition', reference: 'control', target: 'treated', blocking: '', exclude_samples_col: '', exclude_samples_values: '' ] ] }
+                input[1] = 'cell_type'
+                input[2] = 2
+                """
+            }
+        }
+
+        then {
+            def taskErr = path(process.out.status[0][1]).parent.resolve('.command.err').text
+            def row = path(process.out.status[0][1]).text.readLines()[1].split('\t', -1)
+            assertAll(
+                { assert process.success },
+                { assert process.out.tsv.size() == 1 },
+                { assert row[6] == 'ok' },
+                // the rounding is noted in the status, with the largest change
+                { assert row[10] ==~ /counts rounded to integers \(max \|x - round\(x\)\| = 0\.\d+\)/ },
+                { assert taskErr.contains("WARNING: PYDESEQ2_DIFFERENTIAL_GENES: cell_type 'T cell', contrast 'treated_vs_control': the pseudobulk counts are not integers (e.g. sums of decontX-corrected counts); rounded to the nearest integer for DESeq2 (max |x - round(x)| = ") }
+            )
+        }
+    }
+
+    test("fits and skips - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'differential_genes', group_file: 'T_cell', contrast_file: 'treated_vs_control' ],
+                    file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true),
+                    [ id: 'treated_vs_control', variable: 'condition', reference: 'control', target: 'treated', blocking: '', exclude_samples_col: '', exclude_samples_values: '' ]
+                ])
+                input[1] = 'cell_type'
+                input[2] = 2
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

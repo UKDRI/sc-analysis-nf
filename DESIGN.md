@@ -122,6 +122,20 @@ special stages may be added.
   - uns `liana_res` (empty, with a warning, when LIANA finds no interaction);
   - the markers JSON `[<project_name>_]downstream_markers.json.gz`, from the `--markers_key`
     entry.
+- **`differential_genes` writes** (step 7; user decisions 2026-12-16), from a stage 2 object with
+  `layers["counts"]` and a contrasts TSV: one DESeq2 result table per group of
+  `--diffgenes_group_col` and contrast,
+  `differential_genes/deseq2/<group>/<id><group_sep><group><contrast_sep><contrast>.tsv`
+  (`feature, baseMean, log2FoldChange, lfcSE, stat, pvalue, padj`; `<group>` and `<contrast>` are
+  the group value and contrast id made file-safe: other characters than letters, digits and `_`
+  become `_`, runs of `_` one (user decision 2026-12-17); the separators are `--diffgenes_group_sep`,
+  default `___`, and `--diffgenes_contrast_sep`, default `---`, so names from different groups and
+  contrasts cannot collide; a separator found in a file-safe group or contrast name stops the run,
+  user decision 2026-12-17; `--diffgenes_group_sep` also joins the group-column values in the
+  pseudobulk profile labels and names, and a value that makes two labels or names equal stops the
+  pseudobulk step, user decision 2026-12-17), the markers JSON `[<project_name>_]differential_genes_markers.json.gz` (set ids and
+  descriptions with the original group values) and the report; the pseudobulk objects are
+  intermediates. A fit that cannot run is skipped with a recorded reason (§9); no combined table.
 - **Adding a special stage**: a `workflows/<stage>.nf`, a branch in `main.nf`, its parameter
   group(s) mapped in `assets/param_stages.yml` (§5), its pipeline test, docs. It reads and writes
   the same AnnData contract where it consumes or produces stage objects.
@@ -149,7 +163,7 @@ test, through a normal feature branch.
 | Marker genes | **presto**, **COSG** | `markers/{presto,cosg}`, new `markers/combine`, `scanpy/export_markers` | one uns entry per method plus a combined table (§2) |
 | Enrichment | g:Profiler via scanpy | `scanpy/enrich` | needs internet; decoupler (ORA, GSEA) planned (§12) |
 | Cell–cell communication | **LIANA+** rank aggregate | `liana/rankaggregate` | HCOP orthologs for non-human |
-| Pseudobulk DE | decoupler + **PyDESeq2** | `decoupler/{pseudobulk,filter_pseudobulk}`, `adata/splitcol`, `pydeseq2/{differential_genes,report,export_markers}` | |
+| Pseudobulk DE | decoupler + **PyDESeq2** | `adata/checkcontrasts` (new: input and contrasts check), `decoupler/{pseudobulk,filter_pseudobulk}`, `adata/splitcol`, `pydeseq2/{differential_genes,export_markers}`, `report/differential_genes` | no lfc shrinkage (as in the fork; backlog) |
 | Model training | CellTypist, scANVI | `adata/trainsplit`, `celltypes/{celltypist_train,celltypist,evaluate}`, `scanpy/hvgs`, `scvitools/{scvi,scanvi}` | |
 | Annotation stage | CellTypist, scANVI | `adata/prepannotate`, `celltypes/celltypist`, `scvitools/scanvi` | |
 | Results merge | h5ad fragments | `adata/add_obs_obsm` | the one merge module (§6) |
@@ -467,6 +481,9 @@ Renamed or changed:
 |---|---|---|
 | `--base_adata` (downstream, differential_genes, annotate) | `--input` | one name for a stage's main input |
 | `--train_adata` | `--input` | same |
+| `--diffgenes_group_col`, `--diffgenes_sample_col` (default `''`, unchecked) | required in `differential_genes` | the stage cannot run without them |
+| DE result names `<id>_<group>_<contrast>.tsv` (ambiguous: group `T` + contrast `cell_x` = group `T cell` + contrast `x`) | `<id><group_sep><group><contrast_sep><contrast>.tsv` with `--diffgenes_group_sep` (`___`) and `--diffgenes_contrast_sep` (`---`) | unambiguous names; adjustable when a label contains a separator (user decision 2026-12-17) |
+| the DE report's hard-coded rule (padj < 0.05, \|log2FC\| > 1) | `--diffgenes_report_padj` (0.05), `--diffgenes_report_min_logfc` (1.0) | configurable, same defaults; the report states the rule (user decision 2026-12-16) |
 | `--name` | `--project_name` | `params.name` is forbidden by nf-core lint; "run" would be ambiguous (§2) |
 | `--train_name` | `--train_model_name` | the model name, separate from the project name (§2) |
 | `--multiqc_title` | MultiQC title `<title_prefix>: <project_name or stage>` | parameters reach modules only as inputs; the MULTIQC module builds the title from a `title_prefix` input and `meta.id` (§8) |
@@ -515,7 +532,15 @@ go):
 
 **New checks** (deviation from the fork, which had none): `--input` and `--outdir` in every
 stage; `--diffgenes_contrasts`, `--diffgenes_group_col` and `--diffgenes_sample_col` in
-`differential_genes`. The contrasts file is read by column name, not by position.
+`differential_genes`. The contrasts file is read by column name, not by position; contrast ids
+are unique, and `exclude_samples_col` / `exclude_samples_values` are set together. Its first step
+(`ADATA_CHECKCONTRASTS`) checks the object against the contrasts: `layers["counts"]`, the group,
+sample, variable, blocking and exclude columns, target and reference present in the variable
+column and different, the exclude column constant per sample, the variable and blocking columns
+constant within each sample × group (otherwise decoupler splits a sample into several profiles
+that DESeq2 would treat as replicates; user decision 2026-12-17), no separator in a file-safe group
+or contrast name and no two contrast ids with the same file-safe name; it warns on numeric blocking
+columns, which DESeq2 models as continuous covariates (user decision 2026-12-16; §9).
 `--doublet_removal` with `--doublet_detection none` fails at start-up in `qc_clustering` (the fork
 ran without removing anything). `--figure_width` and `--figure_height` are set together or not at all.
 
@@ -885,6 +910,11 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | g:Profiler results nested in `uns["rank_genes_groups"]["enrich"]`, always from `rank_genes_groups`; LIANA also written as `.pkl` | `uns["enrich_gprofiler"]` (`params`, `results` per group) from the `--markers_key` entry; no LIANA `.pkl` (§6) |
 | downstream report (`scdownstream_analysis_report.qmd`): reads the LIANA object instead of the published one; hard-wired to `X_umap_scvi`; unguarded keys (an enrichment `KeyError` for a NaN group); unquoted `CLUSTERING_NAME` (breaks on `:`); "scdownstream" naming | `REPORT_DOWNSTREAM` (`report/downstream`) on the published object, with the QC report's fixes (guards with notes, UMAP defaults from the object, label sections, citations from the run's tool list, quoted `-P` values); marker tables from `--markers_key`. Computation unchanged |
 | `SCANPY_ENRICH` and `SCANPY_EXPORT_MARKERS` without stubs; export without versions; "scdownstream" in the export's method summaries | stubs and versions everywhere; neutral method summaries |
+| differential_genes skips silently: a group × contrast with too few samples or an absent level writes nothing, a level typo is skipped in every group, and with no result at all the report and JSON don't run while the run succeeds; a rank-deficient design in one group (e.g. a blocking variable confounded with the contrast) crashes the run; no checks at start | configuration errors stop the run at its first step (`ADATA_CHECKCONTRASTS`, §5.3); a fit that cannot run (too few samples per side, a level absent from the group, a rank-deficient design) is skipped with a warning and a status row with the reason, which the report shows; if no fit runs, the run fails with the reasons (user decision 2026-12-16). Fitted results unchanged |
+| DE outputs carry the file-safe group names (`T cell` → `T_cell`) in the report and the JSON; two `collectFile` manifests map files to groups and contrasts; contrast values pasted into Python string literals | each fit writes a status row with the original group value, contrast and outcome, which the export and the report read (no manifests); contrast values reach the template as data, not code. File names stay file-safe |
+| decoupler modules on unpinned `pip:` envs (#4c); empty stub versions (#26); a filter that removes every profile writes an empty object and the split then fails on missing output; NaN groups split into an empty `nan.h5ad`; "scdownstream" in the JSON's method summary and the report | conda envs pinned to the images (decoupler 2.1.1); real stub versions; a clear error when no profile passes the filter; NaN groups skipped with a warning; neutral naming, nf-core/scdownstream attributed in the report's citations |
+| a numeric blocking column (e.g. an integer `batch`) crashes the DE fit: decoupler's pseudobulk turns every obs column into a category and formulaic then fails to encode it; decontX-corrected (non-integer) counts crash decoupler's sum and PyDESeq2 | the pseudobulk restores numeric dtypes, so a numeric blocking column is a continuous covariate, with a warning from the check (user decision 2026-12-16: keep the dtype, warn); non-integer counts are summed and then rounded for DESeq2, each with a warning; negative counts stop the run |
+| DE report: hard-coded significance rule (padj < 0.05, \|log2FC\| > 1) unlike the JSON's parameters; gene names `NA` read as missing | the rule from `--diffgenes_report_padj` / `--diffgenes_report_min_logfc`, stated in the report; genes read as strings |
 | scVI writes `obsm["X_emb"]` (a copy of `X_scvi`) and scvi-tools' `_scvi_batch` / `_scvi_labels` obs columns reach the output | not written (user decision 2026-12-11). No effect on results |
 | `X_umap` is always a copy of the PCA UMAP (`ext.alias_key`), also when Leiden clusters on scVI | `X_umap` copies the UMAP of the clustering graph (user decision 2026-12-11); `SCANPY_UMAP` takes the alias as an input instead of `ext.alias_key`, because it now depends on parameters (§8) |
 | integration ran first (log-normalisation, HVG subset, scVI, merge), and the stage's log-normalisation, HVGs and PCA then ran on the cells scVI kept | one log-normalisation for both; HVGs and PCA run on all merged cells, the fragments are added (which cuts the base to the cells scVI kept), and all neighbour graphs and UMAPs are computed after that, so every graph covers the same cells. Differs from the fork only when scVI drops cells (zero counts on the integration HVGs); the pipeline test drops none |
@@ -1028,6 +1058,10 @@ g:Profiler: ORA on each group's marker genes and GSEA on each group's ranked gen
 leading-edge genes of each significant gene set; gene sets from MSigDB via decoupler (needs
 internet, as g:Profiler) plus optional user GMT files; results as their own uns entries
 (`enrich_decoupler_*`), next to the marker entries.
+
+Candidate (step 7 plan, 2026-12-16): **shrunken log fold changes** in `differential_genes`
+(PyDESeq2 `lfc_shrink`) as an extra column, for ranking and the volcano plots; the fork reports
+unshrunken log2FC only.
 
 Later candidate (user, 2026-12-11): a `map_to_atlas` special stage. It maps a smaller, processed
 dataset (a stage output) onto a large annotated atlas with scArches-style surgery, i.e. scvi-tools

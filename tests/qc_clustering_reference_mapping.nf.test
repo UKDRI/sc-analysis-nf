@@ -80,7 +80,7 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.success },
                 { assert snapshot(
-                    workflow.trace.succeeded().size(),
+                    TraceUtils.succeededTaskCount(outputDir),
                     removeNextflowVersion("$outputDir/pipeline_info/qc_clustering_software_mqc_versions.yml"),
                     stable_name
                 ).match() },

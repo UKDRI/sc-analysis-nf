@@ -774,6 +774,124 @@
                 }
             }
         },
+        "differential_genes_options": {
+            "title": "Differential genes options",
+            "type": "object",
+            "fa_icon": "fas fa-balance-scale",
+            "description": "Pseudobulk differential expression with decoupler and PyDESeq2.",
+            "required": ["diffgenes_contrasts", "diffgenes_group_col", "diffgenes_sample_col"],
+            "properties": {
+                "diffgenes_contrasts": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "schema": "assets/schema_contrasts.json",
+                    "mimetype": "text/tab-separated-values",
+                    "pattern": "^\\S+\\.tsv$",
+                    "description": "Tab-separated file with the contrasts to test",
+                    "help_text": "One row per contrast, with a header row. Required columns: `id` (unique), `variable` (an obs column), `reference` and `target` (two levels of the variable). Optional columns: `blocking` (obs columns added to the design, comma-separated), `exclude_samples_col` and `exclude_samples_values` (samples whose value in that column is one of the comma-separated values are left out of this contrast; set both or neither). Each contrast is tested in every group of `--diffgenes_group_col`.",
+                    "fa_icon": "fas fa-file-alt"
+                },
+                "diffgenes_group_col": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Obs column with the groups (clusters or cell types) to test within",
+                    "help_text": "The pseudobulk profiles are split by this column, and every contrast is tested separately in each group.",
+                    "fa_icon": "fas fa-object-group"
+                },
+                "diffgenes_sample_col": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Obs column with the biological sample",
+                    "help_text": "Counts are summed per sample within each group (and each combination of the contrast variables and blocking variables) to form the pseudobulk profiles.",
+                    "fa_icon": "fas fa-vial"
+                },
+                "diffgenes_group_sep": {
+                    "type": "string",
+                    "default": "___",
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9._-]+$",
+                    "description": "Separator before the group in the DESeq2 file names and between the group-column values in the pseudobulk profiles",
+                    "help_text": "Each DESeq2 table is named `<result><group_sep><group><contrast_sep><contrast>.tsv`, e.g. `differential_genes___T_cell---treated_vs_control.tsv`, where `<result>` is `[<project_name>_]differential_genes` and `<group>` and `<contrast>` are the group value and the contrast id made file-safe (every character other than a letter, digit or `_` becomes `_`, runs of `_` become one `_`, so neither `___` nor `---` can occur in them). The run stops before any analysis if a file-safe contrast id or group value contains a separator, or if two of them give the same file-safe name. With the defaults the names can always be split back into their parts; a separator of your own that starts or ends with `_` can make the split ambiguous, because file-safe names may start or end with `_`. Letters, digits, `.`, `_` and `-` are allowed; the two separators must differ and neither may contain the other. It also joins the group-column values (the group column and the contrasts' variables and blocking variables) in the pseudobulk profile labels and names; the pseudobulk step fails if a value containing it makes two profile labels or names equal. A separator starting with `-` is best set in a `-params-file`, as it is awkward to pass on the command line.",
+                    "fa_icon": "fas fa-grip-lines"
+                },
+                "diffgenes_contrast_sep": {
+                    "type": "string",
+                    "default": "---",
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9._-]+$",
+                    "description": "Separator between the group and the contrast in the DESeq2 file names",
+                    "help_text": "See `--diffgenes_group_sep`. A file-safe name never contains `-` or `.`, so the default `---` cannot occur in a group value or contrast id. Set it in a `-params-file` rather than on the command line: a value starting with `-` is awkward to pass there.",
+                    "fa_icon": "fas fa-grip-lines"
+                },
+                "diffgenes_min_counts": {
+                    "type": "integer",
+                    "default": 1000,
+                    "minimum": 0,
+                    "description": "Minimum number of counts of a pseudobulk profile",
+                    "help_text": "Profiles with fewer counts are removed before the tests. The run stops if no profile is left.",
+                    "fa_icon": "fas fa-sort-numeric-up"
+                },
+                "diffgenes_min_cells": {
+                    "type": "integer",
+                    "default": 10,
+                    "minimum": 0,
+                    "description": "Minimum number of cells of a pseudobulk profile",
+                    "help_text": "Profiles aggregated from fewer cells are removed before the tests. The run stops if no profile is left.",
+                    "fa_icon": "fas fa-sort-numeric-up"
+                },
+                "diffgenes_min_samples": {
+                    "type": "integer",
+                    "default": 2,
+                    "minimum": 2,
+                    "description": "Minimum number of pseudobulk samples on each side of a contrast",
+                    "help_text": "Both the target and the reference level need at least this many samples in a group. A group with fewer is skipped for that contrast with a warning, and the report gives the reason. The run stops if no group and contrast can be fitted.",
+                    "fa_icon": "fas fa-users"
+                },
+                "diffgenes_markers_n_top": {
+                    "type": "integer",
+                    "default": 100,
+                    "minimum": 1,
+                    "description": "Number of top differential genes per set in the marker gene JSON",
+                    "help_text": "For every group and contrast, the genes higher in the target (`up`) and lower in the target (`down`) form two sets, each ranked by the Wald statistic and cut to the top N genes that pass `--diffgenes_markers_thr_adj_pvalue` and `--diffgenes_markers_min_logfc`.",
+                    "fa_icon": "fas fa-list-ol"
+                },
+                "diffgenes_markers_thr_adj_pvalue": {
+                    "type": "number",
+                    "default": 0.05,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Adjusted p-value threshold of the marker gene JSON: a gene's padj must be below it",
+                    "help_text": "Genes need an adjusted p-value strictly below this threshold to be listed.",
+                    "fa_icon": "fas fa-filter"
+                },
+                "diffgenes_markers_min_logfc": {
+                    "type": "number",
+                    "default": 0.0,
+                    "minimum": 0,
+                    "description": "Log2 fold change threshold of the marker gene JSON: a gene's |log2FC| must be at least this",
+                    "help_text": "Genes need an absolute log2 fold change of at least this value to be listed.",
+                    "fa_icon": "fas fa-filter"
+                },
+                "diffgenes_report_padj": {
+                    "type": "number",
+                    "default": 0.05,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Adjusted p-value threshold of the report: a significant gene's padj is below it",
+                    "help_text": "The report counts and highlights a gene as significant if its adjusted p-value is strictly below this threshold and its absolute log2 fold change is strictly above `--diffgenes_report_min_logfc`. The report states the rule.",
+                    "fa_icon": "fas fa-filter"
+                },
+                "diffgenes_report_min_logfc": {
+                    "type": "number",
+                    "default": 1.0,
+                    "minimum": 0,
+                    "description": "Log2 fold change threshold of the report: a significant gene's |log2FC| is above it",
+                    "help_text": "The report counts and highlights a gene as significant if its absolute log2 fold change is strictly above this threshold and its adjusted p-value is strictly below `--diffgenes_report_padj`. The report states the rule.",
+                    "fa_icon": "fas fa-filter"
+                }
+            }
+        },
         "plot_options": {
             "title": "Plot options",
             "type": "object",
@@ -950,6 +1068,9 @@
         },
         {
             "$ref": "#/$defs/marker_export_options"
+        },
+        {
+            "$ref": "#/$defs/differential_genes_options"
         },
         {
             "$ref": "#/$defs/plot_options"

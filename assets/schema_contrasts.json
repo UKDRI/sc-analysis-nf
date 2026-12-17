@@ -1,0 +1,55 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "ukdri/sc-analysis-nf pipeline - contrasts schema (--stage differential_genes)",
+    "description": "Schema for the contrasts file given with --diffgenes_contrasts in the differential_genes stage: tab-separated, one row per contrast below a header row. It checks the required columns, the values and the unique ids; the pipeline reads the columns by name from the file's text, so a level such as 0, 1 or True stays as written",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "id": {
+                "type": ["string", "integer", "number", "boolean"],
+                "pattern": "^[A-Za-z0-9._+:~/-]+$",
+                "errorMessage": "Contrast id must be provided and may contain only letters, digits and . _ + : ~ / -",
+                "meta": ["id"]
+            },
+            "variable": {
+                "type": "string",
+                "pattern": "^\\S+$",
+                "errorMessage": "Variable must be provided: the name of an obs column, as text without spaces",
+                "meta": ["variable"]
+            },
+            "reference": {
+                "type": ["string", "integer", "number", "boolean"],
+                "pattern": "^\\S+$",
+                "errorMessage": "Reference level must be provided, without spaces",
+                "meta": ["reference"]
+            },
+            "target": {
+                "type": ["string", "integer", "number", "boolean"],
+                "pattern": "^\\S+$",
+                "errorMessage": "Target level must be provided, without spaces",
+                "meta": ["target"]
+            },
+            "blocking": {
+                "type": "string",
+                "pattern": "^(\\S+(,\\S+)*)?$",
+                "errorMessage": "Blocking variables must be names of obs columns, as text without spaces, separated by commas",
+                "meta": ["blocking"]
+            },
+            "exclude_samples_col": {
+                "type": "string",
+                "pattern": "^\\S*$",
+                "errorMessage": "Exclude samples column must be the name of an obs column, as text without spaces",
+                "meta": ["exclude_samples_col"]
+            },
+            "exclude_samples_values": {
+                "type": ["string", "integer", "number", "boolean"],
+                "pattern": "^(\\S+(,\\S+)*)?$",
+                "errorMessage": "Exclude samples values cannot contain spaces and must be separated by commas",
+                "meta": ["exclude_samples_values"]
+            }
+        },
+        "required": ["id", "variable", "reference", "target"]
+    },
+    "uniqueEntries": ["id"]
+}

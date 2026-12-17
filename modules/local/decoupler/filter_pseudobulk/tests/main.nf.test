@@ -1,0 +1,150 @@
+nextflow_process {
+
+    name "Test Process DECOUPLER_FILTER_PSEUDOBULK"
+    script "../main.nf"
+    process "DECOUPLER_FILTER_PSEUDOBULK"
+
+    tag "modules"
+    tag "modules_local"
+    tag "decoupler"
+    tag "decoupler/filter_pseudobulk"
+    tag "decoupler/pseudobulk"
+
+    // The profiles come from DECOUPLER_PSEUDOBULK on tests/data/h5ad/differential_genes_small.h5ad
+    // (make_differential_genes_fixtures.py): 80 profiles, 20 of them with cells (40 cells each: T cell and
+    // B cell in 8 samples, Monocyte in 4); the others are empty.
+
+    test("empty profiles removed") {
+
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition,batch'
+                    input[3] = '___'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                input[1] = 1000
+                input[2] = 10
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 20 },
+                { assert adata.obs.get('psbulk_cells').data.every { n -> n >= 10 } },
+                { assert adata.obs.get('psbulk_counts').data.every { n -> n >= 1000 } },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("thresholds 0: profiles without cells removed all the same") {
+
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition,batch'
+                    input[3] = '___'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                input[1] = 0
+                input[2] = 0
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 20 },
+                { assert adata.obs.get('psbulk_cells').data.every { n -> n > 0 } },
+                { assert path(process.out.versions[0]).parent.resolve('.command.out').text.contains('60 of 80 pseudobulk profiles have no cells and are removed') }
+            )
+        }
+    }
+
+    test("no profile left") {
+
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition,batch'
+                    input[3] = '___'
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                input[1] = 1000
+                input[2] = 1000
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: No pseudobulk profile of differential_genes_pseudobulk.h5ad has at least 1000 cells (--diffgenes_min_cells) and 1000 counts (--diffgenes_min_counts)") } }
+            )
+        }
+    }
+
+    test("empty profiles removed - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = 1000
+                input[2] = 10
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

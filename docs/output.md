@@ -181,6 +181,45 @@ Only with `--save_intermediates`. Each holds the cells' names and one step's `un
 
 </details>
 
+## Stage `differential_genes`
+
+### Main results
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `differential_genes/deseq2/<group>/<name>___<group>---<contrast>.tsv` (separators
+  `--diffgenes_group_sep`, `--diffgenes_contrast_sep`): the DESeq2 results of one
+  contrast in one group, one row per gene: `feature`, `baseMean`, `log2FoldChange` (target vs
+  reference), `lfcSE`, `stat` (Wald statistic), `pvalue`, `padj` (Benjamini–Hochberg). `<group>`
+  and `<contrast>` are the group value and contrast id made file-safe (e.g. `T cell` → `T_cell`).
+  A skipped fit has no table; the report lists it with its reason.
+- `[<project_name>_]differential_genes_markers.json.gz` (in `--outdir` itself): per group,
+  contrast and direction, the top genes that pass `--diffgenes_markers_thr_adj_pvalue` and
+  `--diffgenes_markers_min_logfc`, ranked by the Wald statistic, with their statistics and the
+  parameters used. Set ids are `genes<sep><contrast><sep><group><sep><up|down>` with the original
+  group value.
+- `report/[<project_name>_]differential_genes_report.html`: the differential genes report
+  (Quarto).
+
+`<name>` is `[<project_name>_]differential_genes`.
+
+</details>
+
+### Intermediate files
+
+<details markdown="1">
+<summary>Output files</summary>
+
+Only with `--save_intermediates`:
+
+- `differential_genes/pseudobulk/<name>_pseudobulk.h5ad`: the pseudobulk profiles (summed counts
+  per sample × group × contrast variables), and `<name>_pseudobulk_filtered.h5ad` after
+  `--diffgenes_min_counts` / `--diffgenes_min_cells`;
+- `differential_genes/pseudobulk/per_group/<group>.h5ad`: the filtered profiles of one group.
+
+</details>
+
 ## Pipeline information
 
 <details markdown="1">

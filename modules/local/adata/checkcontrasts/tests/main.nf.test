@@ -1,0 +1,372 @@
+nextflow_process {
+
+    name "Test Process ADATA_CHECKCONTRASTS"
+    script "../main.nf"
+    process "ADATA_CHECKCONTRASTS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/checkcontrasts"
+
+    // tests/data/h5ad/differential_genes_small.h5ad (make_differential_genes_fixtures.py): 800 cells, obs
+    // sample (8), condition (control, treated), batch (numeric), site, qc_flag, cell_type (T cell, B cell,
+    // Monocyte), cell_cycle (varies within samples), female (bool) and treated_code (0, 1);
+    // layers['counts']. The separators of the result file names are the defaults '___' and '---' unless a
+    // test says otherwise. The contrasts files are in
+    // tests/data/differential_genes/. The messages name values that only the runtime message holds (the
+    // rendered script has the placeholders).
+
+    test("valid contrasts: passed through, numeric blocking column warned about") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            def taskErr = path(process.out.versions[0]).parent.resolve('.command.err').text
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.h5ad[0][1]).md5 == path("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad").md5 },
+                { assert taskErr.contains("WARNING: ADATA_CHECKCONTRASTS: the blocking column 'batch' is numeric (int64), so DESeq2 models it as a continuous covariate (contrasts treated_vs_control_batch)") },
+                { assert !taskErr.contains('match no value') },
+                // the warnings, one per line, for the workflow to log
+                { assert path(process.out.warnings[0]).readLines() == [ "the blocking column 'batch' is numeric (int64), so DESeq2 models it as a continuous covariate (contrasts treated_vs_control_batch); store it as text to use its values as categories" ] },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("exclude value matching no sample: warning") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_exclude_unmatched.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            def taskErr = path(process.out.versions[0]).parent.resolve('.command.err').text
+            assertAll(
+                { assert process.success },
+                { assert taskErr.contains("WARNING: ADATA_CHECKCONTRASTS: contrast 'treated_vs_control_qc_pass': exclude_samples_values failed match no value of obs['qc_flag'] (values: fail, pass)") },
+                { assert !taskErr.contains('is numeric') },
+                { assert path(process.out.warnings[0]).readLines() == [ "contrast 'treated_vs_control_qc_pass': exclude_samples_values failed match no value of obs['qc_flag'] (values: fail, pass); no sample is excluded for them" ] }
+            )
+        }
+    }
+
+    test("numeric and bool levels: compared as text") {
+
+        // treated_code 1 vs 0 (int64) and female True vs False (bool)
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_numeric_levels.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.warnings[0]).text == '' }
+            )
+        }
+    }
+
+    test("target level absent from the object") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_missing_level.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: contrast 'treated_vs_control': the target 'treatd' is not a value of obs['condition'] (values: control, treated)") } }
+            )
+        }
+    }
+
+    test("target = reference") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_same_levels.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: contrast 'control_vs_control': target and reference are the same level 'control'") } }
+            )
+        }
+    }
+
+    test("missing variable and blocking columns, missing group column: every problem reported") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_missing_column.tsv", checkIfExists: true)
+                input[2] = 'celltype'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: differential_genes_small.h5ad has no obs column 'celltype' (--diffgenes_group_col)") } },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: contrast 'treated_vs_control': the variable 'genotype' is not an obs column") } },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: contrast 'treated_vs_control': the blocking column 'donor' is not an obs column") } },
+                { assert !process.stderr.any { line -> line.contains("the blocking column 'batch' is not") } }
+            )
+        }
+    }
+
+    test("exclude column not constant within the samples") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_exclude_not_constant.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: contrast 'treated_vs_control': exclude_samples_col 'cell_cycle' is not constant within the samples (8 of 8 samples have several values") } }
+            )
+        }
+    }
+
+    test("variable and blocking columns not constant within a sample and group, a column named twice") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_design_columns.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: contrast 'g1_vs_s': the variable 'cell_cycle' has several values within a sample and group (20 of 20 sample and cell_type pairs") && line.contains('pseudoreplication') } },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: contrast 'treated_vs_control_cycle': the blocking column 'cell_cycle' has several values within a sample and group") } },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: contrast 'treated_vs_control_twice': condition named more than once in the variable and blocking columns") } }
+            )
+        }
+    }
+
+    test("file names: a separator in a group or contrast file name, two ids with the same file name") {
+
+        // group_sep '_' is in 'T_cell', 'B_cell' and 'treated_vs_control'
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_file_name_clash.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '_'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: the contrast ids 'treated-vs-control', 'treated vs control' give the same file name 'treated_vs_control'") } },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: the file name 'T_cell' of the cell_type value(s) 'T cell' contains the separator '_' (--diffgenes_group_sep)") && line.contains('change --diffgenes_group_sep / --diffgenes_contrast_sep') } },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: the file name 'treated_vs_control' of contrast 'treated-vs-control', 'treated vs control' contains the separator '_'") } },
+                { assert !process.stderr.any { line -> line.contains("the file name 'Monocyte'") } }
+            )
+        }
+    }
+
+    test("group file names starting with '_', a project name with a separator: valid") {
+
+        // tests/data/h5ad/differential_genes_odd_groups.h5ad: obs cell_type '-1' and '(Unassigned)' (file-safe
+        // '_1' and '_Unassigned_', so '___' + '_1' holds '___' twice); meta.id holds '___' too. The
+        // '<id><group_sep>' prefix is the same for every fit, so the names are not ambiguous
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'my___project_differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_odd_groups.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_plain.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.warnings[0]).text == '' }
+            )
+        }
+    }
+
+    test("a separator formed across the parts of a file name") {
+
+        // contrast_sep 'ee': 'Monocyte' + 'ee' holds it twice ('differential_genes___Monocyteeetreated_vs_control')
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_plain.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = 'ee'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: 1 result file name(s) hold the separator 'ee' (--diffgenes_contrast_sep) at another place than between the group and the contrast, so they would be ambiguous: 'differential_genes___Monocyteeetreated_vs_control.status.tsv' (cell_type 'Monocyte', contrast 'treated_vs_control')") } }
+            )
+        }
+    }
+
+    test("cells without a sample") {
+
+        // tests/data/h5ad/differential_genes_missing_sample.h5ad: 160 Monocyte cells, obs sample missing in 40
+        // and empty in 10
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_missing_sample.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_plain.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: 50 of 160 cells have no value in obs['sample'] (--diffgenes_sample_col)") } }
+            )
+        }
+    }
+
+    test("no counts layer") {
+
+        // tests/data/h5ad/merged_small.h5ad has the raw counts in X and no layers
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts_plain.tsv", checkIfExists: true)
+                input[2] = 'label'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ERROR: ADATA_CHECKCONTRASTS: merged_small.h5ad has no layers['counts']") } }
+            )
+        }
+    }
+
+    test("valid contrasts - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${projectDir}/tests/data/differential_genes/contrasts.tsv", checkIfExists: true)
+                input[2] = 'cell_type'
+                input[3] = 'sample'
+                input[4] = '___'
+                input[5] = '---'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

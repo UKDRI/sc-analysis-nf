@@ -1,0 +1,189 @@
+nextflow_process {
+
+    name "Test Process PYDESEQ2_EXPORT_MARKERS"
+    script "../main.nf"
+    process "PYDESEQ2_EXPORT_MARKERS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "pydeseq2"
+    tag "pydeseq2/export_markers"
+    tag "pydeseq2/differential_genes"
+    tag "decoupler/pseudobulk"
+    tag "decoupler/filter_pseudobulk"
+    tag "adata/splitcol"
+
+    // The JSON is read from the gzip file (its header holds a timestamp, so the file is not compared by md5).
+
+    test("fitted and skipped pairs") {
+
+        // The fits of PYDESEQ2_DIFFERENTIAL_GENES on tests/data/h5ad/differential_genes_small.h5ad
+        // (make_differential_genes_fixtures.py): treated vs control in T cell and B cell (DEUP01-08 up,
+        // DEDN01-04 down), skipped in Monocyte (no treated sample)
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../../decoupler/pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition'
+                    input[3] = '___'
+                    """
+                }
+            }
+            run("DECOUPLER_FILTER_PSEUDOBULK") {
+                script "../../../decoupler/filter_pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                    input[1] = 1000
+                    input[2] = 10
+                    """
+                }
+            }
+            run("ADATA_SPLITCOL") {
+                script "../../../adata/splitcol/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_FILTER_PSEUDOBULK.out.h5ad
+                    input[1] = 'cell_type'
+                    """
+                }
+            }
+            run("PYDESEQ2_DIFFERENTIAL_GENES") {
+                script "../../differential_genes/main.nf"
+                process {
+                    """
+                    input[0] = ADATA_SPLITCOL.out.h5ad
+                        .flatMap { meta, files -> files.collect { h5ad -> [ meta + [ group_file: h5ad.baseName, contrast_file: 'treated_vs_control' ], h5ad ] } }
+                        .map { meta, h5ad -> [ meta, h5ad, [ id: 'treated_vs_control', variable: 'condition', reference: 'control', target: 'treated', blocking: '', exclude_samples_col: '', exclude_samples_values: '' ] ] }
+                    input[1] = 'cell_type'
+                    input[2] = 2
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = PYDESEQ2_DIFFERENTIAL_GENES.out.tsv.map { meta, tsv -> tsv }.collect()
+                input[1] = PYDESEQ2_DIFFERENTIAL_GENES.out.status.map { meta, status -> status }.collect()
+                input[2] = 'differential_genes'
+                input[3] = 'cell_type'
+                input[4] = 0.05
+                input[5] = 100
+                input[6] = 0.0
+                input[7] = '--'
+                """
+            }
+        }
+
+        then {
+            def json = new groovy.json.JsonSlurper().parseText(path(process.out.json[0]).linesGzip.join('\n'))
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.json[0]).name == 'differential_genes_markers.json.gz' },
+                { assert json.project_name == 'differential_genes' },
+                // the group values as they are in obs, not the file-safe names; no set for the skipped Monocyte
+                { assert json.sets.keySet() == [ 'genes--treated_vs_control--T cell--up', 'genes--treated_vs_control--T cell--down', 'genes--treated_vs_control--B cell--up', 'genes--treated_vs_control--B cell--down' ] as Set },
+                { assert json.sets['genes--treated_vs_control--T cell--up'].description == 'Differential genes - cell_type T cell - treated_vs_control: condition treated vs control - higher in treated' },
+                { assert json.sets['genes--treated_vs_control--T cell--up'].list_name.toSet() == (1..8).collect { i -> String.format('DEUP%02d', i) }.toSet() },
+                { assert json.sets['genes--treated_vs_control--T cell--down'].list_name.toSet() == (1..4).collect { i -> String.format('DEDN%02d', i) }.toSet() },
+                { assert json.params.group_col == 'cell_type' },
+                { assert !json.method_summary.contains('scdownstream') },
+                { assert snapshot(
+                    json.sets.collectEntries { id, markers -> [ (id): markers.list_name ] },
+                    json.params,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("a gene called NA, every gene") {
+
+        // tests/small_T_cell_treated_vs_control.tsv: 4 rows of a T cell result table (GENE156, DEUP02, NA,
+        // DEDN02) and its status file, with a note (counts rounded)
+        when {
+            process {
+                """
+                input[0] = file("${moduleDir}/tests/small_T_cell_treated_vs_control.tsv", checkIfExists: true)
+                input[1] = file("${moduleDir}/tests/small_T_cell_treated_vs_control.status.tsv", checkIfExists: true)
+                input[2] = 'project'
+                input[3] = 'cell_type'
+                input[4] = 1.0
+                input[5] = 100
+                input[6] = 0.0
+                input[7] = ':'
+                """
+            }
+        }
+
+        then {
+            def json = new groovy.json.JsonSlurper().parseText(path(process.out.json[0]).linesGzip.join('\n'))
+            assertAll(
+                { assert process.success },
+                { assert json.project_name == 'project' },
+                { assert json.sets['genes:treated_vs_control:T cell:up'].list_name == [ 'DEUP02' ] },
+                // the fit's note is added to the description
+                { assert json.sets['genes:treated_vs_control:T cell:up'].description == 'Differential genes - cell_type T cell - treated_vs_control: condition treated vs control - higher in treated (counts rounded to integers (max |x - round(x)| = 0.5))' },
+                // ordered by the Wald statistic, ascending
+                { assert json.sets['genes:treated_vs_control:T cell:down'].list_name == [ 'DEDN02', 'NA', 'GENE156' ] }
+            )
+        }
+    }
+
+    test("separator in a group value") {
+
+        when {
+            process {
+                """
+                input[0] = file("${moduleDir}/tests/small_T_cell_treated_vs_control.tsv", checkIfExists: true)
+                input[1] = file("${moduleDir}/tests/small_T_cell_treated_vs_control.status.tsv", checkIfExists: true)
+                input[2] = 'project'
+                input[3] = 'cell_type'
+                input[4] = 0.05
+                input[5] = 100
+                input[6] = 0.0
+                input[7] = ' '
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: The cell_type value 'T cell' contains the set id separator ' ', so its set ids could not be split; choose a different --markers_sep") } }
+            )
+        }
+    }
+
+    test("fitted and skipped pairs - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = file("${moduleDir}/tests/small_T_cell_treated_vs_control.tsv", checkIfExists: true)
+                input[1] = file("${moduleDir}/tests/small_T_cell_treated_vs_control.status.tsv", checkIfExists: true)
+                input[2] = 'differential_genes'
+                input[3] = 'cell_type'
+                input[4] = 0.05
+                input[5] = 100
+                input[6] = 0.0
+                input[7] = '--'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

@@ -1,0 +1,152 @@
+nextflow_process {
+
+    name "Test Process REPORT_DIFFERENTIAL_GENES"
+    script "../main.nf"
+    process "REPORT_DIFFERENTIAL_GENES"
+
+    tag "modules"
+    tag "modules_local"
+    tag "report"
+    tag "report/differential_genes"
+    tag "pydeseq2/differential_genes"
+    tag "decoupler/pseudobulk"
+    tag "decoupler/filter_pseudobulk"
+    tag "adata/splitcol"
+
+    // The four contrasts of tests/data/differential_genes/contrasts.tsv fitted in every group of
+    // tests/data/h5ad/differential_genes_small.h5ad (make_differential_genes_fixtures.py), as the workflow
+    // does: fitted in T cell and B cell except treated_vs_control_site (rank-deficient), skipped in Monocyte
+    // (no treated sample). The HTML embeds a timestamp and the plots, so it is checked by its text, not by md5.
+
+    test("fitted and skipped pairs") {
+
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../../decoupler/pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition,batch,site'
+                    input[3] = '___'
+                    """
+                }
+            }
+            run("DECOUPLER_FILTER_PSEUDOBULK") {
+                script "../../../decoupler/filter_pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                    input[1] = 1000
+                    input[2] = 10
+                    """
+                }
+            }
+            run("ADATA_SPLITCOL") {
+                script "../../../adata/splitcol/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_FILTER_PSEUDOBULK.out.h5ad
+                    input[1] = 'cell_type'
+                    """
+                }
+            }
+            run("PYDESEQ2_DIFFERENTIAL_GENES") {
+                script "../../../pydeseq2/differential_genes/main.nf"
+                process {
+                    """
+                    def plain = [ id: 'treated_vs_control', variable: 'condition', reference: 'control', target: 'treated', blocking: '', exclude_samples_col: '', exclude_samples_values: '' ]
+                    input[0] = ADATA_SPLITCOL.out.h5ad
+                        .flatMap { meta, files -> files.collect { h5ad -> [ meta + [ group_file: h5ad.baseName ], h5ad ] } }
+                        .combine(channel.of(
+                            plain,
+                            plain + [ id: 'treated_vs_control_batch', blocking: 'batch' ],
+                            plain + [ id: 'treated_vs_control_qc_pass', exclude_samples_col: 'qc_flag', exclude_samples_values: 'fail' ],
+                            plain + [ id: 'treated_vs_control_site', blocking: 'site' ],
+                        ))
+                        .map { meta, h5ad, contrast -> [ meta + [ contrast_file: contrast.id ], h5ad, contrast ] }
+                    input[1] = 'cell_type'
+                    input[2] = 2
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = DECOUPLER_FILTER_PSEUDOBULK.out.h5ad
+                input[1] = PYDESEQ2_DIFFERENTIAL_GENES.out.tsv.map { meta, tsv -> tsv }.collect()
+                input[2] = PYDESEQ2_DIFFERENTIAL_GENES.out.status.map { meta, status -> status }.collect()
+                input[3] = file("${projectDir}/tests/data/differential_genes/contrasts.tsv", checkIfExists: true)
+                input[4] = file("${moduleDir}/templates/differential_genes.qmd", checkIfExists: true)
+                input[5] = 'sample'
+                input[6] = 'cell_type,condition,batch,site'
+                input[7] = 250
+                input[8] = 0.01
+                input[9] = 1.5
+                input[10] = 'scanpy,decoupler,pydeseq2'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.html[0][1]).name == 'differential_genes_report.html' },
+                { assert html.contains('sc-analysis-nf: differential genes report') },
+                { assert ['Contrasts', 'Significant genes overview', 'Skipped fits', 'Pseudobulk summary', 'Volcano plots', 'Citations'].every { heading -> html.contains(heading) } },
+                // the rule of padj and min_logfc is stated
+                { assert html.contains('padj</code> &lt; 0.01 and |log2FoldChange| &gt; 1.5') },
+                { assert html.contains('6 of 12 group and contrast pairs were fitted; 6 were skipped') },
+                // the group values as they are in obs; the skip reasons
+                { assert html.contains('cell_type = T cell') && html.contains('cell_type = Monocyte') },
+                { assert !html.contains('cell_type = T_cell') },
+                // (quarto writes ' as &#39;)
+                { assert html.contains("too few samples: target &#39;treated&#39; is absent from this group, reference &#39;control&#39; has 4 sample(s) (minimum 2 per side)") },
+                { assert html.contains('the design ~condition + site is not of full rank') },
+                // the planted genes are in the tables
+                { assert html.contains('DEUP01') && html.contains('DEDN01') },
+                // the tools of citation_tools, and nf-core/scdownstream in the attribution only
+                { assert ['Scanpy', 'decoupler', 'PyDESeq2', 'DESeq2'].every { tool -> html.contains(">${tool}</a>") } },
+                { assert html.contains('nf-core/scdownstream') },
+                { assert !(html =~ /<title>[^<]*scdownstream/).find() },
+                { assert snapshot(
+                    file(process.out.html[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("fitted and skipped pairs - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                input[1] = []
+                input[2] = []
+                input[3] = file("${projectDir}/tests/data/differential_genes/contrasts.tsv", checkIfExists: true)
+                input[4] = file("${moduleDir}/templates/differential_genes.qmd", checkIfExists: true)
+                input[5] = 'sample'
+                input[6] = 'cell_type,condition,batch,site'
+                input[7] = 250
+                input[8] = 0.05
+                input[9] = 1.0
+                input[10] = 'scanpy,decoupler,pydeseq2'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

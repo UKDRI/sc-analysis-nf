@@ -1,0 +1,134 @@
+nextflow_process {
+
+    name "Test Process ADATA_SPLITCOL"
+    script "../main.nf"
+    process "ADATA_SPLITCOL"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/splitcol"
+    tag "decoupler/pseudobulk"
+    tag "decoupler/filter_pseudobulk"
+
+    test("pseudobulk profiles split by cell type") {
+
+        // The profiles of tests/data/h5ad/differential_genes_small.h5ad (make_differential_genes_fixtures.py)
+        // that pass the filter: 8 T cell, 8 B cell and 4 Monocyte profiles
+        setup {
+            run("DECOUPLER_PSEUDOBULK") {
+                script "../../../decoupler/pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'sample'
+                    input[2] = 'cell_type,condition'
+                    input[3] = '___'
+                    """
+                }
+            }
+            run("DECOUPLER_FILTER_PSEUDOBULK") {
+                script "../../../decoupler/filter_pseudobulk/main.nf"
+                process {
+                    """
+                    input[0] = DECOUPLER_PSEUDOBULK.out.h5ad
+                    input[1] = 1000
+                    input[2] = 10
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = DECOUPLER_FILTER_PSEUDOBULK.out.h5ad
+                input[1] = 'cell_type'
+                """
+            }
+        }
+
+        then {
+            def files = process.out.h5ad[0][1]
+            def tcell = files.find { f -> file(f).name == 'T_cell.h5ad' }
+            assertAll(
+                { assert process.success },
+                { assert files.collect { f -> file(f).name }.toSorted() == ['B_cell.h5ad', 'Monocyte.h5ad', 'T_cell.h5ad'] },
+                { assert anndata(tcell).n_obs == 8 },
+                { assert anndata(tcell).obs.get('cell_type').data.every { value -> value == 'T cell' } },
+                { assert snapshot(
+                    files.collect { f -> file(f).name }.toSorted(),
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("file-safe names, one file per value, missing values left out") {
+
+        // tests/split_values.h5ad (tests/make_fixtures.py): obs group 'T cell' (2), 'T/cell', 'T & cell',
+        // 'B.cell', 'B - naive', '-', NaN and ''; runs of '_' are collapsed
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file("${moduleDir}/tests/split_values.h5ad", checkIfExists: true) ])
+                input[1] = 'group'
+                """
+            }
+        }
+
+        then {
+            def files = process.out.h5ad[0][1]
+            def taskErr = path(process.out.versions[0]).parent.resolve('.command.err').text
+            assertAll(
+                { assert process.success },
+                { assert files.collect { f -> file(f).name }.toSorted() == ['B_cell.h5ad', 'B_naive.h5ad', 'T_cell.h5ad', 'T_cell_1.h5ad', 'T_cell_2.h5ad', '_.h5ad'] },
+                { assert anndata(files.find { f -> file(f).name == 'T_cell.h5ad' }).n_obs == 2 },
+                { assert anndata(files.find { f -> file(f).name == 'T_cell_1.h5ad' }).obs.get('group').data == ['T/cell'] },
+                { assert anndata(files.find { f -> file(f).name == 'T_cell_2.h5ad' }).obs.get('group').data == ['T & cell'] },
+                { assert anndata(files.find { f -> file(f).name == 'B_naive.h5ad' }).obs.get('group').data == ['B - naive'] },
+                { assert taskErr.contains("WARNING: ADATA_SPLITCOL: 2 of 9 observations have no value in obs['group'] and are left out") }
+            )
+        }
+    }
+
+    test("missing column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file("${moduleDir}/tests/split_values.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: Column 'cell_type' not found in obs of split_values.h5ad") } }
+            )
+        }
+    }
+
+    test("pseudobulk profiles split by cell type - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file("${moduleDir}/tests/split_values.h5ad", checkIfExists: true) ])
+                input[1] = 'group'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

@@ -287,6 +287,45 @@
             "downstream",
             "differential_genes"
         ],
+        "diffgenes_contrasts": [
+            "differential_genes"
+        ],
+        "diffgenes_group_col": [
+            "differential_genes"
+        ],
+        "diffgenes_sample_col": [
+            "differential_genes"
+        ],
+        "diffgenes_group_sep": [
+            "differential_genes"
+        ],
+        "diffgenes_contrast_sep": [
+            "differential_genes"
+        ],
+        "diffgenes_min_counts": [
+            "differential_genes"
+        ],
+        "diffgenes_min_cells": [
+            "differential_genes"
+        ],
+        "diffgenes_min_samples": [
+            "differential_genes"
+        ],
+        "diffgenes_markers_n_top": [
+            "differential_genes"
+        ],
+        "diffgenes_markers_thr_adj_pvalue": [
+            "differential_genes"
+        ],
+        "diffgenes_markers_min_logfc": [
+            "differential_genes"
+        ],
+        "diffgenes_report_padj": [
+            "differential_genes"
+        ],
+        "diffgenes_report_min_logfc": [
+            "differential_genes"
+        ],
         "figure_width": [
             "qc_clustering",
             "downstream",

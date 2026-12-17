@@ -1,0 +1,84 @@
+{
+    "fitted and skipped pairs": {
+        "content": [
+            {
+                "genes--treated_vs_control--B cell--up": [
+                    "DEUP02",
+                    "DEUP08",
+                    "DEUP01",
+                    "DEUP07",
+                    "DEUP04",
+                    "DEUP06",
+                    "DEUP05",
+                    "DEUP03"
+                ],
+                "genes--treated_vs_control--B cell--down": [
+                    "DEDN01",
+                    "DEDN02",
+                    "DEDN04",
+                    "DEDN03"
+                ],
+                "genes--treated_vs_control--T cell--up": [
+                    "DEUP02",
+                    "DEUP04",
+                    "DEUP08",
+                    "DEUP07",
+                    "DEUP01",
+                    "DEUP06",
+                    "DEUP03",
+                    "DEUP05"
+                ],
+                "genes--treated_vs_control--T cell--down": [
+                    "DEDN02",
+                    "DEDN01",
+                    "DEDN03",
+                    "DEDN04"
+                ]
+            },
+            {
+                "method": "pydeseq2 Wald test on pseudobulk profiles",
+                "corr_method": "benjamini-hochberg",
+                "n_top": 100,
+                "threshold_adj_pvalue": 0.05,
+                "min_logfc": 0.0,
+                "group_col": "cell_type",
+                "set_id_separator": "--"
+            },
+            {
+                "PYDESEQ2_EXPORT_MARKERS": {
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T20:23:31.711948",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "fitted and skipped pairs - stub": {
+        "content": [
+            {
+                "0": [
+                    "differential_genes_markers.json.gz:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "1": [
+                    "versions.yml:md5,cc492be7507808dcd94e3b00851530e0"
+                ],
+                "json": [
+                    "differential_genes_markers.json.gz:md5,d41d8cd98f00b204e9800998ecf8427e"
+                ],
+                "versions": [
+                    "versions.yml:md5,cc492be7507808dcd94e3b00851530e0"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T20:23:44.880334",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

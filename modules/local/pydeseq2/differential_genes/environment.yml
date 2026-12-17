@@ -1,0 +1,22 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json
+# Same package versions as docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2 (containers/scanpy-ukdri-suite/Dockerfile):
+# the base docker.io/gcfntnu/scanpy:1.11.4 (its conda-meta) plus pydeseq2 0.5.4 and the formulaic and
+# formulaic-contrasts versions pip resolved for it in the image (its site-packages). interface_meta (a formulaic
+# dependency) is 2.0.1 in the image, which conda-forge does not have; 1.3.0 here (containers/README.md).
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.11.11
+  - conda-forge::numpy=2.2.6
+  - conda-forge::pandas=2.3.2
+  - conda-forge::scipy=1.16.1
+  - conda-forge::h5py=3.13.0
+  - conda-forge::anndata=0.12.2
+  - conda-forge::scikit-learn=1.7.1
+  - conda-forge::pyyaml=6.0.2
+  - conda-forge::formulaic=1.2.2
+  - bioconda::formulaic-contrasts=1.0.0
+  - conda-forge::interface_meta=1.3.0
+  - bioconda::pydeseq2=0.5.4
