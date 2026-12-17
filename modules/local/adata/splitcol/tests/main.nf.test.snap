@@ -1,0 +1,62 @@
+{
+    "pseudobulk profiles split by cell type": {
+        "content": [
+            [
+                "B_cell.h5ad",
+                "Monocyte.h5ad",
+                "T_cell.h5ad"
+            ],
+            {
+                "ADATA_SPLITCOL": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T20:12:49.420815",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "pseudobulk profiles split by cell type - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        [
+                            "A.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e",
+                            "B.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                        ]
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,f0b704dae04f453250f8b6365c8caf2a"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        [
+                            "A.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e",
+                            "B.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                        ]
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,f0b704dae04f453250f8b6365c8caf2a"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T20:13:04.614867",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

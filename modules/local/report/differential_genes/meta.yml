@@ -1,0 +1,84 @@
+name: "report_differential_genes"
+description: |
+  Quarto HTML report of the differential_genes stage: the contrasts, the significant genes per group and
+  contrast (overview), the skipped fits with their reasons, the pseudobulk profiles per sample, group,
+  variable and blocking column, and per group a volcano plot and up/down gene tables for every fitted
+  contrast. The significance rule (padj < padj and |log2FoldChange| > min_logfc) comes from the inputs and
+  is stated; groups are shown with their values as in obs. Cites the tools of citation_tools and
+  attributes nf-core/scdownstream. The report template is a process input, rendered in the work directory.
+keywords:
+  - report
+  - quarto
+  - differential expression
+  - single-cell
+tools:
+  - quarto:
+      description: An open-source scientific and technical publishing system
+      homepage: https://quarto.org
+      documentation: https://quarto.org/docs/guide/
+      tool_dev_url: https://github.com/quarto-dev/quarto-cli
+      licence: ["MIT"]
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'differential_genes' ]` (`[<project_name>_]differential_genes`)
+    - h5ad:
+        type: file
+        description: The filtered pseudobulk profiles (DECOUPLER_FILTER_PSEUDOBULK), opened backed
+        pattern: "*.h5ad"
+  - tsvs:
+      type: file
+      description: The DESeq2 result tables of the fitted pairs (PYDESEQ2_DIFFERENTIAL_GENES tsv), staged in results/
+      pattern: "*.tsv"
+  - statuses:
+      type: file
+      description: |
+        The status files of every fit (PYDESEQ2_DIFFERENTIAL_GENES status), staged in status/; skip
+        reasons and notes (e.g. counts rounded) are shown
+      pattern: "*.status.tsv"
+  - contrasts:
+      type: file
+      description: The contrasts (TSV with a header)
+      pattern: "*.tsv"
+  - qmd:
+      type: file
+      description: The report template (templates/differential_genes.qmd of this module)
+      pattern: "*.qmd"
+  - sample_col:
+      type: string
+      description: obs column with the biological samples (--diffgenes_sample_col)
+  - group_cols:
+      type: string
+      description: The group column, then every contrast's variable and blocking columns, comma-separated
+  - table_row_limit:
+      type: integer
+      description: Rows per gene table (--report_table_row_limit)
+  - padj:
+      type: number
+      description: Significance rule, largest padj, exclusive (--diffgenes_report_padj)
+  - min_logfc:
+      type: number
+      description: Significance rule, smallest |log2FoldChange|, exclusive (--diffgenes_report_min_logfc)
+  - citation_tools:
+      type: string
+      description: Tools of this run cited, comma-separated keys (scanpy, decoupler, pydeseq2); unknown keys are ignored
+output:
+  html:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - ${prefix}.html:
+          type: file
+          description: The HTML report
+          pattern: "*.html"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

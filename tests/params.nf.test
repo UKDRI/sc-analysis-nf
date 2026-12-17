@@ -8,9 +8,10 @@ nextflow_pipeline {
     // nf-test passes `params {}` as a -params-file and `options` on the command line, and runs
     // nextflow with -quiet: log.info and log.warn messages are only in the log file.
     // The test profile sets stage = 'qc_clustering' and its samplesheet input; the
-    // qc_clustering and downstream runs themselves are in tests/qc_clustering.nf.test and
-    // tests/downstream.nf.test. The stages that are not ported yet fail before any task runs.
-    // The downstream checks here fail at the start, before any task runs, so an empty file
+    // qc_clustering, downstream and differential_genes runs themselves are in
+    // tests/qc_clustering.nf.test, tests/downstream.nf.test and tests/differential_genes.nf.test.
+    // The stages that are not ported yet fail before any task runs. The downstream and
+    // differential_genes checks here fail at the start, before any task runs, so an empty file
     // serves as the h5ad.
 
     test("downstream: --markers_key naming the table of a method that does not run fails") {
@@ -203,7 +204,30 @@ nextflow_pipeline {
         }
     }
 
-    test("differential_genes is not yet ported") {
+    test("differential_genes: missing parameters fail with --validate_params false, naming them") {
+
+        // the schema requires them otherwise (test "differential_genes: missing parameters fail validation")
+        options "-stub --validate_params false"
+
+        when {
+            params {
+                stage               = 'differential_genes'
+                input               = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir              = "$outputDir"
+                diffgenes_group_col = 'cluster'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--stage differential_genes needs --diffgenes_contrasts, --diffgenes_sample_col:") } }
+            )
+        }
+    }
+
+    test("differential_genes: missing parameters fail validation") {
 
         options "-stub"
 
@@ -218,8 +242,33 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.exitStatus == 1 },
-                { assert workflow.stderr.any { line -> line.contains("Stage 'differential_genes' is not yet ported") } }
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert ['diffgenes_contrasts', 'diffgenes_group_col', 'diffgenes_sample_col'].every { name -> workflow.stderr.any { line -> line.contains(name) } } }
+            )
+        }
+    }
+
+    test("differential_genes: the same group and sample column fails") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir               = "$outputDir"
+                diffgenes_contrasts  = new File("$outputDir/../contrasts.tsv").with { f -> f.text = 'id\tvariable\treference\ttarget\nc1\tcondition\tcontrol\ttreated\n'; f.canonicalPath }
+                diffgenes_group_col  = 'sample'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--diffgenes_group_col and --diffgenes_sample_col are both 'sample'") } }
             )
         }
     }
@@ -416,13 +465,13 @@ nextflow_pipeline {
         }
     }
 
-    test("a common parameter is accepted by another stage: --stage differential_genes --figure_dpi 150") {
+    test("a common parameter is accepted by another stage: --stage train_models --figure_dpi 150") {
 
         options "-stub --figure_dpi 150"
 
         when {
             params {
-                stage  = 'differential_genes'
+                stage  = 'train_models'
                 input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
                 outdir = "$outputDir"
             }
@@ -432,7 +481,7 @@ nextflow_pipeline {
             assertAll(
                 { assert workflow.failed },
                 // past validation and the foreign-parameter check, to the stage dispatch
-                { assert workflow.stderr.any { line -> line.contains("Stage 'differential_genes' is not yet ported") } },
+                { assert workflow.stderr.any { line -> line.contains("Stage 'train_models' is not yet ported") } },
                 { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
             )
         }
@@ -837,6 +886,32 @@ nextflow_pipeline {
                 // the downstream parameters, without those of qc_clustering
                 { assert help.contains("--markers_key") },
                 { assert !help.contains("--min_genes") },
+                { assert !path("${launchDir}/null").exists() }
+            )
+        }
+    }
+
+    test("--stage differential_genes --help lists only the differential_genes parameters") {
+
+        options "--stage differential_genes --help"
+
+        when {
+            params {
+                outdir = null
+            }
+        }
+
+        then {
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                // the differential_genes override of --input
+                { assert help.contains("h5ad written by the downstream stage") },
+                // its parameters and the marker JSON separator, without those of downstream
+                { assert help.contains("--diffgenes_contrasts") },
+                { assert help.contains("--diffgenes_report_padj") },
+                { assert help.contains("--markers_sep") },
+                { assert !help.contains("--markers_key") },
                 { assert !path("${launchDir}/null").exists() }
             )
         }

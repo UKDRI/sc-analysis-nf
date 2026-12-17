@@ -63,12 +63,23 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   `--report_table_row_limit`). The stage publishes `[<project_name>_]downstream.h5ad`.
   `--markers_key` chooses the marker table the enrichment, the JSON and the report read. With its
   own flowchart in `docs/usage.md`.
+- `differential_genes` stage (`--stage differential_genes`, `--input` a `downstream` h5ad):
+  pseudobulk differential expression per group of `--diffgenes_group_col` and contrast of
+  `--diffgenes_contrasts` (decoupler pseudobulk, PyDESeq2 Wald test), with an input and contrasts
+  check first; one DESeq2 table per group × contrast
+  (`differential_genes/deseq2/<group>/<name>___<group>---<contrast>.tsv`,
+  `--diffgenes_group_sep`, `--diffgenes_contrast_sep`), the marker gene JSON
+  (`[<project_name>_]differential_genes_markers.json.gz`) and the differential genes report
+  (`report/[<project_name>_]differential_genes_report.html`, `--diffgenes_report_padj`,
+  `--diffgenes_report_min_logfc`). With its own flowchart in `docs/usage.md`.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
   is pinned by digest; references are digest-only so that Singularity/Apptainer can pull them.
   Each module's conda environment matches its image; the known differences (anndata2ri in the
-  `.rds` reader, MKL vs OpenBLAS) are listed in `containers/README.md`.
+  `.rds` reader, MKL vs OpenBLAS; dart-sass 1.109.0 in the conda report environments, because
+  conda-forge's Quarto would otherwise get dart-sass 2, which Quarto 1.9.38's theme cannot compile)
+  are listed in `containers/README.md`.
 - Checks: `scripts/check_nextflow.sh` (Nextflow lint plus checks for deprecated and discouraged
   constructs), `scripts/sync_params.py --check`, nf-test tests, CI on GitHub Actions. The `test`
   profile caps every task at 2 CPUs and 7 GB, the size of the GitHub-hosted runners.
@@ -159,6 +170,17 @@ Compared with the fork (details in `DESIGN.md` §5.3):
   once; LIANA+'s `.pkl` is no longer written. `--skip_liana` and `--skip_rankgenesgroups` (no
   effect in the fork) are removed. The report shows the published object, follows its UMAPs and
   cites the tools the run used.
+- `differential_genes`: `--diffgenes_group_col` and `--diffgenes_sample_col` are required; the
+  contrasts file is read by column name and its ids must be unique. A group × contrast that cannot
+  be fitted (too few samples, a missing blocking value, a confounded design) is skipped with a
+  reason shown in the report (the fork skipped some silently and stopped on a confounded design);
+  if nothing can be fitted the run stops. A numeric blocking column is a continuous covariate with
+  a warning, and non-integer counts are rounded with a warning (the fork failed on both). The
+  report's significance rule is configurable (the fork: fixed padj < 0.05, |log2FC| > 1); the
+  report and the JSON use the original group values; the JSON is
+  `[<project_name>_]differential_genes_markers.json.gz`. Numeric and boolean contrast levels are
+  accepted; a variable or blocking column that varies within a sample stops the run (the fork
+  split samples into pseudo-replicates).
 
 Planned rename, added with the stage that uses it: `--train_name` → `--train_model_name`.
 

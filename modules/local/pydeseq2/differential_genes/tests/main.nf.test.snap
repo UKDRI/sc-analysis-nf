@@ -1,0 +1,89 @@
+{
+    "fits and skips - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "differential_genes",
+                            "group_file": "T_cell",
+                            "contrast_file": "treated_vs_control"
+                        },
+                        "differential_genes___T_cell---treated_vs_control.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    [
+                        {
+                            "id": "differential_genes",
+                            "group_file": "T_cell",
+                            "contrast_file": "treated_vs_control"
+                        },
+                        "differential_genes___T_cell---treated_vs_control.status.tsv:md5,72d71fb3f5b0e50fefc474412732e45d"
+                    ]
+                ],
+                "2": [
+                    "versions.yml:md5,c57ecaf4766a4dfba8c1df026bdcc9cc"
+                ],
+                "status": [
+                    [
+                        {
+                            "id": "differential_genes",
+                            "group_file": "T_cell",
+                            "contrast_file": "treated_vs_control"
+                        },
+                        "differential_genes___T_cell---treated_vs_control.status.tsv:md5,72d71fb3f5b0e50fefc474412732e45d"
+                    ]
+                ],
+                "tsv": [
+                    [
+                        {
+                            "id": "differential_genes",
+                            "group_file": "T_cell",
+                            "contrast_file": "treated_vs_control"
+                        },
+                        "differential_genes___T_cell---treated_vs_control.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,c57ecaf4766a4dfba8c1df026bdcc9cc"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-17T09:19:51.672825",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "fits and skips": {
+        "content": [
+            [
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\n\tMonocyte\ttreated_vs_control\tcondition\ttreated\tcontrol\tskipped\ttoo few samples: target 'treated' is absent from this group, reference 'control' has 4 sample(s) (minimum 2 per side)\t0\t4\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\n\tT cell\tconfounded\tcondition\ttreated\tcontrol\tskipped\tthe design ~condition + site is not of full rank (2 of 3 columns of Intercept, condition[T.treated], site[T.site_B]): a blocking column is confounded with the variable or with another blocking column, or constant in this group\t4\t4\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\n\tT cell\tzero_df\tcondition\ttreated\tcontrol\tskipped\tno residual degrees of freedom (4 samples after excluding 4 sample(s) with donor_id in [103, 104, 107, 108], 4 design columns in ~condition + pool): DESeq2 needs more samples than design columns to estimate the dispersion\t2\t2\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\ndifferential_genes___B_cell---q_u_te_x.tsv\tB cell\tq'u\\te-x\tcondition\ttreated\tcontrol\tok\t\t4\t4\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\ndifferential_genes___T_cell---blocking.tsv\tT cell\tblocking\tcondition\ttreated\tcontrol\tok\t\t4\t4\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\ndifferential_genes___T_cell---code.tsv\tT cell\tcode\ttreated_code\t1\t0\tok\t\t4\t4\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\ndifferential_genes___T_cell---exclude.tsv\tT cell\texclude\tcondition\ttreated\tcontrol\tok\t\t3\t3\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\ndifferential_genes___T_cell---female.tsv\tT cell\tfemale\tcondition\ttreated\tcontrol\tok\t\t4\t4\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\ndifferential_genes___T_cell---responder.tsv\tT cell\tresponder\tresponder\tyes\tno\tok\t\t3\t3\t\n",
+                "file\tgroup\tcontrast\tvariable\ttarget\treference\tstatus\treason\tn_target\tn_reference\tnote\ndifferential_genes___T_cell---treated_vs_control.tsv\tT cell\ttreated_vs_control\tcondition\ttreated\tcontrol\tok\t\t4\t4\t\n"
+            ],
+            {
+                "PYDESEQ2_DIFFERENTIAL_GENES": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "pydeseq2": "0.5.4",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-17T09:17:41.095378",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

@@ -1,0 +1,4 @@
+id	variable	reference	target	blocking	exclude_samples_col	exclude_samples_values
+g1_vs_s	cell_cycle	S	G1
+treated_vs_control_cycle	condition	control	treated	cell_cycle
+treated_vs_control_twice	condition	control	treated	condition,batch

@@ -1,0 +1,2 @@
+id	variable	reference	target	blocking	exclude_samples_col	exclude_samples_values
+treated_vs_control	condition	control	treated		qc_flag

@@ -1,0 +1,65 @@
+name: "pydeseq2_export_markers"
+description: |
+  Markers JSON of the differential genes (gzipped): for every fitted group and contrast (status 'ok'),
+  the genes with padj < thr_adj_pvalue and |log2FoldChange| >= min_logfc, split into up (ordered by the
+  Wald statistic, descending) and down (ascending), the top n_top of each, with their statistics, the
+  parameters and a method summary. Set ids are genes<sep><contrast><sep><group><sep><up|down> with the
+  group value as in obs; empty sets are omitted.
+keywords:
+  - differential expression
+  - marker genes
+  - export
+  - json
+tools:
+  - pandas:
+      description: Python data analysis library
+      homepage: https://pandas.pydata.org
+      documentation: https://pandas.pydata.org/docs/
+      tool_dev_url: https://github.com/pandas-dev/pandas
+      doi: 10.5281/zenodo.3509134
+      licence: ["BSD-3-Clause"]
+      identifier: ""
+input:
+  - tsvs:
+      type: file
+      description: The DESeq2 result tables of the fitted pairs (PYDESEQ2_DIFFERENTIAL_GENES tsv), staged in results/
+      pattern: "*.tsv"
+  - statuses:
+      type: file
+      description: |
+        The status files of every fit (PYDESEQ2_DIFFERENTIAL_GENES status), staged in status/; a fit's
+        note (e.g. counts rounded) is added to the descriptions of its sets
+      pattern: "*.status.tsv"
+  - project_name:
+      type: string
+      description: The JSON's project_name (--project_name, or the stage name)
+  - group_col:
+      type: string
+      description: obs column of the groups (--diffgenes_group_col), named in the descriptions
+  - thr_adj_pvalue:
+      type: number
+      description: Largest adjusted p-value of a selected gene, exclusive (--diffgenes_markers_thr_adj_pvalue)
+  - n_top:
+      type: integer
+      description: Genes per set (--diffgenes_markers_n_top)
+  - min_logfc:
+      type: number
+      description: Smallest |log2FoldChange| of a selected gene (--diffgenes_markers_min_logfc)
+  - sep:
+      type: string
+      description: Separator of the parts of a set id (--markers_sep); must not occur in a contrast id or group value
+output:
+  json:
+    - ${prefix}.json.gz:
+        type: file
+        description: The markers JSON, '[<project_name>_]differential_genes_markers.json.gz'
+        pattern: "*.json.gz"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

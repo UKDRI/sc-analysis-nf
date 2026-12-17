@@ -33,7 +33,7 @@ workflow PIPELINE_INITIALISATION {
     show_hidden       // boolean: show hidden parameters in the help message
     stage             //  string: the stage to run, or null
     supplied_params   //    list: names of the parameters given on the command line or in -params-file
-    input             //  string: --input (the samplesheet in qc_clustering, an h5ad in downstream), or null
+    input             //  string: --input (the samplesheet in qc_clustering, an h5ad in downstream and differential_genes), or null
     stage_checks      //     map: the values the cross-parameter checks of every stage and of the selected stage read
 
     main:
@@ -77,6 +77,10 @@ workflow PIPELINE_INITIALISATION {
     if (stage == 'downstream') {
         checkH5adInput(stage, input)
         checkDownstreamParameters(stage_checks)
+    }
+    if (stage == 'differential_genes') {
+        checkH5adInput(stage, input)
+        checkDifferentialGenesParameters(stage_checks)
     }
 
     //
@@ -251,6 +255,209 @@ def checkDownstreamParameters(checks) {
     if (checks.species == 'human' && checks.ortholog_hcop_directory) {
         log.warn("--ortholog_hcop_directory is not used with --species human: LIANA+ uses its human ligand-receptor resource as it is.")
     }
+}
+
+//
+// Cross-parameter checks of --stage differential_genes (checks: a map of the values they read:
+// diffgenes_contrasts, diffgenes_group_col, diffgenes_sample_col, diffgenes_group_sep,
+// diffgenes_contrast_sep). The stage's schema requires the first three, but not with
+// --validate_params false; the profiles are summed per sample within each group, so the two
+// columns differ; the file name separators differ and neither contains the other, so the names
+// can be split back into their parts
+//
+def checkDifferentialGenesParameters(checks) {
+    def missing = ['diffgenes_contrasts', 'diffgenes_group_col', 'diffgenes_sample_col'].findAll { name -> !checks[name] }
+    if (missing) {
+        error("--stage differential_genes needs ${missing.collect { name -> "--${name}" }.join(', ')}: the contrasts file (.tsv), the obs column with the groups to test within and the obs column with the samples")
+    }
+    if (checks.diffgenes_group_col == checks.diffgenes_sample_col) {
+        error("--diffgenes_group_col and --diffgenes_sample_col are both '${checks.diffgenes_group_col}': the pseudobulk profiles are summed per sample within each group, so they must be different obs columns")
+    }
+    def group_sep = checks.diffgenes_group_sep.toString()
+    def contrast_sep = checks.diffgenes_contrast_sep.toString()
+    if (!group_sep || !contrast_sep) {
+        error("--diffgenes_group_sep and --diffgenes_contrast_sep must not be empty: they separate the parts of the DESeq2 file names")
+    }
+    if (group_sep.contains(contrast_sep) || contrast_sep.contains(group_sep)) {
+        error("--diffgenes_group_sep '${group_sep}' and --diffgenes_contrast_sep '${contrast_sep}' must differ, and neither may contain the other: the DESeq2 file names <result>${group_sep}<group>${contrast_sep}<contrast>.tsv could not be split back into their parts")
+    }
+}
+
+//
+// A value made file-safe: every character other than a letter, digit or '_' becomes '_', runs of
+// '_' become one '_', and an empty result is 'unnamed' (the rule ADATA_SPLITCOL names the group
+// files with)
+//
+def fileSafeName(value) {
+    def name = value.toString().replaceAll('[^A-Za-z0-9_]', '_').replaceAll('_+', '_')
+    return name ?: 'unnamed'
+}
+
+//
+// The contrasts of the --diffgenes_contrasts file (contrasts_file), validated with
+// assets/schema_contrasts.json (required columns, values, unique ids) and read by column name
+// from the file's text, so that a level stays as written (0, 1, True): one map per contrast with
+// the keys id, variable, reference, target, blocking, exclude_samples_col and
+// exclude_samples_values, each cell trimmed and without one pair of surrounding double quotes, an
+// empty cell or a missing column as ''. Fails on a contrast that cannot be tested whatever the
+// object holds: only one of the exclude columns set, target = reference, the variable or a
+// blocking variable being the group column (group_col) or the sample column (sample_col), the
+// variable among its blocking variables, an id containing the marker JSON's separator (sep), a
+// file-safe id (fileSafeName) containing a file name separator (group_sep, contrast_sep), two ids
+// with the same file-safe name
+//
+def differentialGenesContrasts(contrasts_file, group_col, sample_col, sep, group_sep, contrast_sep) {
+    samplesheetToList(contrasts_file, "${projectDir}/assets/schema_contrasts.json")
+    def keys = ['id', 'variable', 'reference', 'target', 'blocking', 'exclude_samples_col', 'exclude_samples_values']
+    def lines = file(contrasts_file, checkIfExists: true).text.replace('\uFEFF', '').readLines().findAll { line -> line.trim() }
+    if (lines.size() < 2) {
+        error("--diffgenes_contrasts ${contrasts_file} has no contrast: give one row per contrast below the header row")
+    }
+    def header = tsvCells(lines[0])
+    def contrasts = lines.drop(1).collect { line ->
+        def cells = tsvCells(line)
+        keys.collectEntries { key ->
+            def i = header.indexOf(key)
+            [key, i >= 0 && i < cells.size() ? cells[i] : '']
+        }
+    }
+    contrasts.each { contrast ->
+        def name = "Contrast '${contrast.id}' (--diffgenes_contrasts)"
+        if (!contrast.exclude_samples_col != !contrast.exclude_samples_values) {
+            error("${name}: exclude_samples_col and exclude_samples_values go together: set both to leave out the samples with one of the values in that column, or neither to keep every sample")
+        }
+        if (contrast.target == contrast.reference) {
+            error("${name}: target and reference are both '${contrast.target}': a contrast compares two different levels of ${contrast.variable}")
+        }
+        def blocking = differentialGenesBlocking(contrast)
+        def roles = [[contrast.variable, 'variable']] + blocking.collect { col -> [col, 'blocking variable'] }
+        roles.each { pair ->
+            def (col, role) = pair
+            if (col == group_col) {
+                error("${name}: the ${role} ${col} is the group column (--diffgenes_group_col): it has one value in each group, so it cannot be tested or blocked within a group")
+            }
+            if (col == sample_col) {
+                error("${name}: the ${role} ${col} is the sample column (--diffgenes_sample_col): every sample is its own level, so the design cannot be fitted")
+            }
+        }
+        if (contrast.variable in blocking) {
+            error("${name}: the variable ${contrast.variable} is also a blocking variable: block on other columns only")
+        }
+        if (contrast.id.contains(sep)) {
+            error("${name}: the id contains the marker JSON separator '${sep}' (--markers_sep), so its set ids could not be split back into their parts: rename the contrast or change --markers_sep")
+        }
+        def safe_id = fileSafeName(contrast.id)
+        [[group_sep, '--diffgenes_group_sep'], [contrast_sep, '--diffgenes_contrast_sep']].each { pair ->
+            def (file_sep, parameter) = pair
+            if (safe_id.contains(file_sep)) {
+                error("${name}: its file-safe name '${safe_id}' contains the file name separator '${file_sep}' (${parameter}), so the DESeq2 file names could not be split back into their parts: rename the contrast or change ${parameter}")
+            }
+        }
+    }
+    def clashes = contrasts
+        .groupBy { contrast -> fileSafeName(contrast.id) }
+        .findAll { _safe_id, same -> same.size() > 1 }
+    if (clashes) {
+        def lines_clash = clashes.collect { safe_id, same -> "  ${same.collect { contrast -> contrast.id }.join(', ')} -> ${safe_id}" }
+        error("--diffgenes_contrasts: contrast ids with the same file-safe name (every character other than a letter, digit or '_' becomes '_', and runs of '_' become one), so their DESeq2 files would overwrite each other:\n" + lines_clash.join('\n') + "\nRename the contrasts")
+    }
+    return contrasts
+}
+
+//
+// The cells of a line of a tab-separated file: split on tabs, each cell trimmed and without one
+// pair of surrounding double quotes
+//
+def tsvCells(line) {
+    return line.split('\t', -1).collect { cell ->
+        def value = cell.trim()
+        value.length() >= 2 && value.startsWith('"') && value.endsWith('"') ? value[1..-2] : value
+    }
+}
+
+//
+// The blocking variables of a contrast (a map of differentialGenesContrasts): its comma-separated
+// blocking column, trimmed, unique, in the given order; [] for ''
+//
+def differentialGenesBlocking(contrast) {
+    return (contrast.blocking ?: '').toString()
+        .tokenize(',')
+        .collect { col -> col.trim() }
+        .findAll { col -> col }
+        .unique()
+}
+
+//
+// The obs columns the pseudobulk profiles are summed within, comma-separated: the group column,
+// then the variable and the blocking variables of every contrast (contrasts: the maps of
+// differentialGenesContrasts), unique, in that order
+//
+def differentialGenesGroupCols(group_col, contrasts) {
+    def cols = [group_col] + contrasts.collectMany { contrast -> [contrast.variable] + differentialGenesBlocking(contrast) }
+    return cols.findAll { col -> col }.unique().join(',')
+}
+
+//
+// The contrasts as a tab-separated table with a header row and every column of the contrasts
+// file, sorted by id: the one form of the contrasts the processes read (contrasts: the maps of
+// differentialGenesContrasts)
+//
+def differentialGenesContrastsTable(contrasts) {
+    def keys = ['id', 'variable', 'reference', 'target', 'blocking', 'exclude_samples_col', 'exclude_samples_values']
+    def rows = contrasts
+        .toSorted { contrast -> contrast.id }
+        .collect { contrast -> keys.collect { key -> contrast[key] }.join('\t') }
+    return ([keys.join('\t')] + rows).join('\n') + '\n'
+}
+
+//
+// The status rows of the fits of --stage differential_genes (status_files: the status TSVs of
+// PYDESEQ2_DIFFERENTIAL_GENES, one header row and one row per group and contrast), each a map
+// keyed by the header, sorted by group and contrast. Fails when two fits have the same status
+// file or result file name (the files would overwrite each other), naming the group and contrast
+// pairs. Warns for every skipped fit with its reason and for every note (e.g. rounded counts),
+// and fails, listing the reasons, when no fit has the status ok
+//
+def checkDifferentialGenesFits(status_files) {
+    def entries = status_files.collectMany { status_file ->
+        def lines = status_file.text.readLines().findAll { line -> line.trim() }
+        if (!lines) {
+            error("Empty status file ${status_file.name} of a differential genes fit")
+        }
+        def header = tsvCells(lines[0])
+        lines.drop(1).collect { line ->
+            def cells = tsvCells(line)
+            [status_file.name, (0..<header.size()).collectEntries { i -> [header[i], i < cells.size() ? cells[i] : ''] }]
+        }
+    }
+    def by_status_file = entries.groupBy { entry -> entry[0] }
+    def by_result_file = entries.findAll { entry -> entry[1].file }.groupBy { entry -> entry[1].file }
+    def clashes = (by_status_file + by_result_file).findAll { _name, same -> same.size() > 1 }
+    if (clashes) {
+        def lines_clash = clashes.collect { name, same -> "  ${name}: " + same.collect { entry -> "${entry[1].group} x ${entry[1].contrast}" }.join(', ') }
+        error("--stage differential_genes: fits with the same file name, whose files would overwrite each other:\n" + lines_clash.join('\n'))
+    }
+    def rows = entries.collect { entry -> entry[1] }.toSorted { row -> [row.group, row.contrast].join('\t') }
+    def skipped = rows.findAll { row -> row.status != 'ok' }
+    def reasons = skipped.collect { row -> "  ${row.group} x ${row.contrast}: ${row.reason}" }
+    skipped.each { row ->
+        log.warn("differential_genes: group ${row.group}, contrast ${row.contrast} skipped: ${row.reason}")
+    }
+    rows.findAll { row -> row.note }.each { row ->
+        log.warn("differential_genes: group ${row.group}, contrast ${row.contrast}: ${row.note}")
+    }
+    if (rows.size() == skipped.size()) {
+        error("--stage differential_genes: no group × contrast could be fitted" + (reasons ? ":\n" + reasons.join('\n') : " (no fit ran)"))
+    }
+    return rows
+}
+
+//
+// The tools --stage differential_genes cites in its report: Scanpy, decoupler (pseudobulk) and
+// PyDESeq2 (DESeq2)
+//
+def differentialGenesTools() {
+    return ['scanpy', 'decoupler', 'pydeseq2']
 }
 
 //

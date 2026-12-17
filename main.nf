@@ -13,12 +13,14 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 
-include { QC_CLUSTERING           } from './workflows/qc_clustering'
-include { DOWNSTREAM              } from './workflows/downstream'
-include { CUSTOM_WRITEFILE        } from './modules/local/custom/writefile'
-include { PIPELINE_INITIALISATION } from './subworkflows/local/utils_sc_analysis_pipeline'
-include { PIPELINE_COMPLETION     } from './subworkflows/local/utils_sc_analysis_pipeline'
-include { paramsSummaryMap        } from 'plugin/nf-schema'
+include { QC_CLUSTERING              } from './workflows/qc_clustering'
+include { DOWNSTREAM                 } from './workflows/downstream'
+include { DIFFERENTIAL_GENES         } from './workflows/differential_genes'
+include { CUSTOM_WRITEFILE           } from './modules/local/custom/writefile'
+include { PIPELINE_INITIALISATION    } from './subworkflows/local/utils_sc_analysis_pipeline'
+include { PIPELINE_COMPLETION        } from './subworkflows/local/utils_sc_analysis_pipeline'
+include { differentialGenesContrasts } from './subworkflows/local/utils_sc_analysis_pipeline'
+include { paramsSummaryMap           } from 'plugin/nf-schema'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -146,6 +148,21 @@ params {
     markers_sep: String
     report_table_row_limit: Integer
 
+    // Differential genes options
+    diffgenes_contrasts: String?
+    diffgenes_group_col: String?
+    diffgenes_sample_col: String?
+    diffgenes_group_sep: String
+    diffgenes_contrast_sep: String
+    diffgenes_min_counts: Integer
+    diffgenes_min_cells: Integer
+    diffgenes_min_samples: Integer
+    diffgenes_markers_n_top: Integer
+    diffgenes_markers_thr_adj_pvalue: Float
+    diffgenes_markers_min_logfc: Float
+    diffgenes_report_padj: Float
+    diffgenes_report_min_logfc: Float
+
     // Plot options
     figure_width: Float?
     figure_height: Float?
@@ -211,7 +228,16 @@ workflow {
             ortholog_hcop_directory: params.ortholog_hcop_directory,
         ]
         : [:]
-    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks + downstream_checks
+    def differential_genes_checks = params.stage == 'differential_genes'
+        ? [
+            diffgenes_contrasts: params.diffgenes_contrasts,
+            diffgenes_group_col: params.diffgenes_group_col,
+            diffgenes_sample_col: params.diffgenes_sample_col,
+            diffgenes_group_sep: params.diffgenes_group_sep,
+            diffgenes_contrast_sep: params.diffgenes_contrast_sep,
+        ]
+        : [:]
+    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks + downstream_checks + differential_genes_checks
     init = PIPELINE_INITIALISATION(
         params.version,
         params.validate_params,
@@ -288,6 +314,10 @@ workflow {
     ch_liana_h5ad           = channel.empty()
     ch_downstream_h5ad      = channel.empty()
     ch_markers_json         = channel.empty()
+    ch_pseudobulk_h5ad      = channel.empty()
+    ch_pseudobulk_filtered  = channel.empty()
+    ch_pseudobulk_group     = channel.empty()
+    ch_deseq2_tsv           = channel.empty()
     ch_versions             = channel.empty()
 
     if (params.stage == 'qc_clustering') {
@@ -432,7 +462,45 @@ workflow {
         ch_versions        = downstream.versions
     }
     else if (params.stage == 'differential_genes') {
-        error("Stage 'differential_genes' is not yet ported")
+        // the contrasts, read by column name and checked before any task runs
+        def contrasts = differentialGenesContrasts(
+            params.diffgenes_contrasts,
+            params.diffgenes_group_col,
+            params.diffgenes_sample_col,
+            params.markers_sep,
+            params.diffgenes_group_sep,
+            params.diffgenes_contrast_sep,
+        )
+        differential_genes = DIFFERENTIAL_GENES(
+            params.input,
+            contrasts,
+            params.diffgenes_group_col,
+            params.diffgenes_sample_col,
+            params.diffgenes_group_sep,
+            params.diffgenes_contrast_sep,
+            params.diffgenes_min_counts,
+            params.diffgenes_min_cells,
+            params.diffgenes_min_samples,
+            [
+                n_top: params.diffgenes_markers_n_top,
+                thr_adj_pvalue: params.diffgenes_markers_thr_adj_pvalue,
+                min_logfc: params.diffgenes_markers_min_logfc,
+                sep: params.markers_sep,
+            ],
+            [
+                padj: params.diffgenes_report_padj,
+                min_logfc: params.diffgenes_report_min_logfc,
+            ],
+            params.project_name,
+            params.report_table_row_limit,
+        )
+        ch_pseudobulk_h5ad     = differential_genes.pseudobulk_h5ad
+        ch_pseudobulk_filtered = differential_genes.pseudobulk_filtered_h5ad
+        ch_pseudobulk_group    = differential_genes.pseudobulk_group_h5ad
+        ch_deseq2_tsv          = differential_genes.deseq2_tsv
+        ch_markers_json        = differential_genes.markers_json
+        ch_report              = differential_genes.report
+        ch_versions            = differential_genes.versions
     }
     else if (params.stage == 'train_models') {
         error("Stage 'train_models' is not yet ported")
@@ -500,6 +568,10 @@ workflow {
     liana_h5ad           = ch_liana_h5ad
     downstream_h5ad      = ch_downstream_h5ad
     markers_json         = ch_markers_json
+    pseudobulk_h5ad      = ch_pseudobulk_h5ad
+    pseudobulk_filtered  = ch_pseudobulk_filtered
+    pseudobulk_group     = ch_pseudobulk_group
+    deseq2_tsv           = ch_deseq2_tsv
     versions             = ch_versions
     params_dump          = params_dump.file
 }
@@ -629,7 +701,8 @@ output {
     qc_clustering_h5ad {
         path '.'
     }
-    // the stage's Quarto report, [<project_name>_]<stage>_report.html (qc_clustering, downstream)
+    // the stage's Quarto report, [<project_name>_]<stage>_report.html (qc_clustering, downstream,
+    // differential_genes)
     report {
         path 'report'
     }
@@ -666,6 +739,30 @@ output {
     }
     markers_json {
         path '.'
+    }
+
+    // differential_genes: intermediates (--save_intermediates), the pseudobulk profiles before
+    // and after the filter, and one object per group
+    pseudobulk_h5ad {
+        path 'differential_genes/pseudobulk'
+        enabled params.save_intermediates
+    }
+    pseudobulk_filtered {
+        path 'differential_genes/pseudobulk'
+        enabled params.save_intermediates
+    }
+    pseudobulk_group {
+        path 'differential_genes/pseudobulk/per_group'
+        enabled params.save_intermediates
+    }
+
+    // differential_genes: results. One DESeq2 table per group and contrast,
+    // differential_genes/deseq2/<group_file>/<id><group_sep><group_file><contrast_sep><contrast_file>.tsv
+    // (--diffgenes_group_sep, --diffgenes_contrast_sep); the markers JSON,
+    // [<project_name>_]differential_genes_markers.json.gz, at the top of the output directory
+    // (the markers_json output above), the report under report/ (the report output above)
+    deseq2_tsv {
+        path { meta, _tsv -> "differential_genes/deseq2/${meta.group_file}" }
     }
 
     // every stage

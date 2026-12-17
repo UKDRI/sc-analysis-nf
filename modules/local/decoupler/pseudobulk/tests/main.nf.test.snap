@@ -1,0 +1,54 @@
+{
+    "integer counts": {
+        "content": [
+            "differential_genes_pseudobulk.h5ad",
+            {
+                "DECOUPLER_PSEUDOBULK": {
+                    "anndata": "0.12.2",
+                    "decoupler": "2.1.1",
+                    "h5py": "3.13.0",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                }
+            }
+        ],
+        "timestamp": "2026-12-16T20:17:06.188848",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "integer counts - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "differential_genes"
+                        },
+                        "differential_genes_pseudobulk.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,aab2f5446656b4ab3d52145d2daa2b9e"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "differential_genes"
+                        },
+                        "differential_genes_pseudobulk.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,aab2f5446656b4ab3d52145d2daa2b9e"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-16T20:17:58.263714",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

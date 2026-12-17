@@ -1,0 +1,278 @@
+nextflow_pipeline {
+
+    name "Test pipeline: --stage differential_genes"
+    script "../main.nf"
+    tag "pipeline"
+    tag "differential_genes"
+
+    // --stage differential_genes on tests/data/h5ad/differential_genes_small.h5ad, a synthetic
+    // stage 2 object with integer layers['counts'] (tests/data/h5ad/make_differential_genes_fixtures.py):
+    // 8 samples (obs 'sample', 4 control and 4 treated in obs 'condition'), 3 groups (obs
+    // 'cell_type': 'T cell' and 'B cell' everywhere, 'Monocyte' in the control samples only),
+    // genes DEUP01-08 4-fold higher and DEDN01-04 4-fold lower in treated in 'T cell' and
+    // 'B cell', a numeric 'batch', a 'site' confounded with condition and a sample-level
+    // 'qc_flag'. tests/data/differential_genes/contrasts.tsv holds four contrasts: plain,
+    // blocking on batch, excluding the qc_flag 'fail' samples, and blocking on site. Each test
+    // gives the stage and its input itself, on top of the test profile (whose qc_clustering
+    // parameters the differential_genes schema ignores; they are not on the command line, so
+    // they are not foreign parameters). The DESeq2 tables are named
+    // <result>___<group_file>---<contrast_file>.tsv (the default separators). nf-test runs nextflow
+    // with -quiet, so the warnings of the run are only in the log file. The output tree is snapshotted without the names
+    // tests/.nftignore lists (Nextflow's timestamped reports, params.json).
+
+    test("--stage differential_genes") {
+
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = "${baseDir}/tests/data/h5ad/differential_genes_small.h5ad"
+                outdir               = "$outputDir"
+                save_intermediates   = true
+                diffgenes_contrasts  = "${baseDir}/tests/data/differential_genes/contrasts.tsv"
+                diffgenes_group_col  = 'cell_type'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            // a DESeq2 table as rows of [column: value]
+            def table = { group_file, contrast ->
+                def lines = path("$outputDir/differential_genes/deseq2/${group_file}/differential_genes___${group_file}---${contrast}.tsv").text.readLines()
+                def header = lines[0].split('\t') as List
+                lines.drop(1).collect { line ->
+                    def values = line.split('\t', -1) as List
+                    (0..<header.size()).collectEntries { i -> [header[i], values[i]] }
+                }
+            }
+            def plain = table('T_cell', 'treated_vs_control')
+            def planted = plain.find { row -> row.feature == 'DEUP01' }
+            def markers = new groovy.json.JsonSlurper().parse(new java.util.zip.GZIPInputStream(new FileInputStream("$outputDir/differential_genes_markers.json.gz")))
+            def report_html = path("$outputDir/report/differential_genes_report.html").text
+            def log_text = path("${outputDir}/../meta/nextflow.log").text
+            def fitted = ['treated_vs_control', 'treated_vs_control_batch', 'treated_vs_control_qc_pass']
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    // number of successful tasks
+                    workflow.trace.succeeded().size(),
+                    // the versions file without the Nextflow version (tested on several versions)
+                    removeNextflowVersion("$outputDir/pipeline_info/differential_genes_software_mqc_versions.yml"),
+                    stable_name
+                ).match() },
+                // the DESeq2 tables: the fitted contrasts in 'T cell' and 'B cell'; nothing for
+                // 'Monocyte' (no treated sample) or the contrast blocking on site (rank deficient)
+                { assert ['T_cell', 'B_cell'].every { group_file -> fitted.every { contrast -> path("$outputDir/differential_genes/deseq2/${group_file}/differential_genes___${group_file}---${contrast}.tsv").exists() } } },
+                { assert !path("$outputDir/differential_genes/deseq2/Monocyte").exists() },
+                { assert !path("$outputDir/differential_genes/deseq2/T_cell/differential_genes___T_cell---treated_vs_control_site.tsv").exists() },
+                // the result columns, every gene (also the one called 'NA'), and the planted gene
+                // significantly up in treated
+                { assert plain[0].keySet() as List == ['feature', 'baseMean', 'log2FoldChange', 'lfcSE', 'stat', 'pvalue', 'padj'] },
+                { assert plain.size() == 200 },
+                { assert plain.any { row -> row.feature == 'NA' } },
+                { assert planted.padj.toDouble() < 0.05 },
+                { assert planted.log2FoldChange.toDouble() > 1 },
+                { assert table('B_cell', 'treated_vs_control').find { row -> row.feature == 'DEDN01' }.log2FoldChange.toDouble() < -1 },
+                // the status files are not published
+                { assert !stable_name.any { name -> name.endsWith('.status.tsv') } },
+                // the intermediates: the pseudobulk profiles and one object per group
+                { assert path("$outputDir/differential_genes/pseudobulk/differential_genes_pseudobulk.h5ad").exists() },
+                { assert path("$outputDir/differential_genes/pseudobulk/differential_genes_pseudobulk_filtered.h5ad").exists() },
+                { assert ['T_cell', 'B_cell', 'Monocyte'].every { group_file -> path("$outputDir/differential_genes/pseudobulk/per_group/${group_file}.h5ad").exists() } },
+                // the warnings of the input check (the numeric blocking column) and a warning for
+                // every skipped fit, with its reason
+                { assert log_text.contains("differential_genes: ADATA_CHECKCONTRASTS: the blocking column 'batch' is numeric") },
+                { assert log_text.contains("differential_genes: group Monocyte, contrast treated_vs_control skipped: too few samples: target 'treated' is absent from this group") },
+                { assert log_text.contains("differential_genes: group T cell, contrast treated_vs_control_site skipped: the design") },
+                // the markers JSON: up and down sets per fitted group and contrast, named with
+                // the original group value
+                { assert markers.project_name == 'differential_genes' },
+                { assert markers.sets.containsKey('genes--treated_vs_control--T cell--up') },
+                { assert markers.sets.containsKey('genes--treated_vs_control--B cell--down') },
+                { assert !markers.sets.keySet().any { id -> id.contains('Monocyte') || id.contains('_site--') || id.contains('T_cell') } },
+                { assert !markers.method_summary.contains('scdownstream') },
+                // the report: the skipped fits with their reasons, the original group values
+                { assert report_html.contains('treated_vs_control_site') },
+                { assert report_html.contains('Monocyte') },
+                { assert report_html.contains('is absent from this group') },
+                { assert report_html.contains('T cell') }
+            )
+        }
+    }
+
+    test("--stage differential_genes -stub") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = "${baseDir}/tests/data/h5ad/differential_genes_small.h5ad"
+                outdir               = "$outputDir"
+                // the outputs are named <project_name>_differential_genes…
+                project_name         = 'test_project'
+                diffgenes_contrasts  = "${baseDir}/tests/data/differential_genes/contrasts.tsv"
+                diffgenes_group_col  = 'cell_type'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            def versions = path("$outputDir/pipeline_info/differential_genes_software_mqc_versions.yml").yaml
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    workflow.trace.succeeded().size(),
+                    removeNextflowVersion("$outputDir/pipeline_info/differential_genes_software_mqc_versions.yml"),
+                    // no intermediates without --save_intermediates
+                    stable_name
+                ).match() },
+                // 2 groups (the stub's split) x 4 contrasts
+                { assert workflow.trace.succeeded().findAll { task -> task.name.contains('PYDESEQ2_DIFFERENTIAL_GENES') }.size() == 8 },
+                { assert path("$outputDir/differential_genes/deseq2/A/test_project_differential_genes___A---treated_vs_control.tsv").exists() },
+                { assert path("$outputDir/test_project_differential_genes_markers.json.gz").exists() },
+                { assert path("$outputDir/report/test_project_differential_genes_report.html").exists() },
+                { assert !path("$outputDir/differential_genes/pseudobulk").exists() },
+                { assert path("$outputDir/pipeline_info/params.json").json.stage == 'differential_genes' },
+                // every process of the stage
+                { assert ['ADATA_CHECKCONTRASTS', 'DECOUPLER_PSEUDOBULK', 'DECOUPLER_FILTER_PSEUDOBULK', 'ADATA_SPLITCOL', 'PYDESEQ2_DIFFERENTIAL_GENES', 'PYDESEQ2_EXPORT_MARKERS', 'REPORT_DIFFERENTIAL_GENES'].every { process -> process in versions } }
+            )
+        }
+    }
+
+    test("a missing --diffgenes_contrasts file fails validation") {
+
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = "${baseDir}/tests/data/h5ad/differential_genes_small.h5ad"
+                outdir               = "$outputDir"
+                diffgenes_contrasts  = "${baseDir}/tests/data/differential_genes/not_a_file.tsv"
+                diffgenes_group_col  = 'cell_type'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--diffgenes_contrasts") && line.contains("not_a_file.tsv") && line.contains("does not exist") } }
+            )
+        }
+    }
+
+    test("a --diffgenes_group_col the input lacks fails") {
+
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = "${baseDir}/tests/data/h5ad/differential_genes_small.h5ad"
+                outdir               = "$outputDir"
+                diffgenes_contrasts  = "${baseDir}/tests/data/differential_genes/contrasts_plain.tsv"
+                diffgenes_group_col  = 'not_a_column'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("has no obs column 'not_a_column' (--diffgenes_group_col)") } }
+            )
+        }
+    }
+
+    test("a target level absent from the input fails") {
+
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = "${baseDir}/tests/data/h5ad/differential_genes_small.h5ad"
+                outdir               = "$outputDir"
+                diffgenes_contrasts  = "${baseDir}/tests/data/differential_genes/contrasts_missing_level.tsv"
+                diffgenes_group_col  = 'cell_type'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("contrast 'treated_vs_control': the target 'treatd' is not a value of obs['condition']") } }
+            )
+        }
+    }
+
+    test("an exclude_samples_col without exclude_samples_values fails") {
+
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = "${baseDir}/tests/data/h5ad/differential_genes_small.h5ad"
+                outdir               = "$outputDir"
+                diffgenes_contrasts  = "${baseDir}/tests/data/differential_genes/contrasts_exclude_no_values.tsv"
+                diffgenes_group_col  = 'cell_type'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("Contrast 'treated_vs_control' (--diffgenes_contrasts): exclude_samples_col and exclude_samples_values go together") } }
+            )
+        }
+    }
+
+    test("a duplicate contrast id fails validation") {
+
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = "${baseDir}/tests/data/h5ad/differential_genes_small.h5ad"
+                outdir               = "$outputDir"
+                diffgenes_contrasts  = "${baseDir}/tests/data/differential_genes/contrasts_duplicate_id.tsv"
+                diffgenes_group_col  = 'cell_type'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("Detected duplicate entries: [id:treated_vs_control]") } }
+            )
+        }
+    }
+
+    test("no fittable group and contrast fails, listing the reasons") {
+
+        // blocking on site, which is confounded with condition: rank deficient in 'T cell' and
+        // 'B cell', no treated sample in 'Monocyte'
+        when {
+            params {
+                stage                = 'differential_genes'
+                input                = "${baseDir}/tests/data/h5ad/differential_genes_small.h5ad"
+                outdir               = "$outputDir"
+                diffgenes_contrasts  = "${baseDir}/tests/data/differential_genes/contrasts_confounded.tsv"
+                diffgenes_group_col  = 'cell_type'
+                diffgenes_sample_col = 'sample'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("--stage differential_genes: no group × contrast could be fitted:") } },
+                { assert workflow.stderr.any { line -> line.contains("Monocyte x treated_vs_control_site: too few samples: target 'treated' is absent from this group") } },
+                { assert workflow.stderr.any { line -> line.contains("T cell x treated_vs_control_site: the design") } },
+                // neither the markers JSON nor the report run
+                { assert !workflow.trace.tasks().any { task -> task.name.contains('PYDESEQ2_EXPORT_MARKERS') || task.name.contains('REPORT_DIFFERENTIAL_GENES') } }
+            )
+        }
+    }
+}

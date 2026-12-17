@@ -1,0 +1,83 @@
+name: "adata_checkcontrasts"
+description: |
+  Checks the input object of --stage differential_genes against the contrasts before any analysis
+  and passes it through unchanged. Reads only obs, the var names and whether layers['counts'] exists
+  (h5py and anndata.io.read_elem). Reports every problem, then fails: no layers['counts']; var names
+  not unique; a missing group, sample, variable, blocking or exclude column; a column named twice in a
+  contrast's variable and blocking columns, or a column name with a backtick; a target or reference
+  that is not a value of its variable column (compared as text); target = reference; a variable or
+  blocking column with several values within a sample and group (a sample would give several
+  pseudobulk profiles: pseudoreplication); an exclude column that is not constant within the samples,
+  or only one of exclude_samples_col and exclude_samples_values set; cells without a sample value; a
+  file-safe group name or contrast id that contains a separator of the result file names, a separator
+  formed across the parts of a result file name, or two contrast ids with the same file-safe name
+  (file-safe: characters other than letters, digits and '_' become '_', runs of '_' become one).
+  Warns (stderr and warnings.txt) about numeric blocking columns (continuous
+  covariates in DESeq2) and exclude values that match no sample.
+keywords:
+  - anndata
+  - validation
+  - differential expression
+  - single-cell
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:anndata
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'differential_genes' ]` (`[<project_name>_]differential_genes`)
+    - h5ad:
+        type: file
+        description: The stage input, a downstream object (h5ad) with layers['counts']
+        pattern: "*.h5ad"
+  - contrasts:
+      type: file
+      description: |
+        The contrasts, TSV with a header: id, variable, reference, target and the optional
+        blocking (comma-separated), exclude_samples_col, exclude_samples_values (comma-separated)
+      pattern: "*.tsv"
+  - group_col:
+      type: string
+      description: obs column with the groups each contrast is tested within (--diffgenes_group_col)
+  - sample_col:
+      type: string
+      description: obs column with the biological samples (--diffgenes_sample_col)
+  - group_sep:
+      type: string
+      description: |
+        Separator before the group in the result file names
+        '<id><group_sep><group><contrast_sep><contrast>' (--diffgenes_group_sep)
+  - contrast_sep:
+      type: string
+      description: Separator before the contrast in the result file names (--diffgenes_contrast_sep)
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - h5ad:
+          type: file
+          description: The input object, passed through once it is checked
+          pattern: "*.h5ad"
+  warnings:
+    - warnings.txt:
+        type: file
+        description: The warnings, one per line (empty when there is none), for the workflow to log
+        pattern: "warnings.txt"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

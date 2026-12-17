@@ -1,0 +1,55 @@
+name: "decoupler_filter_pseudobulk"
+description: |
+  Removes the pseudobulk profiles with fewer than min_cells cells or min_counts counts (decoupler's
+  filter_samples on obs psbulk_cells and psbulk_counts). Profiles without cells are always removed,
+  whatever the thresholds (decoupler gives them the obs values of another profile of the sample), so
+  min_cells 0 acts as 1 (decoupler refuses 0).
+  Fails when no profile is left, naming the thresholds.
+keywords:
+  - pseudobulk
+  - decoupler
+  - filter
+  - single-cell
+tools:
+  - decoupler:
+      description: Ensemble of methods to infer biological activities from omics data; its filter_samples function
+      homepage: https://decoupler.readthedocs.io
+      documentation: https://decoupler.readthedocs.io
+      tool_dev_url: https://github.com/scverse/decoupler
+      doi: 10.1093/bioadv/vbac016
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:decoupler
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id
+          e.g. `[ id:'differential_genes' ]` (`[<project_name>_]differential_genes`)
+    - h5ad:
+        type: file
+        description: The pseudobulk profiles (DECOUPLER_PSEUDOBULK)
+        pattern: "*.h5ad"
+  - min_counts:
+      type: integer
+      description: Smallest total count of a profile (--diffgenes_min_counts)
+  - min_cells:
+      type: integer
+      description: Smallest number of cells of a profile (--diffgenes_min_cells)
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id
+      - ${prefix}.h5ad:
+          type: file
+          description: The profiles that pass both thresholds
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

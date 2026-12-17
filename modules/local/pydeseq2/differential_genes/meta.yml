@@ -1,0 +1,83 @@
+name: "pydeseq2_differential_genes"
+description: |
+  DESeq2 (PyDESeq2) for one contrast within one group of pseudobulk profiles: the design
+  '~<variable> + <blocking columns>' (column names quoted; the variable as a factor of its values as
+  text; a numeric, not bool, blocking column as a continuous covariate, any other as a factor of its
+  values as text), refit_cooks, the Wald test of target against reference, no fold-change shrinkage.
+  The contrast's exclusion is applied first, and profiles without a value of the variable are left
+  out. Non-integer counts are rounded, with a warning and a note in the status. A pair that cannot be
+  fitted is skipped with a warning: fewer than min_samples profiles on a side (a level absent from the
+  group has none), missing values in a blocking column, no residual degrees of freedom (no more
+  profiles than design columns), or a design matrix that is not of full rank (a blocking column
+  confounded with the variable or another blocking column, or constant in the group). Always writes
+  one status row (ok or skipped, with the reason and the group value as in obs); writes the result
+  table only when fitted. The contrast reaches the script as base64-encoded JSON, never as text
+  pasted into it.
+keywords:
+  - differential expression
+  - deseq2
+  - pseudobulk
+  - single-cell
+tools:
+  - pydeseq2:
+      description: A Python implementation of the DESeq2 method for differential expression analysis
+      homepage: https://pydeseq2.readthedocs.io
+      documentation: https://pydeseq2.readthedocs.io
+      tool_dev_url: https://github.com/owkin/PyDESeq2
+      doi: 10.1093/bioinformatics/btad547
+      licence: ["MIT"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the result's id, the group's file-safe name and the contrast's file-safe id
+          (every character other than letters, digits and '_' replaced by '_', runs of '_' collapsed)
+          e.g. `[ id:'differential_genes', group_file:'T_cell', contrast_file:'treated_vs_control' ]`
+    - h5ad:
+        type: file
+        description: The pseudobulk profiles of one group (ADATA_SPLITCOL), the summed counts in X
+        pattern: "*.h5ad"
+    - contrast:
+        type: map
+        description: |
+          The contrast: id, variable, reference, target, blocking (comma-separated),
+          exclude_samples_col, exclude_samples_values (comma-separated); '' when not set
+  - group_col:
+      type: string
+      description: obs column with the groups (--diffgenes_group_col); its value is named in the status
+  - min_samples:
+      type: integer
+      description: Smallest number of pseudobulk samples on each side of the contrast (--diffgenes_min_samples)
+output:
+  tsv:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id, the group's file-safe name and the contrast's file-safe id
+      - ${prefix}.tsv:
+          type: file
+          description: |
+            The DESeq2 results (feature, baseMean, log2FoldChange, lfcSE, stat, pvalue, padj), only when
+            the pair was fitted; prefix defaults to '<id>_<group_file>_<contrast_file>'
+            (conf/modules.config: '<id><group_sep><group_file><contrast_sep><contrast_file>')
+          pattern: "*.tsv"
+  status:
+    - - meta:
+          type: map
+          description: Groovy Map with the result's id, the group's file-safe name and the contrast's file-safe id
+      - ${prefix}.status.tsv:
+          type: file
+          description: |
+            One row with a header, tab-separated, unquoted: file (the result table, '' when skipped),
+            group (the value in obs), contrast, variable, target, reference, status (ok or skipped),
+            reason, n_target, n_reference, note (e.g. that the counts were rounded; '' otherwise)
+          pattern: "*.status.tsv"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

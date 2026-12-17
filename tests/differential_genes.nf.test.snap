@@ -1,0 +1,167 @@
+{
+    "--stage differential_genes": {
+        "content": [
+            21,
+            {
+                "ADATA_CHECKCONTRASTS": {
+                    "anndata": "0.12.2",
+                    "h5py": "3.13.0",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_SPLITCOL": {
+                    "anndata": "0.12.2",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "DECOUPLER_FILTER_PSEUDOBULK": {
+                    "anndata": "0.12.2",
+                    "decoupler": "2.1.1",
+                    "python": "3.11.11"
+                },
+                "DECOUPLER_PSEUDOBULK": {
+                    "anndata": "0.12.2",
+                    "decoupler": "2.1.1",
+                    "h5py": "3.13.0",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "PYDESEQ2_DIFFERENTIAL_GENES": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "pydeseq2": "0.5.4",
+                    "python": "3.11.11"
+                },
+                "PYDESEQ2_EXPORT_MARKERS": {
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "REPORT_DIFFERENTIAL_GENES": {
+                    "anndata": "0.12.2",
+                    "matplotlib": "3.10.5",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "quarto": "1.9.38"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "differential_genes",
+                "differential_genes/deseq2",
+                "differential_genes/deseq2/B_cell",
+                "differential_genes/deseq2/B_cell/differential_genes___B_cell---treated_vs_control.tsv",
+                "differential_genes/deseq2/B_cell/differential_genes___B_cell---treated_vs_control_batch.tsv",
+                "differential_genes/deseq2/B_cell/differential_genes___B_cell---treated_vs_control_qc_pass.tsv",
+                "differential_genes/deseq2/T_cell",
+                "differential_genes/deseq2/T_cell/differential_genes___T_cell---treated_vs_control.tsv",
+                "differential_genes/deseq2/T_cell/differential_genes___T_cell---treated_vs_control_batch.tsv",
+                "differential_genes/deseq2/T_cell/differential_genes___T_cell---treated_vs_control_qc_pass.tsv",
+                "differential_genes/pseudobulk",
+                "differential_genes/pseudobulk/differential_genes_pseudobulk.h5ad",
+                "differential_genes/pseudobulk/differential_genes_pseudobulk_filtered.h5ad",
+                "differential_genes/pseudobulk/per_group",
+                "differential_genes/pseudobulk/per_group/B_cell.h5ad",
+                "differential_genes/pseudobulk/per_group/Monocyte.h5ad",
+                "differential_genes/pseudobulk/per_group/T_cell.h5ad",
+                "differential_genes_markers.json.gz",
+                "pipeline_info",
+                "pipeline_info/differential_genes_software_mqc_versions.yml",
+                "report",
+                "report/differential_genes_report.html"
+            ]
+        ],
+        "timestamp": "2026-12-17T09:10:06.475253",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "--stage differential_genes -stub": {
+        "content": [
+            17,
+            {
+                "ADATA_CHECKCONTRASTS": {
+                    "anndata": "stub",
+                    "h5py": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_SPLITCOL": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "DECOUPLER_FILTER_PSEUDOBULK": {
+                    "anndata": "stub",
+                    "decoupler": "stub",
+                    "python": "stub"
+                },
+                "DECOUPLER_PSEUDOBULK": {
+                    "anndata": "stub",
+                    "decoupler": "stub",
+                    "h5py": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "PYDESEQ2_DIFFERENTIAL_GENES": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "pydeseq2": "stub",
+                    "python": "stub"
+                },
+                "PYDESEQ2_EXPORT_MARKERS": {
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "REPORT_DIFFERENTIAL_GENES": {
+                    "anndata": "stub",
+                    "matplotlib": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "quarto": "stub"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "differential_genes",
+                "differential_genes/deseq2",
+                "differential_genes/deseq2/A",
+                "differential_genes/deseq2/A/test_project_differential_genes___A---treated_vs_control.tsv",
+                "differential_genes/deseq2/A/test_project_differential_genes___A---treated_vs_control_batch.tsv",
+                "differential_genes/deseq2/A/test_project_differential_genes___A---treated_vs_control_qc_pass.tsv",
+                "differential_genes/deseq2/A/test_project_differential_genes___A---treated_vs_control_site.tsv",
+                "differential_genes/deseq2/B",
+                "differential_genes/deseq2/B/test_project_differential_genes___B---treated_vs_control.tsv",
+                "differential_genes/deseq2/B/test_project_differential_genes___B---treated_vs_control_batch.tsv",
+                "differential_genes/deseq2/B/test_project_differential_genes___B---treated_vs_control_qc_pass.tsv",
+                "differential_genes/deseq2/B/test_project_differential_genes___B---treated_vs_control_site.tsv",
+                "pipeline_info",
+                "pipeline_info/differential_genes_software_mqc_versions.yml",
+                "report",
+                "report/test_project_differential_genes_report.html",
+                "test_project_differential_genes_markers.json.gz"
+            ]
+        ],
+        "timestamp": "2026-12-17T09:14:52.362918",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
