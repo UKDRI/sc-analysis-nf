@@ -29,7 +29,9 @@ n_before = adata.n_obs
 empty = (adata.obs["psbulk_cells"] == 0).to_numpy()
 if empty.any():
     adata = adata[~empty].copy()
-    print(f"{int(empty.sum())} of {n_before} pseudobulk profiles have no cells and are removed")
+    # Flushed at once, so that this output comes before an error message when stdout and stderr end up in one
+    # file
+    print(f"{int(empty.sum())} of {n_before} pseudobulk profiles have no cells and are removed", flush=True)
 
 # decoupler requires min_cells > 0; with the empty profiles removed, 0 selects the same profiles as 1
 dc.pp.filter_samples(
@@ -38,7 +40,10 @@ dc.pp.filter_samples(
     min_cells=max(min_cells, 1),
 )
 
-print(f"{adata.n_obs} of {n_before} pseudobulk profiles have at least {min_cells} cells and {min_counts} counts")
+print(
+    f"{adata.n_obs} of {n_before} pseudobulk profiles have at least {min_cells} cells and {min_counts} counts",
+    flush=True,
+)
 if adata.n_obs == 0:
     raise ValueError(
         f"No pseudobulk profile of {h5ad} has at least {min_cells} cells (--diffgenes_min_cells) and "

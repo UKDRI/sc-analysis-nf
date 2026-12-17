@@ -131,9 +131,11 @@ if exclude_col:
     mask = adata.obs[exclude_col].astype(str).isin(exclude_values).to_numpy()
     n_excluded = int(mask.sum())
     adata = adata[~mask].copy()
+    # Flushed at once, so that this output comes before the warnings when stdout and stderr end up in one file
     print(
         f"Contrast '{contrast_id}': excluding samples with {exclude_col} in [{', '.join(exclude_values)}]: "
-        f"{n_excluded} pseudobulk sample(s) excluded, {adata.n_obs} remaining"
+        f"{n_excluded} pseudobulk sample(s) excluded, {adata.n_obs} remaining",
+        flush=True,
     )
 
 # Profiles without a value of the variable belong to no level
@@ -142,7 +144,8 @@ if no_level.any():
     adata = adata[~no_level].copy()
     print(
         f"Contrast '{contrast_id}': {int(no_level.sum())} pseudobulk sample(s) without a value of {variable} left out, "
-        f"{adata.n_obs} remaining"
+        f"{adata.n_obs} remaining",
+        flush=True,
     )
 
 # Counts (profiles x genes)

@@ -99,7 +99,8 @@ def to_set(df, description):
 # main
 statuses = read_statuses("status")
 fitted = statuses[statuses["status"] == "ok"]
-print(f"{len(fitted)} of {len(statuses)} group and contrast pairs were fitted")
+# Flushed at once, so that this output comes before an error message when stdout and stderr end up in one file
+print(f"{len(fitted)} of {len(statuses)} group and contrast pairs were fitted", flush=True)
 
 marker_sets_by_id = {}
 
