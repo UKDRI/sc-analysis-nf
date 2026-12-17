@@ -360,20 +360,6 @@
                     "description": "Pre-trained scVI model (.pt) to map the cells onto; needs scvi in `--integration_methods`",
                     "help_text": "Reference mapping: the cells are mapped onto this model (scArches fine-tuning for at most `--scvi_query_max_epochs` epochs) instead of training a new scVI model. The query keeps all genes; genes missing from the model are dropped, and model genes missing from the query are filled with zeros. Cells without counts on the model's genes are left out, which removes them from the stage's output.",
                     "fa_icon": "fas fa-file-import"
-                },
-                "scvi_categorical_covariates": {
-                    "type": "string",
-                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
-                    "description": "Categorical covariates of scVI: obs columns, comma-separated",
-                    "help_text": "Obs columns of the merged object, separated by commas, without spaces. Used when scVI trains a new model; ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
-                    "fa_icon": "fas fa-list"
-                },
-                "scvi_continuous_covariates": {
-                    "type": "string",
-                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
-                    "description": "Continuous covariates of scVI: obs columns, comma-separated",
-                    "help_text": "Obs columns of the merged object, separated by commas, without spaces. Used when scVI trains a new model; ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
-                    "fa_icon": "fas fa-list"
                 }
             }
         },
@@ -434,6 +420,20 @@
                     "description": "Maximum number of training epochs of scVI and scANVI; unset uses the scvi-tools heuristic",
                     "help_text": "Training stops early when the validation loss stops improving. Unset, scvi-tools chooses the number from the number of cells.",
                     "fa_icon": "fas fa-redo"
+                },
+                "scvi_categorical_covariates": {
+                    "type": "string",
+                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
+                    "description": "Categorical covariates of scVI: obs columns, comma-separated",
+                    "help_text": "Obs columns, separated by commas, without spaces: of the merged object in `--stage qc_clustering`, of the reference in `--stage train_models`. Used when scVI trains a new model (the scANVI models of `--stage train_models` take them over from the scVI model they start from); ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
+                    "fa_icon": "fas fa-list"
+                },
+                "scvi_continuous_covariates": {
+                    "type": "string",
+                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
+                    "description": "Continuous covariates of scVI: obs columns, comma-separated",
+                    "help_text": "Obs columns, separated by commas, without spaces: of the merged object in `--stage qc_clustering`, of the reference in `--stage train_models`. Used when scVI trains a new model (the scANVI models of `--stage train_models` take them over from the scVI model they start from); ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
+                    "fa_icon": "fas fa-list"
                 }
             }
         },

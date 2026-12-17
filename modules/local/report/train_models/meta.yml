@@ -1,0 +1,75 @@
+name: "report_train_models"
+description: |
+  Quarto HTML report of the train_models stage: the labels used, dropped and unlabelled (and the
+  downsampling, if any), the evaluation on the held-out test set (overall metrics per method, per-label
+  table and confusion matrix), where the models are written and how to use them in the annotate and
+  qc_clustering stages, and the citations of citation_tools with nf-core/scdownstream attributed. The
+  report template is a process input, rendered in the work directory.
+keywords:
+  - report
+  - quarto
+  - cell-type-annotation
+  - train
+tools:
+  - quarto:
+      description: An open-source scientific and technical publishing system
+      homepage: https://quarto.org
+      documentation: https://quarto.org/docs/guide/
+      tool_dev_url: https://github.com/quarto-dev/quarto-cli
+      licence: ["MIT"]
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map; meta.name (the model name) names the report
+          e.g. `[ id:'reference', name:'reference' ]`
+    - label_counts:
+        type: file
+        description: The label counts of ADATA_TRAINSPLIT
+        pattern: "*_label_counts.tsv"
+  - evaluation:
+      type: file
+      description: |
+        The evaluation tables of every evaluated method (CELLTYPES_EVALUATE), staged in evaluation/;
+        [] without the evaluation
+      pattern: "*.tsv"
+  - qmd:
+      type: file
+      description: The report template (templates/train_models.qmd of this module)
+      pattern: "*.qmd"
+  - model_name:
+      type: string
+      description: The name of the models (--train_model_name)
+  - methods:
+      type: string
+      description: The methods trained, comma-separated or a list (celltypist, scanvi)
+  - evaluate:
+      type: boolean
+      description: Whether a test set was evaluated (--train_evaluate)
+  - final_on_all:
+      type: boolean
+      description: Whether the published models were refit on all cells (--train_final_on_all)
+  - hvg_flavor:
+      type: string
+      description: HVG flavour of the scVI/scANVI genes (--train_hvg_flavor); '' if unknown
+  - citation_tools:
+      type: string
+      description: Tools cited, comma-separated keys (scanpy, celltypist, scvi-tools, scikit-learn); unknown keys are ignored
+output:
+  html:
+    - - meta:
+          type: map
+          description: Groovy Map with the model name
+      - ${prefix}.html:
+          type: file
+          description: The HTML report
+          pattern: "*.html"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

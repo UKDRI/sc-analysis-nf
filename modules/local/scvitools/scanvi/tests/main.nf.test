@@ -8,6 +8,7 @@ nextflow_process {
     tag "modules_local"
     tag "scvitools"
     tag "scvitools/scanvi"
+    tag "adata/trainsplit"
 
     // Fixtures (tests/data/models/make_models.py): scvi_small/model.pt and scanvi_small/model.pt,
     // models of 500 genes of tests/data/h5ad/merged_small.h5ad (batch key 'batch', counts layer, 8
@@ -143,7 +144,57 @@ nextflow_process {
                 { assert fragment.obs.colnames.toSorted() == ['scanvi:labels', 'scanvi:labels:conf'] },
                 { assert fragment.n_obs == 117 },
                 { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_scanvi').getDimensions() as List } == [117, 4] },
-                { assert path(process.out.model[0][1]).exists() }
+                { assert path(process.out.model[0][1]).exists() },
+                // 109 training cells: one batch, the default size
+                { assert !path(process.out.versions[0]).parent.resolve('.command.out').text.contains('mini-batch size') }
+            )
+        }
+    }
+
+    test("scratch: no last mini-batch of one cell") {
+
+        // The 570 cells of tests/data/h5ad/train_models_small.h5ad kept by ADATA_TRAINSPLIT (530 labelled,
+        // 40 'unknown'): scvi-tools trains on ceil(0.9 * 530) + ceil(0.9 * 40) = 513 cells, so batches of
+        // 128 would end on one cell, which torch's BatchNorm refuses in training
+        setup {
+            run("ADATA_TRAINSPLIT") {
+                script "../../../adata/trainsplit/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'cell_type'
+                    input[2] = 'unknown'
+                    input[3] = 'batch'
+                    input[4] = ''
+                    input[5] = 'index'
+                    input[6] = [ min_cells_per_label: 50, max_cells_per_label: 0, test_fraction: 0.25, split_by: '', evaluate: false ]
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = ADATA_TRAINSPLIT.out.all
+                input[1] = []
+                input[2] = 'scratch'
+                input[3] = 'batch'
+                input[4] = 'label'
+                input[5] = 'unknown'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 'reference'
+                input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 1, query_max_epochs: 1 ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.versions[0]).parent.resolve('.command.out').text.contains('SCVITOOLS_SCANVI: mini-batch size 129 instead of 128: with 128, training on 513 cells (477 labelled) would end on a batch of fewer than 3 cells') },
+                { assert anndata(process.out.h5ad[0][1]).n_obs == 570 }
             )
         }
     }

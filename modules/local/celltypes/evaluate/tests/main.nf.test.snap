@@ -1,0 +1,100 @@
+{
+    "planted errors - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "reference_eval",
+                            "name": "reference",
+                            "method": "celltypist"
+                        },
+                        "celltypist_metrics.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    [
+                        {
+                            "id": "reference_eval",
+                            "name": "reference",
+                            "method": "celltypist"
+                        },
+                        "celltypist_per_label.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "2": [
+                    [
+                        {
+                            "id": "reference_eval",
+                            "name": "reference",
+                            "method": "celltypist"
+                        },
+                        "celltypist_confusion.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "3": [
+                    "versions.yml:md5,9e93031f44e3d517d8efc4aac5f3be1d"
+                ],
+                "confusion": [
+                    [
+                        {
+                            "id": "reference_eval",
+                            "name": "reference",
+                            "method": "celltypist"
+                        },
+                        "celltypist_confusion.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "metrics": [
+                    [
+                        {
+                            "id": "reference_eval",
+                            "name": "reference",
+                            "method": "celltypist"
+                        },
+                        "celltypist_metrics.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "per_label": [
+                    [
+                        {
+                            "id": "reference_eval",
+                            "name": "reference",
+                            "method": "celltypist"
+                        },
+                        "celltypist_per_label.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,9e93031f44e3d517d8efc4aac5f3be1d"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-17T17:43:13.149893",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "planted errors, a missing prediction and a label not in the truth": {
+        "content": [
+            "celltypist_metrics.tsv:md5,2aff3369ec489a39ddaa5dd1edaa3a67",
+            "celltypist_per_label.tsv:md5,624597b1389aaaf9ce4ee2b1feb72f14",
+            "celltypist_confusion.tsv:md5,7bfd3cd2547387ae1f4ba23daabb6ddd",
+            {
+                "CELLTYPES_EVALUATE": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scikit-learn": "1.7.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-17T18:12:46.399545",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

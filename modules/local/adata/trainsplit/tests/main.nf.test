@@ -1,0 +1,264 @@
+nextflow_process {
+
+    name "Test Process ADATA_TRAINSPLIT"
+    script "../main.nf"
+    process "ADATA_TRAINSPLIT"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/trainsplit"
+
+    // tests/data/h5ad/train_models_small.h5ad (make_train_models_fixtures.py): 600 cells, integer counts in
+    // layers['counts'] and log values in X; obs cell_type ('T cell' 200, 'Monocyte' 170, 'B cell' 160,
+    // 'NK cell' 30, 'unknown' 35, missing 5), donor (d1 to d6), batch (b1, b2); var gene_ids. The label
+    // counts are the fork's on the same input and settings (same seeds). train_models_x_only.h5ad: every third
+    // cell of it (200), the integer counts in X and no layers. Error messages are asserted with values only
+    // the runtime message holds (the rendered script has the placeholders).
+
+    test("counts unset: layers['counts'], stratified split") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_small.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = 'unknown'
+                input[3] = 'batch'
+                input[4] = ''
+                input[5] = 'index'
+                input[6] = [ min_cells_per_label: 50, max_cells_per_label: 0, test_fraction: 0.25, split_by: '', evaluate: true ]
+                """
+            }
+        }
+
+        then {
+            def taskDir = path(process.out.versions[0]).parent
+            def all = anndata(process.out.all[0][1])
+            def train = anndata(process.out.train[0][1])
+            def test = anndata(process.out.test[0][1])
+            assertAll(
+                { assert process.success },
+                { assert taskDir.resolve('.command.out').text.contains("Counts: layers['counts'] (--train_counts_layer not set)") },
+                { assert taskDir.resolve('.command.out').text.contains('Dropped 1 labels with fewer than 50 cells: NK cell (30)') },
+                // integer counts: no warning
+                { assert !taskDir.resolve('.command.err').text.contains('WARNING') },
+                // NK cell dropped everywhere; the unlabelled cells stay in all and train
+                { assert all.n_obs == 570 && train.n_obs == 437 && test.n_obs == 133 },
+                { assert all.obs.get('label').unique().toSorted() == ['B cell', 'Monocyte', 'T cell', 'unknown'] },
+                { assert all.obs.get('batch').unique().toSorted() == ['b1', 'b2'] },
+                { assert all.layers == ['counts'] as Set },
+                { assert (all.obs.colnames as List).containsAll(['cell_type', 'donor', 'batch', 'label']) },
+                // the test cells' labels are hidden; label_true holds them
+                { assert (test.obs.get('label').unique() as List) == ['unknown'] },
+                { assert test.obs.get('label_true').unique().toSorted() == ['B cell', 'Monocyte', 'T cell'] },
+                { assert path(process.out.label_counts[0][1]).readLines() == [
+                    'label\tn_total\tn_train\tn_test\tdropped\tn_train_used\tn_all_used',
+                    'T cell\t200\t150\t50\tFalse\t150\t200',
+                    'Monocyte\t170\t127\t43\tFalse\t127\t170',
+                    'B cell\t160\t120\t40\tFalse\t120\t160',
+                    'NK cell\t30\t0\t0\tTrue\t0\t0',
+                    'unknown\t40\t40\t0\tFalse\t40\t40',
+                ] },
+                { assert snapshot(
+                    process.out.all.collect { meta, h5ad -> file(h5ad).name },
+                    process.out.train.collect { meta, h5ad -> file(h5ad).name },
+                    process.out.test.collect { meta, h5ad -> file(h5ad).name },
+                    path(process.out.label_counts[0][1]),
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("group split by donor, capped per label") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_small.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = 'unknown'
+                input[3] = 'batch'
+                input[4] = ''
+                input[5] = 'index'
+                input[6] = [ min_cells_per_label: 50, max_cells_per_label: 60, test_fraction: 0.25, split_by: 'donor', evaluate: true ]
+                """
+            }
+        }
+
+        then {
+            def test = anndata(process.out.test[0][1])
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.versions[0]).parent.resolve('.command.out').text.contains("Group split by 'donor': 1 of 6 groups held out (first of 4 folds).") },
+                // one donor held out, so the test cells come from it alone
+                { assert test.obs.get('donor').unique().size() == 1 },
+                // the training split and the all output are capped at 60 cells per label, the test split is not
+                { assert anndata(process.out.all[0][1]).n_obs == 220 },
+                { assert anndata(process.out.train[0][1]).n_obs == 220 },
+                { assert test.n_obs == 88 },
+                { assert path(process.out.label_counts[0][1]).readLines() == [
+                    'label\tn_total\tn_train\tn_test\tdropped\tn_train_used\tn_all_used',
+                    'T cell\t200\t167\t33\tFalse\t60\t60',
+                    'Monocyte\t170\t141\t29\tFalse\t60\t60',
+                    'B cell\t160\t134\t26\tFalse\t60\t60',
+                    'NK cell\t30\t0\t0\tTrue\t0\t0',
+                    'unknown\t40\t40\t0\tFalse\t40\t40',
+                ] }
+            )
+        }
+    }
+
+    test("no evaluation, X forced, symbols from a var column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_small.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = 'unknown'
+                input[3] = 'batch'
+                input[4] = 'X'
+                input[5] = 'gene_ids'
+                input[6] = [ min_cells_per_label: 20, max_cells_per_label: null, test_fraction: 0.25, split_by: 'donor', evaluate: false ]
+                """
+            }
+        }
+
+        then {
+            def all = anndata(process.out.all[0][1])
+            assertAll(
+                { assert process.success },
+                // X of the fixture holds log values
+                { assert path(process.out.versions[0]).parent.resolve('.command.err').text.contains("WARNING: ADATA_TRAINSPLIT: 'X' has non-integer values; the models expect raw counts (set --train_counts_layer).") },
+                { assert process.out.train.size() == 0 && process.out.test.size() == 0 },
+                // NK cell kept (min_cells_per_label 20)
+                { assert all.n_obs == 600 },
+                { assert all.var.rownames[0] == 'ID00001' },
+                { assert all.var.get('var_names_input').data[0] == 'TCELL01' },
+                { assert path(process.out.label_counts[0][1]).readLines() == [
+                    'label\tn_total\tn_train\tn_test\tdropped\tn_train_used\tn_all_used',
+                    'T cell\t200\t200\t0\tFalse\t200\t200',
+                    'Monocyte\t170\t170\t0\tFalse\t170\t170',
+                    'B cell\t160\t160\t0\tFalse\t160\t160',
+                    'NK cell\t30\t30\t0\tFalse\t30\t30',
+                    'unknown\t40\t40\t0\tFalse\t40\t40',
+                ] }
+            )
+        }
+    }
+
+    test("counts unset, no counts layer: X") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_x_only.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = 'unknown'
+                input[3] = 'batch'
+                input[4] = ''
+                input[5] = 'index'
+                input[6] = [ min_cells_per_label: 50, max_cells_per_label: 0, test_fraction: 0.25, split_by: '', evaluate: false ]
+                """
+            }
+        }
+
+        then {
+            def taskDir = path(process.out.versions[0]).parent
+            assertAll(
+                { assert process.success },
+                { assert taskDir.resolve('.command.out').text.contains('Counts: X (--train_counts_layer not set)') },
+                // integer counts in X: no warning
+                { assert !taskDir.resolve('.command.err').text.contains('WARNING') },
+                // NK cell dropped (10 < 50); the counts from X land in layers['counts']
+                { assert anndata(process.out.all[0][1]).n_obs == 190 },
+                { assert anndata(process.out.all[0][1]).layers == ['counts'] as Set },
+                { assert process.out.train == [] && process.out.test == [] },
+                { assert path(process.out.label_counts[0][1]).readLines() == [
+                    'label\tn_total\tn_train\tn_test\tdropped\tn_train_used\tn_all_used',
+                    'T cell\t67\t67\t0\tFalse\t67\t67',
+                    'Monocyte\t57\t57\t0\tFalse\t57\t57',
+                    'B cell\t53\t53\t0\tFalse\t53\t53',
+                    'NK cell\t10\t0\t0\tTrue\t0\t0',
+                    'unknown\t13\t13\t0\tFalse\t13\t13',
+                ] }
+            )
+        }
+    }
+
+    test("label column not in obs: fails") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_small.h5ad", checkIfExists: true) ])
+                input[1] = 'celltype'
+                input[2] = 'unknown'
+                input[3] = 'batch'
+                input[4] = ''
+                input[5] = 'index'
+                input[6] = [ min_cells_per_label: 50, max_cells_per_label: 0, test_fraction: 0.25, split_by: '', evaluate: true ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: ADATA_TRAINSPLIT: the label column 'celltype' is not in obs. Available: cell_type, donor, batch") } }
+            )
+        }
+    }
+
+    test("fewer than 2 labels left: fails") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_small.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = 'unknown'
+                input[3] = 'batch'
+                input[4] = ''
+                input[5] = 'index'
+                input[6] = [ min_cells_per_label: 180, max_cells_per_label: 0, test_fraction: 0.25, split_by: '', evaluate: true ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: ADATA_TRAINSPLIT: 1 labels with at least 180 cells remain in 'cell_type'; at least 2 are needed") } }
+            )
+        }
+    }
+
+    test("counts unset: layers['counts'], stratified split - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_small.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = 'unknown'
+                input[3] = 'batch'
+                input[4] = ''
+                input[5] = 'index'
+                input[6] = [ min_cells_per_label: 50, max_cells_per_label: 0, test_fraction: 0.25, split_by: '', evaluate: true ]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

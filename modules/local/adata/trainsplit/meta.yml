@@ -1,0 +1,105 @@
+name: "adata_trainsplit"
+description: |
+  Prepares an annotated reference for model training (train_models stage) and splits it. The raw
+  counts (counts_layer; unset: layers["counts"] when present, else X; a warning for negative or
+  non-integer values) go to X and layers["counts"]; the labels of label_col to obs label (the unknown
+  label and missing or empty values become 'unknown'), the batches to obs batch, the gene names
+  optionally from a var column. Cells without counts are removed, labels with fewer than
+  min_cells_per_label cells are dropped with their cells, and with evaluate a test set is held out:
+  test_fraction of every label's labelled cells (fixed seed), or whole groups of split_by
+  (StratifiedGroupKFold, the first fold). The training split and the all output can be capped at
+  max_cells_per_label cells per label. Writes the label counts table.
+keywords:
+  - train
+  - split
+  - cell-type-annotation
+  - anndata
+tools:
+  - anndata:
+      description: Annotated data matrices in Python
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+  - scikit-learn:
+      description: Machine learning in Python
+      homepage: https://scikit-learn.org
+      documentation: https://scikit-learn.org/stable/
+      tool_dev_url: https://github.com/scikit-learn/scikit-learn
+      licence: ["BSD-3-Clause"]
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map with the model name
+          e.g. `[ id:'reference', name:'reference' ]`
+    - h5ad:
+        type: file
+        description: The annotated reference
+        pattern: "*.h5ad"
+  - label_col:
+      type: string
+      description: obs column with the labels (--train_label_col); '' fails
+  - unknown_label:
+      type: string
+      description: Label of unlabelled cells (--train_unknown_label)
+  - batch_col:
+      type: string
+      description: obs column with the batches (--train_batch_col); missing or '' gives one batch
+  - counts_layer:
+      type: string
+      description: |
+        The raw counts (--train_counts_layer): '' for layers["counts"] when present, else X;
+        'X' or a layer name forces that matrix
+  - symbol_col:
+      type: string
+      description: var column with the gene symbols (--train_symbol_col); 'index' or '' for the var_names
+  - split:
+      type: map
+      description: |
+        min_cells_per_label, max_cells_per_label (0 or null for no cap), test_fraction, split_by
+        (obs column of a group split, '' for a split per cell) and evaluate (true: write the train and
+        test splits)
+output:
+  all:
+    - - meta:
+          type: map
+          description: Groovy Map with the model name
+      - ${prefix}_all.h5ad:
+          type: file
+          description: Every kept cell (capped per label), raw counts in X and layers["counts"], obs label and batch
+          pattern: "*_all.h5ad"
+  train:
+    - - meta:
+          type: map
+          description: Groovy Map with the model name
+      - ${prefix}_train.h5ad:
+          type: file
+          description: With evaluate, the training split (capped per label)
+          pattern: "*_train.h5ad"
+  test:
+    - - meta:
+          type: map
+          description: Groovy Map with the model name
+      - ${prefix}_test.h5ad:
+          type: file
+          description: With evaluate, the test split; obs label is 'unknown', the hidden labels are in label_true
+          pattern: "*_test.h5ad"
+  label_counts:
+    - - meta:
+          type: map
+          description: Groovy Map with the model name
+      - ${prefix}_label_counts.tsv:
+          type: file
+          description: Cells per label (label, n_total, n_train, n_test, dropped, n_train_used, n_all_used)
+          pattern: "*_label_counts.tsv"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

@@ -5,8 +5,9 @@
 > control, CellTypist annotation, the merge of all samples, normalisation, PCA, integration (scVI,
 > Harmony, Seurat), scANVI label transfer, UMAP, Leiden clustering, the QC report and MultiQC;
 > `--stage downstream` runs marker genes, enrichment, cell–cell communication and its report;
-> `--stage differential_genes` runs pseudobulk differential expression and its report.
-> The other stages stop
+> `--stage differential_genes` runs pseudobulk differential expression and its report;
+> `--stage train_models` trains CellTypist and scANVI models on an annotated reference.
+> `--stage annotate` stops
 > with `Stage '<stage>' is not yet ported` (exit code 1). The stage sections below are filled in
 > as the stages are ported.
 
@@ -406,8 +407,8 @@ the highly variable genes. Its results are close to SCTransform on all genes, no
 | `--integration_methods`         | `scvi`  | `scvi`, `harmony`, `seurat` (comma-separated), or `none`                                                                                                                                                                                                                       |
 | `--integration_hvgs`            | `5000`  | Highly variable genes for scVI, selected per batch; `0` = automatic (only with `--hvg_flavor seurat`); negative = all genes; not used with `--scvi_model`                                                                                                                      |
 | `--scvi_model`                  | unset   | Pre-trained scVI model (`model.pt`) to map the cells onto; needs `scvi`                                                                                                                                                                                                        |
-| `--scvi_categorical_covariates` | unset   | `obs` columns used as categorical covariates by scVI, comma-separated; only when scVI trains a new model                                                                                                                                                                       |
-| `--scvi_continuous_covariates`  | unset   | `obs` columns used as continuous covariates by scVI, comma-separated; only when scVI trains a new model                                                                                                                                                                        |
+| `--scvi_categorical_covariates` | unset   | `obs` columns used as categorical covariates by scVI, comma-separated; only when scVI trains a new model (also in `train_models`)                                                                                                                                              |
+| `--scvi_continuous_covariates`  | unset   | `obs` columns used as continuous covariates by scVI, comma-separated; only when scVI trains a new model (also in `train_models`)                                                                                                                                               |
 | `--scvi_n_latent`               | `30`    | Latent dimensions                                                                                                                                                                                                                                                              |
 | `--scvi_n_hidden`               | `128`   | Hidden units per layer                                                                                                                                                                                                                                                         |
 | `--scvi_n_layers`               | `2`     | Hidden layers                                                                                                                                                                                                                                                                  |
@@ -856,6 +857,127 @@ plot and searchable tables of the genes up and down in each contrast.
   shuffled order); the values are the same. The pseudobulk step leaves `X` on disk (backed mode).
 - The stage collects the software versions of every process
   (`pipeline_info/differential_genes_software_mqc_versions.yml`) and sends the completion email.
+
+## Stage `train_models`
+
+`--stage train_models` trains cell type annotation models on an annotated reference h5ad: a
+CellTypist model and an scVI → scANVI model. It holds out a test set to evaluate each method,
+then refits the final models on all cells. The models are used by `qc_clustering`
+(`--celltypist_model`, `--scanvi_model`, and `--scvi_model` for reference mapping) and by
+`--stage annotate` (not ported yet).
+
+```bash
+nextflow run ukdri/sc-analysis-nf -profile docker --stage train_models \
+    --input reference.h5ad --train_label_col cell_type \
+    --train_model_name my_reference --outdir results_train_models
+```
+
+### Workflow overview
+
+```mermaid
+flowchart TD
+    input[/"annotated reference h5ad"/] --> split["Prepare and split<br/>counts, labels, batch, symbols;<br/>drop small labels, test set per label or group"]
+    split --> ct_eval["CellTypist on the training split"]
+    split --> sc_eval["HVGs per batch → scVI → scANVI<br/>on the training split"]
+    ct_eval --> ct_test["Predict the test cells"]
+    sc_eval --> sc_test["Map the test cells"]
+    ct_test --> evaluate["Evaluation per method<br/>accuracy, F1, confusion matrix"]
+    sc_test --> evaluate
+    split --> ct_final["CellTypist on all cells"]
+    split --> sc_final["HVGs per batch → scVI → scANVI<br/>on all cells"]
+    ct_final --> pkl[/"celltypist/&lt;name&gt;.pkl"/]
+    sc_final --> pt[/"scvi/&lt;name&gt;/model.pt,<br/>scanvi/&lt;name&gt;/model.pt"/]
+    sc_final --> reference[/"&lt;name&gt;_reference.h5ad"/]
+    evaluate --> report[/"Training report<br/>Quarto"/]
+    split --> report
+
+    classDef optional stroke-dasharray: 5 5
+    class ct_eval,sc_eval,ct_test,sc_test,evaluate,ct_final,sc_final optional
+```
+
+The evaluation steps run with `--train_evaluate true` (default); the steps on all cells run
+unless `--train_final_on_all false` keeps the models of the training split. `--train_methods`
+chooses the CellTypist and/or the scANVI branch.
+
+### The reference
+
+- **Labels**: `--train_label_col`. Cells with `--train_unknown_label` (default `unknown`), an
+  empty or a missing label are unlabelled: scANVI uses them, CellTypist doesn't, and they are
+  never tested. Labels with fewer than `--train_min_cells_per_label` cells are dropped from
+  training and evaluation; at least 2 labels must remain.
+- **Counts**: raw counts. Unset `--train_counts_layer` takes `layers["counts"]` when the
+  reference has it (as every h5ad this pipeline writes), otherwise `X`; `X` or a layer name forces
+  one. Negative or non-integer counts give a warning.
+- **Batches**: `--train_batch_col` (default `batch`), used for the HVG selection and by scVI and
+  scANVI; without that column all cells are one batch.
+- **Gene names**: the var index, or the var column `--train_symbol_col`. Use the same gene
+  names as the data you will annotate.
+
+### Evaluation and final models
+
+With `--train_evaluate true`, `--train_test_fraction` of each label's cells (default 0.25) are
+held out, or, with `--train_test_split_by` (e.g. the donor), whole groups. Each method is trained
+on the rest, predicts the test cells, and is scored against their labels (accuracy, balanced
+accuracy, macro and weighted F1, per-label precision, recall and F1, confusion matrix). The final
+models are then trained on all cells (`--train_final_on_all true`). With
+`--train_final_on_all false` the models of the training split are kept as the final models
+instead; without evaluation, the final models are always trained on all cells.
+`--train_max_cells_per_label` caps the training cells per label for large references; the test
+set is never capped.
+
+### Parameters
+
+| Parameter                              | Default             | Description                                                             |
+| -------------------------------------- | ------------------- | ----------------------------------------------------------------------- |
+| `--train_label_col`                    | (required)          | `obs` column with the cell type labels                                  |
+| `--train_model_name`                   | `reference`         | Name of the models and of their prediction columns                      |
+| `--train_methods`                      | `celltypist,scanvi` | Models to train, comma-separated                                        |
+| `--train_unknown_label`                | `unknown`           | Label of unlabelled cells                                               |
+| `--train_batch_col`                    | `batch`             | `obs` column with the batches                                           |
+| `--train_counts_layer`                 | unset               | Layer with the raw counts, or `X`; unset: `counts` if present, else `X` |
+| `--train_symbol_col`                   | `index`             | `var` column with the gene names, or `index`                            |
+| `--train_min_cells_per_label`          | `50`                | Labels with fewer cells are dropped                                     |
+| `--train_max_cells_per_label`          | unset               | At most this many training cells per label                              |
+| `--train_evaluate`                     | `true`              | Hold out a test set and evaluate each method                            |
+| `--train_test_fraction`                | `0.25`              | Share of each label's cells held out                                    |
+| `--train_test_split_by`                | unset               | `obs` column whose groups are held out as a whole                       |
+| `--train_final_on_all`                 | `true`              | Refit the final models on all cells after the evaluation                |
+| `--train_hvgs`                         | `5000`              | HVGs for the scVI/scANVI model, selected per batch on the counts        |
+| `--train_hvg_flavor`                   | `seurat_v3`         | `seurat_v3` or `pearson_residuals`                                      |
+| `--train_hvg_span`                     | `0.3`               | Loess span of `seurat_v3`                                               |
+| `--train_celltypist_feature_selection` | `true`              | CellTypist's two-pass feature selection                                 |
+| `--train_celltypist_use_sgd`           | `false`             | Train CellTypist with stochastic gradient descent (large references)    |
+| `--train_celltypist_mini_batch`        | `false`             | Mini-batch SGD; needs `--train_celltypist_use_sgd`                      |
+| `--train_celltypist_batch_size`        | `1000`              | Cells per mini-batch                                                    |
+
+The scVI architecture and training parameters (`--scvi_n_latent`, `--scvi_max_epochs`, the
+covariates, …; see [Integration](#integration)) apply to the scVI and scANVI models, and
+`--scvi_query_max_epochs` to mapping the test cells.
+
+### Using the models
+
+```bash
+# qc_clustering: annotate the merged cells (also --stage annotate, once ported)
+--celltypist_model results_train_models/models/celltypist/my_reference.pkl \
+--scanvi_model results_train_models/models/scanvi/my_reference/model.pt
+# qc_clustering: map the cells onto the reference's scVI model
+--integration_methods scvi --scvi_model results_train_models/models/scvi/my_reference/model.pt
+```
+
+The predictions are written to `celltypist:my_reference` and `scanvi:my_reference` (with `:conf`).
+A query must have the obs columns of the scVI covariates the model was trained with.
+
+### Changes from the UKDRI/scdownstream fork
+
+- `--train_adata` is `--input`, `--train_name` is `--train_model_name`.
+- Unset `--train_counts_layer` takes `layers["counts"]` when present (the fork: always `X`, which
+  for this pipeline's outputs holds log values).
+- The reference h5ad has all genes of the prepared reference with the scANVI latent space and
+  predictions (the fork: the HVG subset scANVI was trained on).
+- The report is `report/<name>_train_models_report.html` (the fork: `<name>_training_report.html`)
+  and shows only the models that were trained, with this pipeline's parameter names.
+- The split, the label counts, the CellTypist model and the evaluation tables are identical to the
+  fork's for the same input and settings.
 
 ## Profiles
 

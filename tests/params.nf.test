@@ -8,11 +8,11 @@ nextflow_pipeline {
     // nf-test passes `params {}` as a -params-file and `options` on the command line, and runs
     // nextflow with -quiet: log.info and log.warn messages are only in the log file.
     // The test profile sets stage = 'qc_clustering' and its samplesheet input; the
-    // qc_clustering, downstream and differential_genes runs themselves are in
-    // tests/qc_clustering.nf.test, tests/downstream.nf.test and tests/differential_genes.nf.test.
-    // The stages that are not ported yet (train_models, annotate) fail before any task runs. The
-    // downstream and differential_genes checks here fail at the start, before any task runs, so an
-    // empty file serves as the h5ad.
+    // qc_clustering, downstream, differential_genes and train_models runs themselves are in
+    // tests/qc_clustering.nf.test, tests/downstream.nf.test, tests/differential_genes.nf.test and
+    // tests/train_models.nf.test. The stage that is not ported yet (annotate) fails before any
+    // task runs. The downstream, differential_genes and train_models checks here fail at the
+    // start, before any task runs, so an empty file serves as the h5ad.
 
     test("downstream: --markers_key naming the table of a method that does not run fails") {
 
@@ -273,9 +273,10 @@ nextflow_pipeline {
         }
     }
 
-    test("train_models is not yet ported") {
+    test("train_models: no --train_label_col fails with --validate_params false") {
 
-        options "-stub"
+        // the schema requires it otherwise (tests/train_models.nf.test)
+        options "-stub --validate_params false"
 
         when {
             params {
@@ -288,8 +289,71 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.exitStatus == 1 },
-                { assert workflow.stderr.any { line -> line.contains("Stage 'train_models' is not yet ported") } }
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--stage train_models needs --train_label_col: the obs column with the cell type labels to train on.") } }
+            )
+        }
+    }
+
+    test("train_models: an unsupported --train_methods fails validation") {
+
+        options "-stub --train_label_col cell_type --train_methods celltypist,scvi"
+
+        when {
+            params {
+                stage  = 'train_models'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert workflow.stderr.any { line -> line.contains("--train_methods") } }
+            )
+        }
+    }
+
+    test("train_models: an unsupported --train_methods fails with --validate_params false") {
+
+        options "-stub --validate_params false --train_label_col cell_type --train_methods celltypist,scvi"
+
+        when {
+            params {
+                stage  = 'train_models'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--train_methods: unsupported method(s) scvi. Supported: celltypist, scanvi.") } }
+            )
+        }
+    }
+
+    test("train_models: a samplesheet as --input fails with --validate_params false") {
+
+        options "-stub --validate_params false --train_label_col cell_type"
+
+        when {
+            params {
+                stage  = 'train_models'
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--stage train_models needs an h5ad file (.h5ad) as --input, not ") && line.contains("samplesheet.csv") } }
             )
         }
     }
@@ -470,7 +534,8 @@ nextflow_pipeline {
 
     test("a common parameter is accepted by another stage: --stage train_models --figure_dpi 150") {
 
-        options "-stub --figure_dpi 150"
+        // --train_celltypist_mini_batch without SGD stops the run at the stage's own check
+        options "-stub --figure_dpi 150 --train_label_col cell_type --train_celltypist_mini_batch true"
 
         when {
             params {
@@ -483,9 +548,74 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                // past validation and the foreign-parameter check, to the stage dispatch
-                { assert workflow.stderr.any { line -> line.contains("Stage 'train_models' is not yet ported") } },
-                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
+                // past validation and the foreign-parameter check, to the stage's own check
+                { assert workflow.stderr.any { line -> line.contains("--train_celltypist_mini_batch requires --train_celltypist_use_sgd") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert !workflow.stderr.any { line -> line.contains("Parameters of other stages are not accepted") } }
+            )
+        }
+    }
+
+    test("an scVI parameter of qc_clustering and train_models is accepted by train_models: --stage train_models --scvi_categorical_covariates") {
+
+        // --train_celltypist_mini_batch without SGD stops the run at the stage's own check
+        options "-stub --scvi_categorical_covariates donor --scvi_max_epochs 3 --scvi_query_max_epochs 3 --train_label_col cell_type --train_celltypist_mini_batch true"
+
+        when {
+            params {
+                stage  = 'train_models'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                // past validation and the foreign-parameter check, to the stage's own check
+                { assert workflow.stderr.any { line -> line.contains("--train_celltypist_mini_batch requires --train_celltypist_use_sgd") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert !workflow.stderr.any { line -> line.contains("Parameters of other stages are not accepted") } }
+            )
+        }
+    }
+
+    test("an scVI covariate fails in a third stage, naming both: --stage downstream --scvi_categorical_covariates") {
+
+        options "-stub --scvi_categorical_covariates donor"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("--scvi_categorical_covariates (stage: qc_clustering, train_models)") } }
+            )
+        }
+    }
+
+    test("a train_models parameter fails in another stage, naming its stage: --stage downstream --train_label_col") {
+
+        options "-stub --train_label_col cell_type"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("--train_label_col (stage: train_models)") } }
             )
         }
     }
@@ -915,6 +1045,36 @@ nextflow_pipeline {
                 { assert help.contains("--diffgenes_report_padj") },
                 { assert help.contains("--markers_sep") },
                 { assert !help.contains("--markers_key") },
+                { assert !path("${launchDir}/null").exists() }
+            )
+        }
+    }
+
+    test("--stage train_models --help lists only the train_models parameters") {
+
+        options "--stage train_models --help"
+
+        when {
+            params {
+                outdir = null
+            }
+        }
+
+        then {
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                // the train_models override of --input
+                { assert help.contains("Annotated reference h5ad") },
+                // its parameters and the scVI options it shares with qc_clustering, without
+                // those of qc_clustering alone
+                { assert help.contains("--train_label_col") },
+                { assert help.contains("--train_model_name") },
+                { assert help.contains("--scvi_n_latent") },
+                { assert help.contains("--scvi_categorical_covariates") },
+                { assert help.contains("--scvi_query_max_epochs") },
+                { assert !help.contains("--min_genes") },
+                { assert !help.contains("--integration_hvgs") },
                 { assert !path("${launchDir}/null").exists() }
             )
         }

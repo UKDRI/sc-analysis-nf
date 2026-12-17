@@ -73,6 +73,13 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   (`[<project_name>_]differential_genes_markers.json.gz`) and the differential genes report
   (`report/[<project_name>_]differential_genes_report.html`, `--diffgenes_report_padj`,
   `--diffgenes_report_min_logfc`). With its own flowchart in `docs/usage.md`.
+- `train_models` stage (`--stage train_models`, `--input` an annotated reference h5ad): CellTypist
+  and scVI → scANVI models (`--train_methods`), evaluated on a held-out test set
+  (`--train_evaluate`, `--train_test_fraction`, `--train_test_split_by`) and refit on all cells;
+  publishes `models/celltypist/<name>.pkl`, `models/{scvi,scanvi}/<name>/model.pt`,
+  `models/<name>_reference.h5ad`, the evaluation tables and
+  `report/<name>_train_models_report.html` (`<name>` = `--train_model_name`). With its own
+  flowchart in `docs/usage.md`.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
@@ -183,8 +190,13 @@ Compared with the fork (details in `DESIGN.md` §5.3):
   accepted; a variable or blocking column that varies within a sample stops the run (the fork
   split samples into pseudo-replicates). The genes in the result tables keep the input order
   (the fork: decoupler's shuffled order).
-
-Planned rename, added with the stage that uses it: `--train_name` → `--train_model_name`.
+- `train_models`: `--train_adata` → `--input`, `--train_name` → `--train_model_name`; unset
+  `--train_counts_layer` takes `layers["counts"]` when present (the fork: always `X`); the
+  reference h5ad has all genes; the report is `report/<name>_train_models_report.html`.
+  `--scvi_categorical_covariates` / `--scvi_continuous_covariates` are also read by
+  `train_models`. Training scANVI no longer crashes when the last mini-batch would hold a single
+  cell (the batch size grows slightly, only in that case; the fork crashed).
+  The evaluation tables are under `models/evaluation/<name>/`.
 
 - Requires Nextflow ≥ 26.10.3 (strict syntax) and nf-schema 3.1.0. 26.10.0 fails on a workflow
   variable named `published` (fixed in 26.10.1, nextflow-io/nextflow#7814); 26.10.3 is the

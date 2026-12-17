@@ -2428,4 +2428,244 @@ nextflow_function {
             )
         }
     }
+
+    test("checkTrainModelsParameters: defaults pass, without a warning") {
+
+        function "checkTrainModelsParameters"
+
+        when {
+            function {
+                """
+                input[0] = [train_label_col: 'cell_type', train_methods: 'celltypist,scanvi', train_evaluate: true, train_final_on_all: true, train_test_split_by: null, train_celltypist_use_sgd: false, train_celltypist_mini_batch: false]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert !path("${outputDir}/../meta/nextflow.log").text.contains("is ignored with --train_evaluate false") }
+            )
+        }
+    }
+
+    test("checkTrainModelsParameters: no --train_label_col fails") {
+
+        function "checkTrainModelsParameters"
+
+        when {
+            function {
+                """
+                input[0] = [train_label_col: null, train_methods: 'celltypist,scanvi', train_evaluate: true, train_final_on_all: true, train_test_split_by: null, train_celltypist_use_sgd: false, train_celltypist_mini_batch: false]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--stage train_models needs --train_label_col: the obs column with the cell type labels to train on.") } }
+            )
+        }
+    }
+
+    test("checkTrainModelsParameters: no method fails") {
+
+        function "checkTrainModelsParameters"
+
+        when {
+            function {
+                """
+                input[0] = [train_label_col: 'cell_type', train_methods: ' , ', train_evaluate: true, train_final_on_all: true, train_test_split_by: null, train_celltypist_use_sgd: false, train_celltypist_mini_batch: false]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--train_methods must name at least one method (celltypist, scanvi).") } }
+            )
+        }
+    }
+
+    test("checkTrainModelsParameters: an unsupported method fails") {
+
+        function "checkTrainModelsParameters"
+
+        when {
+            function {
+                """
+                input[0] = [train_label_col: 'cell_type', train_methods: 'celltypist,scvi', train_evaluate: true, train_final_on_all: true, train_test_split_by: null, train_celltypist_use_sgd: false, train_celltypist_mini_batch: false]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--train_methods: unsupported method(s) scvi. Supported: celltypist, scanvi.") } }
+            )
+        }
+    }
+
+    test("checkTrainModelsParameters: --train_celltypist_mini_batch without SGD fails") {
+
+        function "checkTrainModelsParameters"
+
+        when {
+            function {
+                """
+                input[0] = [train_label_col: 'cell_type', train_methods: 'celltypist,scanvi', train_evaluate: true, train_final_on_all: true, train_test_split_by: null, train_celltypist_use_sgd: false, train_celltypist_mini_batch: true]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--train_celltypist_mini_batch requires --train_celltypist_use_sgd: CellTypist trains in mini-batches only with stochastic gradient descent.") } }
+            )
+        }
+    }
+
+    test("checkTrainModelsParameters: --train_celltypist_mini_batch with SGD passes") {
+
+        function "checkTrainModelsParameters"
+
+        when {
+            function {
+                """
+                input[0] = [train_label_col: 'cell_type', train_methods: 'celltypist,scanvi', train_evaluate: true, train_final_on_all: true, train_test_split_by: null, train_celltypist_use_sgd: true, train_celltypist_mini_batch: true]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkTrainModelsParameters: --train_final_on_all false and --train_test_split_by without the evaluation warn") {
+
+        function "checkTrainModelsParameters"
+
+        when {
+            function {
+                """
+                input[0] = [train_label_col: 'cell_type', train_methods: 'celltypist,scanvi', train_evaluate: false, train_final_on_all: false, train_test_split_by: 'donor', train_celltypist_use_sgd: false, train_celltypist_mini_batch: false]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert path("${outputDir}/../meta/nextflow.log").text.contains("--train_final_on_all false is ignored with --train_evaluate false: the final models are trained on all cells.") },
+                { assert path("${outputDir}/../meta/nextflow.log").text.contains("--train_test_split_by is ignored with --train_evaluate false: no test set is held out.") }
+            )
+        }
+    }
+
+    test("checkTrainModelsParameters: --train_final_on_all false and --train_test_split_by with the evaluation pass without a warning") {
+
+        function "checkTrainModelsParameters"
+
+        when {
+            function {
+                """
+                input[0] = [train_label_col: 'cell_type', train_methods: 'celltypist,scanvi', train_evaluate: true, train_final_on_all: false, train_test_split_by: 'donor', train_celltypist_use_sgd: false, train_celltypist_mini_batch: false]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert !path("${outputDir}/../meta/nextflow.log").text.contains("is ignored with --train_evaluate false") }
+            )
+        }
+    }
+
+    test("trainMethods: trimmed, lower case and unique, in the given order") {
+
+        function "trainMethods"
+
+        when {
+            function {
+                """
+                input[0] = ' scanvi, CellTypist,scanvi,'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanvi', 'celltypist'] }
+            )
+        }
+    }
+
+    test("trainMethods: null is no method") {
+
+        function "trainMethods"
+
+        when {
+            function {
+                """
+                input[0] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == [] }
+            )
+        }
+    }
+
+    test("trainModelsTools: both methods cite Scanpy, CellTypist, scvi-tools and scikit-learn") {
+
+        function "trainModelsTools"
+
+        when {
+            function {
+                """
+                input[0] = ['scanvi', 'celltypist']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'celltypist', 'scvi-tools', 'scikit-learn'] }
+            )
+        }
+    }
+
+    test("trainModelsTools: CellTypist alone") {
+
+        function "trainModelsTools"
+
+        when {
+            function {
+                """
+                input[0] = ['celltypist']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'celltypist', 'scikit-learn'] }
+            )
+        }
+    }
 }

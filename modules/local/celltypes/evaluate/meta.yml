@@ -1,0 +1,68 @@
+name: "celltypes_evaluate"
+description: |
+  Compares predicted with true cell type labels (obs pred_col and true_col of one h5ad, read backed):
+  accuracy, balanced accuracy, macro and weighted F1 over the true labels; per-label precision, recall,
+  F1, support and number of predicted cells; the confusion matrix (counts, rows the true labels,
+  predicted labels not in the truth as extra columns). Cells whose true label is 'unknown' or missing
+  are not evaluated; a missing prediction counts as wrong.
+keywords:
+  - evaluation
+  - cell-type-annotation
+  - metrics
+tools:
+  - scikit-learn:
+      description: Machine learning in Python
+      homepage: https://scikit-learn.org
+      documentation: https://scikit-learn.org/stable/
+      tool_dev_url: https://github.com/scikit-learn/scikit-learn
+      licence: ["BSD-3-Clause"]
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map; meta.method names the outputs
+          e.g. `[ id:'reference_eval', name:'reference', method:'celltypist' ]`
+    - h5ad:
+        type: file
+        description: Cells with the predicted and the true labels in obs (only obs is read)
+        pattern: "*.h5ad"
+  - pred_col:
+      type: string
+      description: obs column with the predicted labels (e.g. celltypist:<model>, scanvi:<model>)
+  - true_col:
+      type: string
+      description: obs column with the true labels (label_true of ADATA_TRAINSPLIT's test split)
+output:
+  metrics:
+    - - meta:
+          type: map
+          description: Groovy Map with the method
+      - ${prefix}_metrics.tsv:
+          type: file
+          description: metric, value (n_cells, accuracy, balanced_accuracy, macro_f1, weighted_f1)
+          pattern: "*_metrics.tsv"
+  per_label:
+    - - meta:
+          type: map
+          description: Groovy Map with the method
+      - ${prefix}_per_label.tsv:
+          type: file
+          description: label, precision, recall, f1, support, n_predicted (empty when undefined)
+          pattern: "*_per_label.tsv"
+  confusion:
+    - - meta:
+          type: map
+          description: Groovy Map with the method
+      - ${prefix}_confusion.tsv:
+          type: file
+          description: Confusion matrix (counts), rows true_label, columns the predicted labels
+          pattern: "*_confusion.tsv"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

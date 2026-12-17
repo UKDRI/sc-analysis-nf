@@ -35,6 +35,7 @@ Port of the fork's SCVITOOLS_SCANVI with the same computation. Changes:
 scanpy is not imported: the scvi-tools images do not have it.
 """
 
+import math
 import os
 import platform
 import sys
@@ -52,6 +53,7 @@ import scvi
 import torch
 import yaml
 from anndata.io import read_elem
+from scvi import REGISTRY_KEYS
 from scvi.model import SCANVI, SCVI
 from threadpoolctl import threadpool_limits
 
@@ -102,6 +104,13 @@ query_early_stopping = False
 # an error. Missing genes are filled with zeros, which degrades the mapping without any other message.
 min_gene_overlap_warn = 0.8
 min_gene_overlap_error = 0.5
+# scvi-tools' defaults for SCANVI.train (1.3.3): the mini-batch size and the share of the cells in
+# the training set; the rest is the validation set
+default_batch_size = 128
+train_size = 0.9
+# Smallest last mini-batch allowed in training: torch's BatchNorm fails on a batch of one cell, and
+# scvi-tools warns below 3 (validate_data_split)
+min_last_batch = 3
 
 torch.set_float32_matmul_precision(matmul_precision)
 torch.use_deterministic_algorithms(True)
@@ -117,6 +126,40 @@ conf_col = f"{pred_col}:conf"
 
 def warn(message):
     print(f"WARNING: SCVITOOLS_SCANVI: {message}", file=sys.stderr)
+
+
+def train_batch_size(model):
+    """
+    The mini-batch size for model.train(): scvi-tools' default, unless a training data loader would
+    end on a batch of fewer than min_last_batch cells; then the next larger size that avoids it.
+
+    SCANVI.train passes train_size=0.9 to SemiSupervisedDataSplitter (scvi-tools 1.3.3), which
+    splits the labelled and the unlabelled cells separately, ceil(train_size * n) training cells of
+    each, and moves no cells for a small last batch (it does so only with train_size None, and only
+    within each set). Training iterates over all training cells and, cycled alongside, over the
+    labelled ones (SemiSupervisedDataLoader), so a last batch of one cell is possible in either.
+    A loader of fewer than min_last_batch cells is a single small batch whatever the batch size, so
+    it is not considered (otherwise the batch size would grow to all training cells).
+    """
+    labels_registry = model.adata_manager.get_state_registry(REGISTRY_KEYS.LABELS_KEY)
+    labels = model.adata.obs[labels_registry.original_key].to_numpy()
+    n_labelled = int((labels != labels_registry.unlabeled_category).sum())
+    n_train_labelled = math.ceil(train_size * n_labelled)
+    n_train_unlabelled = math.ceil(train_size * (len(labels) - n_labelled))
+    loader_sizes = [n_train_labelled + n_train_unlabelled] + ([n_train_labelled] if n_labelled else [])
+
+    checked_sizes = [n for n in loader_sizes if n >= min_last_batch]
+
+    batch_size = default_batch_size
+    while batch_size < max(loader_sizes) and any(0 < n % batch_size < min_last_batch for n in checked_sizes):
+        batch_size += 1
+    if batch_size != default_batch_size:
+        print(
+            f"SCVITOOLS_SCANVI: mini-batch size {batch_size} instead of {default_batch_size}: with "
+            f"{default_batch_size}, training on {loader_sizes[0]} cells ({n_train_labelled} labelled) "
+            f"would end on a batch of fewer than {min_last_batch} cells"
+        )
+    return batch_size
 
 
 def split_columns(text):
@@ -332,7 +375,17 @@ else:
         f"SCVITOOLS_SCANVI: unknown mode '{mode}'; expected 'scratch', 'from_scvi' or 'query'."
     )
 
-model.train(accelerator=accelerator, **train_kwargs)
+# A query needs no check: load_query_data puts the module in eval mode (model.module.eval()), and
+# Lightning (>= 2.2; 2.5.2 here) keeps it there during fit, so no BatchNorm layer computes batch
+# statistics and a last batch of one cell is harmless (checked with scvi-tools 1.3.3). It does not
+# rely on freeze_batchnorm_decoder (False by default; it only sets the momentum to 0). An upgrade of
+# scvi-tools or Lightning could change this. Only the reference modes need the batch size check.
+model.train(
+    accelerator=accelerator,
+    train_size=train_size,
+    batch_size=default_batch_size if mode == "query" else train_batch_size(model),
+    **train_kwargs,
+)
 
 latent = model.get_latent_representation()
 

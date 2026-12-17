@@ -220,6 +220,54 @@ Only with `--save_intermediates`:
 
 </details>
 
+## Stage `train_models`
+
+### Main results
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `models/`
+  - `celltypist/<name>.pkl`: the CellTypist model, for `--celltypist_model`.
+  - `scvi/<name>/model.pt`: the scVI model, for `--scvi_model` (reference mapping in
+    `qc_clustering`).
+  - `scanvi/<name>/model.pt`: the scANVI model, for `--scanvi_model`. The folder name is the model
+    name of the prediction columns (`scanvi:<name>`).
+  - `<name>_reference.h5ad` (with `scanvi` in `--train_methods`): the cells the published scANVI
+    model was trained on (all kept cells; the training split with `--train_final_on_all false`),
+    as prepared for training (raw counts in `X` and `layers["counts"]`, obs `label` and `batch`,
+    all genes), with the scANVI latent space (`obsm["X_scanvi"]`) and its predictions.
+  - `evaluation/<name>/<name>_label_counts.tsv`: cells per label in total, in the training and the test
+    set, whether the label was dropped (`--train_min_cells_per_label`), and the cells used after
+    `--train_max_cells_per_label`.
+  - `evaluation/<name>/<method>/` (`celltypist`, `scanvi`; with `--train_evaluate true`):
+    `<method>_metrics.tsv` (cells, accuracy, balanced accuracy, macro and weighted F1),
+    `<method>_per_label.tsv` (precision, recall, F1, support, cells predicted) and
+    `<method>_confusion.tsv` (true labels × predicted labels).
+- `report/<name>_train_models_report.html`: the training report (Quarto).
+
+`<name>` is `--train_model_name` (default `reference`). With `--train_final_on_all false` the
+models of the training split are the published models.
+
+</details>
+
+### Intermediate files
+
+<details markdown="1">
+<summary>Output files</summary>
+
+Only with `--save_intermediates`, under `models/intermediates/`:
+
+- `trainsplit/`: the prepared reference (all cells) and, with the evaluation, its training and
+  test split;
+- `celltypist/`: the CellTypist model of the training split (`<name>_eval.pkl`, when final models
+  are refit) and the predictions for the test cells;
+- `hvgs/`: the HVG subsets scVI was trained on;
+- `scvi/`, `scanvi/`: the latent spaces, the test-cell mapping, and the models of the training
+  split (`<name>_eval/model.pt`).
+
+</details>
+
 ## Pipeline information
 
 <details markdown="1">

@@ -1,0 +1,443 @@
+{
+    "--stage train_models -stub": {
+        "content": [
+            19,
+            {
+                "ADATA_ADD_CELLTYPIST_TEST": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_ADD_SCANVI_TEST": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_TRAINSPLIT": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scikit-learn": "stub",
+                    "scipy": "stub"
+                },
+                "CELLTYPIST_PREDICT_TEST": {
+                    "anndata": "stub",
+                    "celltypist": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "CELLTYPIST_TRAIN_EVAL": {
+                    "celltypist": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "scikit-learn": "stub"
+                },
+                "CELLTYPIST_TRAIN_FINAL": {
+                    "celltypist": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub",
+                    "scikit-learn": "stub"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "EVALUATE_CELLTYPIST": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scikit-learn": "stub"
+                },
+                "EVALUATE_SCANVI": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scikit-learn": "stub"
+                },
+                "REPORT_TRAIN_MODELS": {
+                    "matplotlib": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "quarto": "stub"
+                },
+                "SCANPY_HVGS": {
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "SCANVI_EVAL": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
+                "SCANVI_FINAL": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
+                "SCANVI_QUERY_TEST": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
+                "SCVITOOLS_SCVI": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "models",
+                "models/celltypist",
+                "models/celltypist/reference.pkl",
+                "models/evaluation",
+                "models/evaluation/reference",
+                "models/evaluation/reference/celltypist",
+                "models/evaluation/reference/celltypist/celltypist_confusion.tsv",
+                "models/evaluation/reference/celltypist/celltypist_metrics.tsv",
+                "models/evaluation/reference/celltypist/celltypist_per_label.tsv",
+                "models/evaluation/reference/reference_label_counts.tsv",
+                "models/evaluation/reference/scanvi",
+                "models/evaluation/reference/scanvi/scanvi_confusion.tsv",
+                "models/evaluation/reference/scanvi/scanvi_metrics.tsv",
+                "models/evaluation/reference/scanvi/scanvi_per_label.tsv",
+                "models/intermediates",
+                "models/intermediates/celltypist",
+                "models/intermediates/celltypist/reference_eval.pkl",
+                "models/intermediates/celltypist/reference_eval_celltypist_test.h5ad",
+                "models/intermediates/hvgs",
+                "models/intermediates/hvgs/reference_eval_hvg.h5ad",
+                "models/intermediates/hvgs/reference_hvg.h5ad",
+                "models/intermediates/scanvi",
+                "models/intermediates/scanvi/reference_eval",
+                "models/intermediates/scanvi/reference_eval/model.pt",
+                "models/intermediates/scanvi/reference_eval_scanvi.h5ad",
+                "models/intermediates/scanvi/reference_eval_scanvi_test.h5ad",
+                "models/intermediates/scanvi/reference_scanvi.h5ad",
+                "models/intermediates/scvi",
+                "models/intermediates/scvi/reference_eval",
+                "models/intermediates/scvi/reference_eval/model.pt",
+                "models/intermediates/scvi/reference_eval_scvi.h5ad",
+                "models/intermediates/scvi/reference_scvi.h5ad",
+                "models/intermediates/trainsplit",
+                "models/intermediates/trainsplit/reference_all.h5ad",
+                "models/intermediates/trainsplit/reference_test.h5ad",
+                "models/intermediates/trainsplit/reference_train.h5ad",
+                "models/reference_reference.h5ad",
+                "models/scanvi",
+                "models/scanvi/reference",
+                "models/scanvi/reference/model.pt",
+                "models/scvi",
+                "models/scvi/reference",
+                "models/scvi/reference/model.pt",
+                "pipeline_info",
+                "pipeline_info/train_models_software_mqc_versions.yml",
+                "report",
+                "report/reference_train_models_report.html"
+            ]
+        ],
+        "timestamp": "2026-12-17T18:17:11.937972",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "--stage train_models --train_final_on_all false -stub": {
+        "content": [
+            15,
+            [
+                "models",
+                "models/celltypist",
+                "models/celltypist/reference.pkl",
+                "models/evaluation",
+                "models/evaluation/reference",
+                "models/evaluation/reference/celltypist",
+                "models/evaluation/reference/celltypist/celltypist_confusion.tsv",
+                "models/evaluation/reference/celltypist/celltypist_metrics.tsv",
+                "models/evaluation/reference/celltypist/celltypist_per_label.tsv",
+                "models/evaluation/reference/reference_label_counts.tsv",
+                "models/evaluation/reference/scanvi",
+                "models/evaluation/reference/scanvi/scanvi_confusion.tsv",
+                "models/evaluation/reference/scanvi/scanvi_metrics.tsv",
+                "models/evaluation/reference/scanvi/scanvi_per_label.tsv",
+                "models/intermediates",
+                "models/intermediates/celltypist",
+                "models/intermediates/celltypist/reference_celltypist_test.h5ad",
+                "models/intermediates/hvgs",
+                "models/intermediates/hvgs/reference_hvg.h5ad",
+                "models/intermediates/scanvi",
+                "models/intermediates/scanvi/reference_scanvi.h5ad",
+                "models/intermediates/scanvi/reference_scanvi_test.h5ad",
+                "models/intermediates/scvi",
+                "models/intermediates/scvi/reference_scvi.h5ad",
+                "models/intermediates/trainsplit",
+                "models/intermediates/trainsplit/reference_all.h5ad",
+                "models/intermediates/trainsplit/reference_test.h5ad",
+                "models/intermediates/trainsplit/reference_train.h5ad",
+                "models/reference_reference.h5ad",
+                "models/scanvi",
+                "models/scanvi/reference",
+                "models/scanvi/reference/model.pt",
+                "models/scvi",
+                "models/scvi/reference",
+                "models/scvi/reference/model.pt",
+                "pipeline_info",
+                "pipeline_info/train_models_software_mqc_versions.yml",
+                "report",
+                "report/reference_train_models_report.html"
+            ]
+        ],
+        "timestamp": "2026-12-17T18:17:26.876281",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "--stage train_models --train_methods celltypist --train_evaluate false": {
+        "content": [
+            5,
+            {
+                "ADATA_TRAINSPLIT": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scikit-learn": "1.7.1",
+                    "scipy": "1.16.1"
+                },
+                "CELLTYPIST_TRAIN_FINAL": {
+                    "celltypist": "1.6.3",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scikit-learn": "1.7.1"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "REPORT_TRAIN_MODELS": {
+                    "matplotlib": "3.10.5",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "quarto": "1.9.38"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "models",
+                "models/celltypist",
+                "models/celltypist/pbmc.pkl",
+                "models/evaluation",
+                "models/evaluation/pbmc",
+                "models/evaluation/pbmc/pbmc_label_counts.tsv",
+                "pipeline_info",
+                "pipeline_info/train_models_software_mqc_versions.yml",
+                "report",
+                "report/pbmc_train_models_report.html"
+            ]
+        ],
+        "timestamp": "2026-12-17T19:45:21.329262",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "--stage train_models": {
+        "content": [
+            19,
+            {
+                "ADATA_ADD_CELLTYPIST_TEST": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_ADD_SCANVI_TEST": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_TRAINSPLIT": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scikit-learn": "1.7.1",
+                    "scipy": "1.16.1"
+                },
+                "CELLTYPIST_PREDICT_TEST": {
+                    "anndata": "0.12.2",
+                    "celltypist": "1.6.3",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "CELLTYPIST_TRAIN_EVAL": {
+                    "celltypist": "1.6.3",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scikit-learn": "1.7.1"
+                },
+                "CELLTYPIST_TRAIN_FINAL": {
+                    "celltypist": "1.6.3",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scikit-learn": "1.7.1"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "EVALUATE_CELLTYPIST": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scikit-learn": "1.7.1"
+                },
+                "EVALUATE_SCANVI": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scikit-learn": "1.7.1"
+                },
+                "REPORT_TRAIN_MODELS": {
+                    "matplotlib": "3.10.5",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "quarto": "1.9.38"
+                },
+                "SCANPY_HVGS": {
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "SCANVI_EVAL": {
+                    "anndata": "0.12.1",
+                    "pandas": "2.3.1",
+                    "python": "3.13.5",
+                    "scvi-tools": "1.3.3",
+                    "torch": "2.7.1"
+                },
+                "SCANVI_FINAL": {
+                    "anndata": "0.12.1",
+                    "pandas": "2.3.1",
+                    "python": "3.13.5",
+                    "scvi-tools": "1.3.3",
+                    "torch": "2.7.1"
+                },
+                "SCANVI_QUERY_TEST": {
+                    "anndata": "0.12.1",
+                    "pandas": "2.3.1",
+                    "python": "3.13.5",
+                    "scvi-tools": "1.3.3",
+                    "torch": "2.7.1"
+                },
+                "SCVITOOLS_SCVI": {
+                    "anndata": "0.12.1",
+                    "pandas": "2.3.1",
+                    "python": "3.13.5",
+                    "scvi-tools": "1.3.3",
+                    "torch": "2.7.1"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            "reference_label_counts.tsv:md5,8f67e5067bca795d37c810bb5d79fa69",
+            [
+                "models",
+                "models/celltypist",
+                "models/celltypist/reference.pkl",
+                "models/evaluation",
+                "models/evaluation/reference",
+                "models/evaluation/reference/celltypist",
+                "models/evaluation/reference/celltypist/celltypist_confusion.tsv",
+                "models/evaluation/reference/celltypist/celltypist_metrics.tsv",
+                "models/evaluation/reference/celltypist/celltypist_per_label.tsv",
+                "models/evaluation/reference/reference_label_counts.tsv",
+                "models/evaluation/reference/scanvi",
+                "models/evaluation/reference/scanvi/scanvi_confusion.tsv",
+                "models/evaluation/reference/scanvi/scanvi_metrics.tsv",
+                "models/evaluation/reference/scanvi/scanvi_per_label.tsv",
+                "models/intermediates",
+                "models/intermediates/celltypist",
+                "models/intermediates/celltypist/reference_eval.pkl",
+                "models/intermediates/celltypist/reference_eval_celltypist_test.h5ad",
+                "models/intermediates/hvgs",
+                "models/intermediates/hvgs/reference_eval_hvg.h5ad",
+                "models/intermediates/hvgs/reference_hvg.h5ad",
+                "models/intermediates/scanvi",
+                "models/intermediates/scanvi/reference_eval",
+                "models/intermediates/scanvi/reference_eval/model.pt",
+                "models/intermediates/scanvi/reference_eval_scanvi.h5ad",
+                "models/intermediates/scanvi/reference_eval_scanvi_test.h5ad",
+                "models/intermediates/scanvi/reference_scanvi.h5ad",
+                "models/intermediates/scvi",
+                "models/intermediates/scvi/reference_eval",
+                "models/intermediates/scvi/reference_eval/model.pt",
+                "models/intermediates/scvi/reference_eval_scvi.h5ad",
+                "models/intermediates/scvi/reference_scvi.h5ad",
+                "models/intermediates/trainsplit",
+                "models/intermediates/trainsplit/reference_all.h5ad",
+                "models/intermediates/trainsplit/reference_test.h5ad",
+                "models/intermediates/trainsplit/reference_train.h5ad",
+                "models/reference_reference.h5ad",
+                "models/scanvi",
+                "models/scanvi/reference",
+                "models/scanvi/reference/model.pt",
+                "models/scvi",
+                "models/scvi/reference",
+                "models/scvi/reference/model.pt",
+                "pipeline_info",
+                "pipeline_info/train_models_software_mqc_versions.yml",
+                "report",
+                "report/reference_train_models_report.html"
+            ]
+        ],
+        "timestamp": "2026-12-17T19:44:41.591679",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

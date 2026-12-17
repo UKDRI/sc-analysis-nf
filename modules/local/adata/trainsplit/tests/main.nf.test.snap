@@ -1,0 +1,120 @@
+{
+    "counts unset: layers['counts'], stratified split - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "reference",
+                            "name": "reference"
+                        },
+                        "reference_all.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    [
+                        {
+                            "id": "reference",
+                            "name": "reference"
+                        },
+                        "reference_train.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "2": [
+                    [
+                        {
+                            "id": "reference",
+                            "name": "reference"
+                        },
+                        "reference_test.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "3": [
+                    [
+                        {
+                            "id": "reference",
+                            "name": "reference"
+                        },
+                        "reference_label_counts.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "4": [
+                    "versions.yml:md5,fdd2a3cb2fe5a88a2e9e0863c18815ca"
+                ],
+                "all": [
+                    [
+                        {
+                            "id": "reference",
+                            "name": "reference"
+                        },
+                        "reference_all.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "label_counts": [
+                    [
+                        {
+                            "id": "reference",
+                            "name": "reference"
+                        },
+                        "reference_label_counts.tsv:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "test": [
+                    [
+                        {
+                            "id": "reference",
+                            "name": "reference"
+                        },
+                        "reference_test.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "train": [
+                    [
+                        {
+                            "id": "reference",
+                            "name": "reference"
+                        },
+                        "reference_train.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,fdd2a3cb2fe5a88a2e9e0863c18815ca"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-17T17:41:55.81134",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "counts unset: layers['counts'], stratified split": {
+        "content": [
+            [
+                "reference_all.h5ad"
+            ],
+            [
+                "reference_train.h5ad"
+            ],
+            [
+                "reference_test.h5ad"
+            ],
+            "reference_label_counts.tsv:md5,8f67e5067bca795d37c810bb5d79fa69",
+            {
+                "ADATA_TRAINSPLIT": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scikit-learn": "1.7.1",
+                    "scipy": "1.16.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-17T17:41:24.883935",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}
