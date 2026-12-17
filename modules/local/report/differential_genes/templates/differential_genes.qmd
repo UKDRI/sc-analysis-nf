@@ -817,9 +817,12 @@ else:
     table_index = 0
 
     for group_index, (group, rows) in enumerate(statuses.groupby('group', sort=True)):
+        # Pandoc heading attribute '{#id}', built by concatenation: a doubled brace in an
+        # f-string is flagged by the template_strings check of nf-core pipelines lint
+        anchor_attr = "{#" + group_anchor(group_index, group) + "}"
         print(
             f"\n### <font color='green'>{esc(group_label)} = {esc(group)}"
-            f"</font> {{#{group_anchor(group_index, group)}}}\n"
+            f"</font> {anchor_attr}\n"
         )
 
         # Up/down counts first, so the outcome of every contrast of this group, skipped

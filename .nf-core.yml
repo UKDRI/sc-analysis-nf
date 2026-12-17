@@ -17,6 +17,12 @@ lint:
     # nf-core-only CI workflows, removed (DESIGN.md §10)
     - .github/workflows/branch.yml
     - .github/workflows/pr-comment.yml
+    # no AWS test workflows (DESIGN.md §10)
+    - .github/workflows/awstest.yml
+    - .github/workflows/awsfulltest.yml
+    # no iGenomes (template.skip_features: igenomes)
+    - conf/igenomes.config
+    - conf/igenomes_ignored.config
     # one pipeline test per stage (tests/<stage>.nf.test), no full-size test
     - conf/test_full.config
     - tests/default.nf.test
