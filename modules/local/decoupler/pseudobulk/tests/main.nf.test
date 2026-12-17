@@ -14,6 +14,9 @@ nextflow_process {
     // condition, batch (numeric, 1 or 2 per sample), qc_flag (per sample), donor_id (int64 per sample),
     // cell_cycle (per cell); integer
     // counts in layers['counts']. differential_genes_noninteger.h5ad: its T cells, the counts scaled by 0.93.
+    // differential_genes_separator_clash.h5ad: 5 T cells and 5 B cells per sample, obs lineage ('A' / 'A___B')
+    // and subtype ('B___C' / 'C'), both joined to 'A___B___C' with '___'; obs donor 'd1' (ctrl_1), 'd1___B'
+    // (ctrl_2), the sample otherwise, so that 'd1' in 'B___C' and 'd1___B' in 'C' are both 'd1___B___C'.
 
     test("integer counts") {
 
@@ -23,6 +26,7 @@ nextflow_process {
                 input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
                 input[1] = 'sample'
                 input[2] = 'cell_type,condition,batch'
+                input[3] = '___'
                 """
             }
         }
@@ -42,6 +46,11 @@ nextflow_process {
                 { assert !('cell_cycle' in adata.obs.colnames) },
                 // the numeric batch keeps its dtype
                 { assert adata.obs.get('batch').data.every { value -> value instanceof Number } },
+                // genes keep the input order
+                { assert (adata.var.rownames as List) == (1..8).collect { i -> String.format('DEUP%02d', i) } + (1..4).collect { i -> String.format('DEDN%02d', i) } + ['NA'] + (1..187).collect { i -> String.format('GENE%03d', i) } },
+                // the sums: every count once (210926 in layers['counts'] of the input), 9539 in ctrl_1's T cells
+                { assert (adata.obs.get('psbulk_counts').data as List).sum() == 210926 },
+                { assert adata.obs.get('psbulk_counts').data[(adata.obs.rownames as List).indexOf('ctrl_1___T cell___control___1')] == 9539 },
                 { assert !taskErr.contains('WARNING: DECOUPLER_PSEUDOBULK') },
                 { assert snapshot(
                     file(process.out.h5ad[0][1]).name,
@@ -59,6 +68,7 @@ nextflow_process {
                 input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_noninteger.h5ad", checkIfExists: true) ])
                 input[1] = 'sample'
                 input[2] = 'cell_type,condition'
+                input[3] = '___'
                 """
             }
         }
@@ -74,6 +84,32 @@ nextflow_process {
         }
     }
 
+    test("float32 counts summed without loss") {
+
+        // tests/float32_counts.h5ad (tests/make_float32_counts.py): float32 counts, 3 cells of s1
+        // with 9,999,999 counts each (exact in float32), whose sum 29,999,997 a float32 sum would round
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${moduleDir}/tests/float32_counts.h5ad", checkIfExists: true) ])
+                input[1] = 'sample'
+                input[2] = 'cell_type'
+                input[3] = '___'
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert (adata.obs.rownames as List) == ['s1___T cell', 's2___T cell'] },
+                { assert adata.obs.get('psbulk_counts').data[0] == 29999997 },
+                { assert adata.obs.get('psbulk_counts').data[1] == 10000000 }
+            )
+        }
+    }
+
     test("numeric sample ids") {
 
         // obs donor_id: int64, 101 to 108
@@ -83,6 +119,7 @@ nextflow_process {
                 input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
                 input[1] = 'donor_id'
                 input[2] = 'cell_type'
+                input[3] = '___'
                 """
             }
         }
@@ -106,6 +143,7 @@ nextflow_process {
                 input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
                 input[1] = 'sample'
                 input[2] = 'cell_type,genotype'
+                input[3] = '___'
                 """
             }
         }
@@ -114,6 +152,74 @@ nextflow_process {
             assertAll(
                 { assert process.failed },
                 { assert process.stderr.any { line -> line.contains("ValueError: Missing required obs columns: ['genotype']") } }
+            )
+        }
+    }
+
+    test("non-default separator") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_separator_clash.h5ad", checkIfExists: true) ])
+                input[1] = 'sample'
+                input[2] = 'lineage,subtype'
+                input[3] = '-'
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                // 8 samples x 2 labels
+                { assert adata.n_obs == 16 },
+                { assert adata.obs.rownames.contains('ctrl_1-A-B___C') },
+                { assert adata.obs.rownames.contains('ctrl_1-A___B-C') },
+                { assert (adata.obs.get('pseudobulk_label').data as Set) == ['A-B___C', 'A___B-C'] as Set }
+            )
+        }
+    }
+
+    test("group values containing the separator") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_separator_clash.h5ad", checkIfExists: true) ])
+                input[1] = 'sample'
+                input[2] = 'lineage,subtype'
+                input[3] = '___'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: Different combinations of the group columns lineage, subtype give the same pseudobulk label when joined with the separator '___' (a value contains it, or starts or ends with part of it): 'A___B___C' from (lineage='A', subtype='B___C') and (lineage='A___B', subtype='C'). Choose another --diffgenes_group_sep") } }
+            )
+        }
+    }
+
+    test("sample ids containing the separator") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_separator_clash.h5ad", checkIfExists: true) ])
+                input[1] = 'donor'
+                input[2] = 'subtype'
+                input[3] = '___'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: Different samples (donor) and pseudobulk labels give the same profile name when joined with the separator '___' (a sample id contains it, or starts or ends with part of it): 'd1___B___C' from (sample 'd1', label 'B___C') and (sample 'd1___B', label 'C'). Choose another --diffgenes_group_sep") } }
             )
         }
     }
@@ -128,6 +234,7 @@ nextflow_process {
                 input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
                 input[1] = 'sample'
                 input[2] = 'cell_type,condition,batch'
+                input[3] = '___'
                 """
             }
         }

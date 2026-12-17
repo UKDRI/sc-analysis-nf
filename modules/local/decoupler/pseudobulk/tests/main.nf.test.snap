@@ -6,13 +6,12 @@
                 "DECOUPLER_PSEUDOBULK": {
                     "anndata": "0.12.2",
                     "decoupler": "2.1.1",
-                    "h5py": "3.13.0",
                     "pandas": "2.3.2",
                     "python": "3.11.11"
                 }
             }
         ],
-        "timestamp": "2026-12-16T20:17:06.188848",
+        "timestamp": "2026-12-17T12:03:03.872065",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"
@@ -30,7 +29,7 @@
                     ]
                 ],
                 "1": [
-                    "versions.yml:md5,aab2f5446656b4ab3d52145d2daa2b9e"
+                    "versions.yml:md5,44bbce9847f58bd6dae06f458debf5ca"
                 ],
                 "h5ad": [
                     [
@@ -41,11 +40,11 @@
                     ]
                 ],
                 "versions": [
-                    "versions.yml:md5,aab2f5446656b4ab3d52145d2daa2b9e"
+                    "versions.yml:md5,44bbce9847f58bd6dae06f458debf5ca"
                 ]
             }
         ],
-        "timestamp": "2026-12-16T20:17:58.263714",
+        "timestamp": "2026-12-17T12:05:27.814001",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.7"

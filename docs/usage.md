@@ -772,7 +772,11 @@ These stop the run before any fit, with a message naming the problem:
   `variable` anywhere in the object, an exclude column that varies within a sample, or a variable
   or blocking column that varies within a sample × group;
 - a separator (`--diffgenes_group_sep`, `--diffgenes_contrast_sep`) inside a file-safe group value
-  or contrast id, or two contrast ids that give the same file-safe name (e.g. `a-b` and `a_b`).
+  or contrast id, or two contrast ids that give the same file-safe name (e.g. `a-b` and `a_b`);
+- (at the pseudobulk step) a value of the group, variable or blocking columns, or a sample id,
+  that makes two pseudobulk labels or profile names equal, joined with `--diffgenes_group_sep` or
+  with the `_` decoupler uses internally (e.g. samples `ctrl` and `ctrl_1` with groups `1_Oligo`
+  and `Oligo`).
 
 A group × contrast that cannot be fitted is **skipped**, with a warning and the reason in the
 report:
@@ -792,29 +796,31 @@ DESeq2, with a warning.
 
 ### Parameters
 
-| Parameter                            | Default | Description                                                                         |
-| ------------------------------------ | ------- | ----------------------------------------------------------------------------------- |
-| `--diffgenes_contrasts`              | —       | Contrasts file (required)                                                           |
-| `--diffgenes_group_col`              | —       | `obs` column with the groups (clusters or cell types) to test within (required)     |
-| `--diffgenes_sample_col`             | —       | `obs` column with the biological sample (required)                                  |
-| `--diffgenes_min_counts`             | `1000`  | Minimum counts of a pseudobulk profile                                              |
-| `--diffgenes_min_cells`              | `10`    | Minimum cells of a pseudobulk profile                                               |
-| `--diffgenes_min_samples`            | `2`     | Minimum samples on each side of a contrast                                          |
-| `--diffgenes_markers_n_top`          | `100`   | Genes per set in the marker gene JSON                                               |
-| `--diffgenes_markers_thr_adj_pvalue` | `0.05`  | Largest adjusted p-value of a gene in the JSON                                      |
-| `--diffgenes_markers_min_logfc`      | `0`     | Smallest absolute log2 fold change of a gene in the JSON                            |
-| `--diffgenes_report_padj`            | `0.05`  | Largest adjusted p-value of a significant gene in the report                        |
-| `--diffgenes_report_min_logfc`       | `1.0`   | Smallest absolute log2 fold change of a significant gene in the report              |
-| `--diffgenes_group_sep`              | `___`   | Separator before the group in the result file names                                 |
-| `--diffgenes_contrast_sep`           | `---`   | Separator before the contrast in the result file names                              |
-| `--markers_sep`                      | `--`    | Separator in the JSON's set ids (`genes<sep><contrast><sep><group><sep><up\|down>`) |
-| `--report_table_row_limit`           | `250`   | Rows per table in the report                                                        |
+| Parameter                            | Default | Description                                                                              |
+| ------------------------------------ | ------- | ---------------------------------------------------------------------------------------- |
+| `--diffgenes_contrasts`              | —       | Contrasts file (required)                                                                |
+| `--diffgenes_group_col`              | —       | `obs` column with the groups (clusters or cell types) to test within (required)          |
+| `--diffgenes_sample_col`             | —       | `obs` column with the biological sample (required)                                       |
+| `--diffgenes_min_counts`             | `1000`  | Minimum counts of a pseudobulk profile                                                   |
+| `--diffgenes_min_cells`              | `10`    | Minimum cells of a pseudobulk profile                                                    |
+| `--diffgenes_min_samples`            | `2`     | Minimum samples on each side of a contrast                                               |
+| `--diffgenes_markers_n_top`          | `100`   | Genes per set in the marker gene JSON                                                    |
+| `--diffgenes_markers_thr_adj_pvalue` | `0.05`  | Largest adjusted p-value of a gene in the JSON                                           |
+| `--diffgenes_markers_min_logfc`      | `0`     | Smallest absolute log2 fold change of a gene in the JSON                                 |
+| `--diffgenes_report_padj`            | `0.05`  | Largest adjusted p-value of a significant gene in the report                             |
+| `--diffgenes_report_min_logfc`       | `1.0`   | Smallest absolute log2 fold change of a significant gene in the report                   |
+| `--diffgenes_group_sep`              | `___`   | Separator before the group in the result file names, and in the pseudobulk profile names |
+| `--diffgenes_contrast_sep`           | `---`   | Separator before the contrast in the result file names                                   |
+| `--markers_sep`                      | `--`    | Separator in the JSON's set ids (`genes<sep><contrast><sep><group><sep><up\|down>`)      |
+| `--report_table_row_limit`           | `250`   | Rows per table in the report                                                             |
 
 The result tables are named `<name><group_sep><group><contrast_sep><contrast>.tsv`, with the group
 value and contrast id made file-safe (characters other than letters, digits and `_` become `_`,
 and runs of `_` become one, e.g. `B - naive` → `B_naive`),
 e.g. `differential_genes___T_cell---treated_vs_control.tsv`. Change a separator if a group value or
-contrast id contains it.
+contrast id contains it. `--diffgenes_group_sep` also joins the sample and the values of the group,
+variable and blocking columns into the pseudobulk profile names
+(`<sample><group_sep><group><group_sep><variable>…`).
 
 The log2 fold changes are DESeq2's maximum-likelihood estimates (not shrunken), as in the fork.
 
@@ -844,6 +850,10 @@ plot and searchable tables of the genes up and down in each contrast.
   `<name>___<group>---<contrast>.tsv` (the fork: `<name>_<group>_<contrast>.tsv`, ambiguous).
 - Numeric and boolean contrast levels are accepted (the fork refused them); a variable or blocking
   column that varies within a sample stops the run (the fork split the samples silently).
+- The pseudobulk profile names are joined with `--diffgenes_group_sep`, and names that clash stop
+  the run (the fork: `___` fixed, and a clash merged profiles or failed with an unclear error).
+- The genes in the result tables keep the order of the input object (the fork: decoupler's
+  shuffled order); the values are the same. The pseudobulk step leaves `X` on disk (backed mode).
 - The stage collects the software versions of every process
   (`pipeline_info/differential_genes_software_mqc_versions.yml`) and sends the completion email.
 

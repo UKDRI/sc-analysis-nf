@@ -32,6 +32,7 @@ nextflow_process {
                     input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
                     input[1] = 'sample'
                     input[2] = 'cell_type,condition,batch,qc_flag,site,female,treated_code,donor_id,pool,responder'
+                    input[3] = '___'
                     """
                 }
             }
@@ -161,6 +162,7 @@ nextflow_process {
                     input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_small.h5ad", checkIfExists: true) ])
                     input[1] = 'sample'
                     input[2] = 'cell_type,condition'
+                    input[3] = '___'
                     """
                 }
             }
@@ -218,6 +220,7 @@ nextflow_process {
                     input[0] = channel.of([ [ id: 'differential_genes' ], file("${projectDir}/tests/data/h5ad/differential_genes_noninteger.h5ad", checkIfExists: true) ])
                     input[1] = 'sample'
                     input[2] = 'cell_type,condition'
+                    input[3] = '___'
                     """
                 }
             }

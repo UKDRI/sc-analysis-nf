@@ -32,7 +32,7 @@ workflow DIFFERENTIAL_GENES {
     contrasts              //    list: the contrasts, maps [id:, variable:, reference:, target:, blocking:, exclude_samples_col:, exclude_samples_values:] (differentialGenesContrasts), '' for an empty cell
     group_col              //  string: obs column with the groups each contrast is tested within
     sample_col             //  string: obs column with the biological samples
-    group_sep              //  string: separator between the result name and the group in the DESeq2 file names (--diffgenes_group_sep), checked against the file-safe group names and contrast ids; the names themselves are built from the same parameter in the ext.prefix of PYDESEQ2_DIFFERENTIAL_GENES
+    group_sep              //  string: separator between the result name and the group in the DESeq2 file names and between the group-column values in the pseudobulk profile labels and names (--diffgenes_group_sep), checked against the file-safe group names and contrast ids; the names themselves are built from the same parameter in the ext.prefix of PYDESEQ2_DIFFERENTIAL_GENES
     contrast_sep           //  string: separator between the group and the contrast in the DESeq2 file names (--diffgenes_contrast_sep), checked against the file-safe group names and contrast ids; the names themselves are built from the same parameter in the ext.prefix of PYDESEQ2_DIFFERENTIAL_GENES
     min_counts             // integer: smallest number of counts of a pseudobulk profile
     min_cells              // integer: smallest number of cells of a pseudobulk profile
@@ -79,9 +79,9 @@ workflow DIFFERENTIAL_GENES {
 
     //
     // MODULE: pseudobulk profiles, the counts summed per sample within each combination of the
-    // group columns
+    // group columns; group_sep joins the group-column values in the profile labels and names
     //
-    pseudobulk = DECOUPLER_PSEUDOBULK(checked.h5ad, sample_col, group_cols)
+    pseudobulk = DECOUPLER_PSEUDOBULK(checked.h5ad, sample_col, group_cols, group_sep)
     ch_versions = ch_versions.mix(pseudobulk.versions)
 
     //

@@ -68,7 +68,8 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   `--diffgenes_contrasts` (decoupler pseudobulk, PyDESeq2 Wald test), with an input and contrasts
   check first; one DESeq2 table per group × contrast
   (`differential_genes/deseq2/<group>/<name>___<group>---<contrast>.tsv`,
-  `--diffgenes_group_sep`, `--diffgenes_contrast_sep`), the marker gene JSON
+  `--diffgenes_group_sep`, also used in the pseudobulk profile names, `--diffgenes_contrast_sep`),
+  the marker gene JSON
   (`[<project_name>_]differential_genes_markers.json.gz`) and the differential genes report
   (`report/[<project_name>_]differential_genes_report.html`, `--diffgenes_report_padj`,
   `--diffgenes_report_min_logfc`). With its own flowchart in `docs/usage.md`.
@@ -180,7 +181,8 @@ Compared with the fork (details in `DESIGN.md` §5.3):
   report and the JSON use the original group values; the JSON is
   `[<project_name>_]differential_genes_markers.json.gz`. Numeric and boolean contrast levels are
   accepted; a variable or blocking column that varies within a sample stops the run (the fork
-  split samples into pseudo-replicates).
+  split samples into pseudo-replicates). The genes in the result tables keep the input order
+  (the fork: decoupler's shuffled order).
 
 Planned rename, added with the stage that uses it: `--train_name` → `--train_model_name`.
 

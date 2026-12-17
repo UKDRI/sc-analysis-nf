@@ -26,7 +26,6 @@
                 "DECOUPLER_PSEUDOBULK": {
                     "anndata": "0.12.2",
                     "decoupler": "2.1.1",
-                    "h5py": "3.13.0",
                     "pandas": "2.3.2",
                     "python": "3.11.11"
                 },
@@ -111,7 +110,6 @@
                 "DECOUPLER_PSEUDOBULK": {
                     "anndata": "stub",
                     "decoupler": "stub",
-                    "h5py": "stub",
                     "pandas": "stub",
                     "python": "stub"
                 },

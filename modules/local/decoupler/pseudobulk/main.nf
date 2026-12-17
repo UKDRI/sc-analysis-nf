@@ -7,13 +7,17 @@ process DECOUPLER_PSEUDOBULK {
     container "docker.io/gcfntnu/scanpy@sha256:a97059ba131a56b9c0e7b8ddaf41fd7d4d781d0ebb2bd04759d7afc7973c0e44"
 
     input:
-    // The checked stage input; only obs, var and layers['counts'] are read
+    // The checked stage input, opened backed: X stays on disk and is not read; obs, var and the
+    // layers (the sums come from layers['counts']), obsm, obsp and uns are loaded into memory
     tuple val(meta), path(h5ad, arity: 1)
     // obs column with the biological samples (--diffgenes_sample_col)
     val(sample_col)
     // obs columns the counts are summed within, comma-separated: the group column and every
     // contrast's variable and blocking columns
     val(group_cols)
+    // Separator of the group values in the pseudobulk labels and of the sample and label in the
+    // profile names (--diffgenes_group_sep)
+    val(separator)
 
     output:
     tuple val(meta), path("${prefix}.h5ad"), emit: h5ad
@@ -32,7 +36,6 @@ process DECOUPLER_PSEUDOBULK {
         python: stub
         anndata: stub
         decoupler: stub
-        h5py: stub
         pandas: stub
     END_VERSIONS
     """

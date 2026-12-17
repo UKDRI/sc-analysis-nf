@@ -26,9 +26,11 @@ process PYDESEQ2_DIFFERENTIAL_GENES {
     path "versions.yml"                          , emit: versions
 
     script:
-    // The template gets the contrast and the output names as base64-encoded JSON, so that no contrast
-    // value is pasted into the script's text
     prefix = task.ext.prefix ?: "${meta.id}_${meta.group_file}_${meta.contrast_file}"
+    // The contrast map as base64-encoded JSON: base64 holds only letters, digits, '+', '/' and '=', so
+    // no contrast value is pasted into the script's text. Only the template reads it; nextflow lint
+    // does not report a variable whose name starts with '_' as unused
+    _contrast_b64 = groovy.json.JsonOutput.toJson(contrast).getBytes('UTF-8').encodeBase64().toString()
     template('deseq2_differential_genes.py')
 
     stub:

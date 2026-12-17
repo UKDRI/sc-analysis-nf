@@ -2,10 +2,13 @@ name: "decoupler_pseudobulk"
 description: |
   Pseudobulk profiles: the raw counts (layers['counts']) summed per sample within each combination of
   the group columns, with decoupler's pseudobulk (mode 'sum'). Profiles are named
-  '<sample>___<group values joined by ___>'; obs keeps the columns constant within a profile (numeric
-  ones with their input dtype) plus psbulk_cells and psbulk_counts. Reads only obs, var and
-  layers['counts']. The sample ids are used as text (numeric ones work too). Non-integer counts (e.g.
-  decontX-corrected) are summed as they are, with a warning.
+  '<sample><separator><group values joined by the separator>'; obs keeps the columns constant within a
+  profile (numeric ones with their input dtype) plus psbulk_cells and psbulk_counts. The input is
+  opened backed, so X is not read; genes keep the input order and float counts are summed in float64.
+  The sample ids are used as text (numeric ones work too). Fails when two group combinations get the
+  same label, or two profiles the same name ('<sample><separator><label>', or decoupler's internal
+  '<sample>_<label>'), because a value contains the separator or starts or ends with part of it.
+  Non-integer counts (e.g. decontX-corrected) are summed as they are, with a warning.
 keywords:
   - pseudobulk
   - decoupler
@@ -38,6 +41,11 @@ input:
       description: |
         obs columns the counts are summed within, comma-separated: the group column and every
         contrast's variable and blocking columns
+  - separator:
+      type: string
+      description: |
+        Separator of the group values in the pseudobulk labels and of the sample and label in the
+        profile names (--diffgenes_group_sep, default '___')
 output:
   h5ad:
     - - meta:

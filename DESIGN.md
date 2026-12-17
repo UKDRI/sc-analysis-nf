@@ -131,7 +131,9 @@ special stages may be added.
   become `_`, runs of `_` one (user decision 2026-12-17); the separators are `--diffgenes_group_sep`,
   default `___`, and `--diffgenes_contrast_sep`, default `---`, so names from different groups and
   contrasts cannot collide; a separator found in a file-safe group or contrast name stops the run,
-  user decision 2026-12-17), the markers JSON `[<project_name>_]differential_genes_markers.json.gz` (set ids and
+  user decision 2026-12-17; `--diffgenes_group_sep` also joins the group-column values in the
+  pseudobulk profile labels and names, and a value that makes two labels or names equal stops the
+  pseudobulk step, user decision 2026-12-17), the markers JSON `[<project_name>_]differential_genes_markers.json.gz` (set ids and
   descriptions with the original group values) and the report; the pseudobulk objects are
   intermediates. A fit that cannot run is skipped with a recorded reason (§9); no combined table.
 - **Adding a special stage**: a `workflows/<stage>.nf`, a branch in `main.nf`, its parameter

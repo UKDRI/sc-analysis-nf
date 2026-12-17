@@ -46,6 +46,15 @@ differential_genes_odd_groups.h5ad: the first 10 cells of every sample in 'T cel
 differential_genes_small.h5ad (160 cells), obs 'cell_type' renamed to '-1' and '(Unassigned)', whose
 file-safe names ('_1', '_Unassigned_') start with '_' (valid next to the default separators).
 
+differential_genes_separator_clash.h5ad: the first 5 cells of every sample in 'T cell' and 'B cell' of
+differential_genes_small.h5ad (80 cells), with values that contain the default pseudobulk separator
+'___' (modules/local/decoupler/pseudobulk):
+- obs 'lineage' ('A' in T cells, 'A___B' in B cells) and 'subtype' ('B___C' in T cells, 'C' in B
+  cells): both combinations are joined to 'A___B___C' with '___', but not with '-';
+- obs 'donor' (per sample): 'd1' for ctrl_1, 'd1___B' for ctrl_2, the sample otherwise: with the
+  group column subtype, the profiles of d1 in 'B___C' and of d1___B in 'C' are both named
+  'd1___B___C' with '___'.
+
 Contrasts files (tests/data/differential_genes/, columns of assets/schema_contrasts.json):
 - contrasts.tsv: the four contrasts below in one file (the pipeline test);
 - contrasts_plain.tsv: treated vs control (condition);
@@ -231,6 +240,17 @@ def write_contrasts(name: str, rows: list[list[str]]) -> None:
     (CONTRASTS_DIR / f"contrasts{name}.tsv").write_text("\n".join(lines) + "\n")
 
 
+def write_separator_clash(adata: ad.AnnData) -> None:
+    obs = adata.obs
+    first = obs[obs["cell_type"].isin(["T cell", "B cell"])].groupby(["sample", "cell_type"], observed=True).head(5).index
+    clash = adata[first].copy()
+    tcell = (clash.obs["cell_type"] == "T cell").to_numpy()
+    clash.obs["lineage"] = pd.Categorical(np.where(tcell, "A", "A___B"))
+    clash.obs["subtype"] = pd.Categorical(np.where(tcell, "B___C", "C"))
+    clash.obs["donor"] = pd.Categorical(clash.obs["sample"].astype(str).replace({"ctrl_1": "d1", "ctrl_2": "d1___B"}))
+    clash.write_h5ad(H5AD_DIR / "differential_genes_separator_clash.h5ad", compression="gzip")
+
+
 def main() -> None:
     rng = np.random.default_rng(SEED)
     adata = make_adata(rng)
@@ -254,6 +274,8 @@ def main() -> None:
     odd = adata[first].copy()
     odd.obs["cell_type"] = pd.Categorical(odd.obs["cell_type"].astype(str).map({"T cell": "-1", "B cell": "(Unassigned)"}))
     odd.write_h5ad(H5AD_DIR / "differential_genes_odd_groups.h5ad", compression="gzip")
+
+    write_separator_clash(adata)
 
     CONTRASTS_DIR.mkdir(parents=True, exist_ok=True)
     write_contrasts("", list(CONTRASTS.values()))

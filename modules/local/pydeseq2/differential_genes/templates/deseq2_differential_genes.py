@@ -47,19 +47,15 @@ from pydeseq2.default_inference import DefaultInference
 from pydeseq2.ds import DeseqStats
 
 adata = ad.read_h5ad("${h5ad}")
+prefix = "${prefix}"
 group_col = "${group_col}"
 min_samples = int("${min_samples}")
 n_cpus = int("${task.cpus}")
-
-# The contrast and the output names, as base64-encoded JSON built by the Groovy expression below when
-# Nextflow renders this template: base64 holds only letters, digits, '+', '/' and '=', so no contrast
-# value is pasted into this script's text
-payload = json.loads(base64.b64decode(
-    "${groovy.json.JsonOutput.toJson([contrast: contrast, results: prefix + '.tsv', status: prefix + '.status.tsv']).getBytes('UTF-8').encodeBase64()}"
-).decode("utf-8"))
-contrast = payload["contrast"]
-results_name = payload["results"]
-status_name = payload["status"]
+# The contrast map, as base64-encoded JSON (_contrast_b64 in main.nf), so that no contrast value is
+# pasted into this script's text
+contrast = json.loads(base64.b64decode("${_contrast_b64}").decode("utf-8"))
+results_name = f"{prefix}.tsv"
+status_name = f"{prefix}.status.tsv"
 
 contrast_id = str(contrast["id"])
 variable = str(contrast["variable"])
