@@ -1,0 +1,485 @@
+---
+title: '<font color=''green''><b><u>sc-analysis-nf: model training report</u></b></font>'
+jupyter: python3
+execute:
+  echo: false
+  warning: false
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    embed-resources: true
+---
+
+```{python}
+#| tags: [parameters]
+
+# Set by REPORT_TRAIN_MODELS (quarto render -P, every value a quoted YAML string); the defaults
+# here only serve a manual render
+# label, n_total, n_train, n_test, dropped, n_train_used, n_all_used (ADATA_TRAINSPLIT)
+LABEL_COUNTS = "label_counts.tsv"
+# <method>_metrics.tsv, <method>_per_label.tsv and <method>_confusion.tsv (CELLTYPES_EVALUATE);
+# empty without the evaluation (--train_evaluate false)
+EVALUATION_DIR = "evaluation"
+# The name of the models (--train_model_name)
+MODEL_NAME = "reference"
+# The methods trained, comma-separated (--train_methods: celltypist, scanvi)
+METHODS = "celltypist,scanvi"
+# Whether a test set was held out and evaluated (--train_evaluate)
+EVALUATE = "true"
+# Whether the published models were refit on all cells (--train_final_on_all; always true without the
+# evaluation)
+FINAL_ON_ALL = "true"
+# HVG flavour of the scVI/scANVI reference genes (--train_hvg_flavor); empty if not known
+HVG_FLAVOR = ""
+# Tools to cite, comma-separated keys (scanpy, celltypist, scvi-tools, scikit-learn); unknown keys are ignored
+CITATION_TOOLS = "scanpy,celltypist,scvi-tools,scikit-learn"
+```
+
+```{python}
+import warnings
+warnings.filterwarnings('ignore')
+```
+
+```{python}
+import base64
+import io
+import os
+from html import escape as escape_html
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+```
+
+```{python}
+def parse_list_param(value) -> list:
+    """Comma-separated -P value as a list (empty for None or '')."""
+    if value is None:
+        return []
+    items = [item.strip() for item in str(value).split(',')]
+    return list(dict.fromkeys(item for item in items if item))
+
+
+def parse_bool_param(value) -> bool:
+    return str(value).strip().lower() == 'true'
+
+
+model_name = str(MODEL_NAME).strip()
+evaluation_dir = str(EVALUATION_DIR)
+trained_methods = [method.lower() for method in parse_list_param(METHODS)]
+evaluate = parse_bool_param(EVALUATE)
+# Without the evaluation the final models are always fit on all cells
+final_on_all = parse_bool_param(FINAL_ON_ALL) or not evaluate
+
+# Confusion matrices with more true labels show the labels with the most test cells
+max_confusion_labels = 50
+
+# Category of unlabelled cells (ADATA_TRAINSPLIT)
+unknown_category = 'unknown'
+method_titles = {'celltypist': 'CellTypist', 'scanvi': 'scANVI'}
+
+
+def method_title(method: str) -> str:
+    return method_titles.get(method, method)
+
+
+def code(text) -> str:
+    """
+    Text as escaped inline code, for naming parameters and files in prose. Hyphens are written as
+    entities: pandoc's smart punctuation would turn the '--' of a parameter into a dash.
+    """
+    return "<code>" + escape_html(str(text)).replace('-', '&#45;') + "</code>"
+
+
+def inline_table_html(df: pd.DataFrame, index: bool = False) -> str:
+    """
+    A table on a single line, for printing from an `output: asis` cell: pandoc reads the
+    indentation of to_html's rows as an indented code block, so every line is stripped.
+    """
+    return ''.join(line.strip() for line in df.to_html(index=index, na_rep='').splitlines())
+
+
+def scroll_table_html(df: pd.DataFrame, index: bool = False, max_height: int = 400) -> str:
+    return (f"<div style='overflow-y: scroll; overflow-x: auto; max-height: {max_height}px'>"
+            f"{inline_table_html(df, index=index)}</div>")
+
+
+def read_tsv(path: str, **kwargs) -> pd.DataFrame:
+    # keep_default_na=False: a label such as "NA" stays a label
+    return pd.read_csv(path, sep='\t', keep_default_na=False, na_values=[''], **kwargs)
+
+
+label_counts = read_tsv(LABEL_COUNTS, dtype={'label': str})
+label_counts['dropped'] = label_counts['dropped'].astype(str).str.lower() == 'true'
+
+# The evaluated methods: those with a metrics table
+methods = []
+if os.path.isdir(evaluation_dir):
+    methods = sorted(name[: -len('_metrics.tsv')] for name in os.listdir(evaluation_dir)
+                     if name.endswith('_metrics.tsv'))
+```
+
+```{python}
+#| output: asis
+
+is_unknown = label_counts['label'] == unknown_category
+kept = label_counts[~label_counts['dropped'] & ~is_unknown]
+dropped = label_counts[label_counts['dropped']]
+n_unknown = int(label_counts.loc[is_unknown, 'n_total'].sum())
+
+trained_text = ' and '.join(method_title(m) for m in trained_methods) if trained_methods else 'no method'
+if not evaluate:
+    final_text = 'The models were trained on all cells, without an evaluation.'
+elif final_on_all:
+    final_text = ('The models were evaluated on a held-out test set and then refit on all cells; '
+                  'the refit models are the published ones.')
+else:
+    final_text = ('The models were evaluated on a held-out test set; the published models are the evaluated '
+                  'ones, trained on the training split only (<code>&#45;&#45;train_final_on_all false</code>).')
+
+print(
+    f"\n<p>This report describes the training of the reference models <b>{escape_html(model_name)}</b> "
+    f"with {escape_html(trained_text)}: "
+    f"{len(kept)} labels with {int(kept['n_total'].sum())} cells were used, "
+    f"{len(dropped)} labels with too few cells were dropped, and {n_unknown} cells were unlabelled. "
+    f"{final_text} "
+    f"{'The evaluation results are for ' + ', '.join(method_title(m) for m in methods) + '.' if methods else 'There are no evaluation results.'}"
+    "</p>\n"
+)
+```
+
+## <font color='green'>Labels</font>
+
+The labels are used exactly as given in the label column (`--train_label_col`). Only the unknown label (`--train_unknown_label`) and missing values are treated as unlabelled (`unknown`). Labels with fewer cells than `--train_min_cells_per_label` are removed with their cells, from both the evaluation and the final model, so the final model knows no label the evaluation did not test.
+
+```{python}
+#| output: asis
+
+# --train_max_cells_per_label: the cells used after the cap, shown only when the cap removed cells
+used = label_counts[~label_counts['dropped']]
+capped = ({'n_train_used', 'n_all_used'} <= set(label_counts.columns)
+          and ((used['n_train_used'] != used['n_train']).any() or (used['n_all_used'] != used['n_total']).any()))
+
+# Without the evaluation every cell is a training cell: only the cells (and those used after the cap)
+if evaluate:
+    count_columns = ['label', 'n_total', 'n_train', 'n_test'] + (['n_train_used', 'n_all_used'] if capped else [])
+else:
+    count_columns = ['label', 'n_total'] + (['n_all_used'] if capped else [])
+counts_table = kept[count_columns].rename(columns={
+    'n_total': 'cells', 'n_train': 'training cells', 'n_test': 'test cells',
+    'n_train_used': 'training cells used', 'n_all_used': 'cells used for the final model'})
+print(f"\n<p>Labels used for training ({len(kept)}):</p>\n")
+if capped:
+    # A capped label keeps exactly the cap, every other label fewer cells
+    max_cells_used = int(used[['n_train_used', 'n_all_used']].to_numpy().max())
+    print(f"\n<p><b>Training data downsampled to at most {max_cells_used} cells per label</b> "
+          "(<code>&#45;&#45;train_max_cells_per_label</code>; the unlabelled cells count as one label)."
+          f"{' The test cells are not downsampled.' if evaluate else ''}</p>\n")
+print(f"\n{scroll_table_html(counts_table)}\n")
+
+if n_unknown:
+    unknown_used = ''
+    if capped:
+        unknown_row = label_counts[is_unknown].iloc[0]
+        if evaluate:
+            unknown_used = (f" After downsampling, {int(unknown_row['n_train_used'])} of them are used for the "
+                            f"evaluated models and {int(unknown_row['n_all_used'])} for the final model.")
+        else:
+            unknown_used = f" After downsampling, {int(unknown_row['n_all_used'])} of them are used."
+    never_tested = ' are never tested.' if evaluate else '.'
+    print(f"\n<p>{n_unknown} unlabelled cells{never_tested} CellTypist ignores them; scANVI uses them "
+          f"as unlabelled cells in its semi-supervised training.{unknown_used}</p>\n")
+
+if dropped.empty:
+    print("\n<p>No label was dropped.</p>\n")
+else:
+    dropped_table = dropped[['label', 'n_total']].rename(columns={'n_total': 'cells'})
+    print(f"\n<details><summary><font color='green'>{len(dropped)} dropped labels</font>"
+          f" - click to expand table</summary>{scroll_table_html(dropped_table)}</details>\n")
+```
+
+## <font color='green'>Evaluation</font>
+
+```{python}
+#| output: asis
+
+if evaluate:
+    print("\n<p><b>What the test set means.</b> A share of the labelled cells of every label "
+          "(<code>&#45;&#45;train_test_fraction</code>) is held out as a test set, models are trained on the "
+          "remaining cells with the same settings as the final models, and the held-out cells are predicted with "
+          "their labels hidden (scANVI maps them as a query onto the reference trained on the training split). "
+          "By default cells are held out one by one: test cells then come from the same samples as the training "
+          "cells, so the metrics are optimistic for data from new donors or studies. With "
+          "<code>&#45;&#45;train_test_split_by &lt;column&gt;</code> (e.g. a donor column) whole groups are held "
+          "out instead, which is closer to using the model on new data; labels whose groups all ended up in "
+          "training have no test cells and are not evaluated.</p>\n")
+    if final_on_all:
+        print("\n<p>The published models were refit on all cells. The test metrics therefore describe the "
+              "training <em>procedure</em>; they are slightly pessimistic for the published models, which saw "
+              "more data.</p>\n")
+    else:
+        print("\n<p>The published models are the evaluated ones (<code>&#45;&#45;train_final_on_all false</code>), "
+              "so the test metrics describe them directly.</p>\n")
+    print("\n<p>Macro F1 and balanced accuracy weigh every label equally; accuracy and weighted F1 are dominated "
+          "by the large labels. All averages run over the labels of the test set, so a prediction of a label that "
+          "has no test cells counts as an error but adds no label of its own.</p>\n")
+```
+
+```{python}
+#| output: asis
+
+def metrics_table(method: str) -> pd.Series:
+    metrics = read_tsv(os.path.join(evaluation_dir, f'{method}_metrics.tsv'))
+    return metrics.set_index('metric')['value']
+
+
+if not methods:
+    print("\n<p>No evaluation results: the evaluation was switched off (<code>&#45;&#45;train_evaluate false</code>) "
+          "or no method was evaluated.</p>\n")
+else:
+    comparison = pd.DataFrame({method_title(m): metrics_table(m) for m in methods})
+    comparison = comparison.apply(pd.to_numeric, errors='coerce')
+    formatted = comparison.copy().astype(object)
+    for metric in formatted.index:
+        if metric == 'n_cells':
+            formatted.loc[metric] = comparison.loc[metric].map(lambda v: '' if pd.isna(v) else f'{int(v)}')
+        else:
+            formatted.loc[metric] = comparison.loc[metric].map(lambda v: '' if pd.isna(v) else f'{v:.3f}')
+    print("\n<p>Overall metrics on the test cells:</p>\n")
+    print(f"\n{inline_table_html(formatted.rename_axis('metric').reset_index())}\n")
+```
+
+```{python}
+def confusion_png(confusion: pd.DataFrame, title: str) -> tuple:
+    """
+    Heatmap of the confusion matrix normalised per true label (each row sums to 1).
+
+    With more than max_confusion_labels true labels, the rows show the labels with the most
+    test cells; columns follow the rows, then other predicted labels while there is room, and
+    the rest are summed into one 'other' column. Returns (base64 PNG, note or None).
+    """
+    fractions = confusion.div(confusion.sum(axis=1).replace(0, np.nan), axis=0).fillna(0)
+    note = None
+
+    rows = list(confusion.index)
+    if len(rows) > max_confusion_labels:
+        support = confusion.sum(axis=1)
+        top = set(support.sort_values(ascending=False).index[:max_confusion_labels])
+        rows = [label for label in confusion.index if label in top]
+        note = (f"Showing the {len(rows)} true labels with the most test cells out of "
+                f"{len(confusion.index)}.")
+
+    extra = [label for label in confusion.columns if label not in rows
+             and fractions.loc[rows, label].sum() > 0]
+    room = max(0, max_confusion_labels - len(rows))
+    columns = rows + extra[:room]
+    other = [label for label in confusion.columns if label not in columns]
+
+    shown = fractions.loc[rows, columns].copy()
+    if other and fractions.loc[rows, other].to_numpy().sum() > 0:
+        shown[f'other ({len(other)} labels)'] = fractions.loc[rows, other].sum(axis=1)
+
+    n_rows, n_cols = shown.shape
+    fig_width = min(max(5, 0.3 * n_cols + 3), 22)
+    fig_height = min(max(4, 0.3 * n_rows + 2), 22)
+    font_size = 8 if max(n_rows, n_cols) <= 30 else 6
+
+    fig, ax = plt.subplots(figsize=(fig_width, fig_height))
+    image = ax.imshow(shown.to_numpy(), cmap='Blues', vmin=0, vmax=1, aspect='auto')
+    ax.set_xticks(range(n_cols))
+    ax.set_xticklabels(shown.columns, rotation=90, fontsize=font_size)
+    ax.set_yticks(range(n_rows))
+    ax.set_yticklabels(shown.index, fontsize=font_size)
+    ax.set_xlabel('predicted label')
+    ax.set_ylabel('true label')
+    ax.set_title(title)
+
+    # Percentages in the cells only while they stay readable
+    if n_rows <= 25 and n_cols <= 25:
+        for i in range(n_rows):
+            for j in range(n_cols):
+                value = shown.iat[i, j]
+                if value >= 0.005:
+                    ax.text(j, i, f'{100 * value:.0f}', ha='center', va='center', fontsize=6,
+                            color='white' if value > 0.5 else 'black')
+
+    fig.colorbar(image, ax=ax, fraction=0.03, pad=0.02, label='fraction of the true label')
+    fig.tight_layout()
+
+    buffer = io.BytesIO()
+    fig.savefig(buffer, format='png', dpi=120, bbox_inches='tight')
+    plt.close(fig)
+    return base64.b64encode(buffer.getvalue()).decode('utf-8'), note
+```
+
+```{python}
+#| output: asis
+
+for method in methods:
+    title = method_title(method)
+    print(f"\n### <font color='green'>{escape_html(title)}</font>\n")
+
+    per_label_path = os.path.join(evaluation_dir, f'{method}_per_label.tsv')
+    if os.path.exists(per_label_path):
+        per_label = read_tsv(per_label_path, dtype={'label': str})
+        # Worst labels first; labels that only occur as predictions (no F1) last
+        per_label = per_label.sort_values(['f1', 'support'], ascending=[True, False], na_position='last')
+        for col in ['precision', 'recall', 'f1']:
+            per_label[col] = per_label[col].map(lambda v: '' if pd.isna(v) else f'{v:.3f}')
+        per_label = per_label.rename(columns={'support': 'test cells', 'n_predicted': 'predicted cells'})
+        print(f"\n<details><summary><font color='green'>Per-label precision, recall and F1, lowest F1 first"
+              f"</font> - click to expand table</summary>{scroll_table_html(per_label)}"
+              "<p>Empty cells are undefined: the precision of a label that was never predicted, and the "
+              "recall and F1 of a predicted label without test cells.</p></details>\n")
+    else:
+        print(f"\n<p>No per-label table for {escape_html(title)}.</p>\n")
+
+    confusion_path = os.path.join(evaluation_dir, f'{method}_confusion.tsv')
+    if os.path.exists(confusion_path):
+        confusion = read_tsv(confusion_path, index_col=0, dtype=str)
+        confusion.index = confusion.index.astype(str)
+        confusion.columns = confusion.columns.astype(str)
+        confusion = confusion.apply(pd.to_numeric, errors='coerce').fillna(0)
+        image_string, note = confusion_png(confusion, f'{title}: confusion matrix (per true label)')
+        caption = ("Rows are the true labels and sum to 1; columns are the predicted labels. "
+                   "The diagonal holds the correctly predicted cells.")
+        if note:
+            caption += ' ' + note
+        print(f'\n<figure><img alt="{escape_html(title)} confusion matrix" '
+              f'src="data:image/png;base64,{image_string}" />'
+              f'<figcaption>{escape_html(caption)}</figcaption></figure>\n')
+    else:
+        print(f"\n<p>No confusion matrix for {escape_html(title)}.</p>\n")
+```
+
+---
+
+## <font color='green'>Using the models</font>
+
+```{python}
+#| output: asis
+
+# Paths below the output directory of this run (--outdir), as published by the pipeline
+celltypist_path = f"<outdir>/models/celltypist/{model_name}.pkl"
+scvi_path = f"<outdir>/models/scvi/{model_name}/model.pt"
+scanvi_path = f"<outdir>/models/scanvi/{model_name}/model.pt"
+reference_path = f"<outdir>/models/{model_name}_reference.h5ad"
+evaluation_path = f"<outdir>/models/evaluation/{model_name}/"
+
+files = []
+if 'celltypist' in trained_methods:
+    files.append(f"<li>the CellTypist model: {code(celltypist_path)};</li>")
+if 'scanvi' in trained_methods:
+    files.append(f"<li>the scVI and scANVI models: {code(scvi_path)} and {code(scanvi_path)};</li>")
+    files.append(f"<li>the reference cells (all genes, raw counts) with the scANVI latent space "
+                 f"(<code>X_scanvi</code>) and predictions added: {code(reference_path)};</li>")
+files.append(f"<li>the label counts{' and the evaluation tables' if evaluate else ''}: {code(evaluation_path)}.</li>")
+print("\n<p>The models are written to the output directory of this run (<code>&lt;outdir&gt;</code>, "
+      "<code>&#45;&#45;outdir</code>):</p>\n")
+print("\n<ul>" + ''.join(files) + "</ul>\n")
+
+annotate_args = []
+if 'celltypist' in trained_methods:
+    annotate_args.append(f"--celltypist_model {celltypist_path}")
+if 'scanvi' in trained_methods:
+    annotate_args.append(f"--scanvi_model {scanvi_path}")
+columns = [f"<code>{escape_html(m)}:{escape_html(model_name)}</code>" for m in ['celltypist', 'scanvi']
+           if m in trained_methods]
+
+if annotate_args:
+    usage = []
+    if 'celltypist' in trained_methods:
+        usage.append(f"<li>{code('--celltypist_model ' + celltypist_path)}: CellTypist runs on each sample "
+                     "after filtering;</li>")
+    if 'scanvi' in trained_methods:
+        usage.append(f"<li>{code('--scanvi_model ' + scanvi_path)}: label transfer, the merged cells are "
+                     "mapped onto the scANVI model (independent of <code>&#45;&#45;integration_methods</code>);</li>")
+        usage.append(f"<li>{code('--scvi_model ' + scvi_path)} with <code>&#45;&#45;integration_methods scvi</code>: "
+                     "reference mapping, the cells are mapped into the scVI latent space of the reference "
+                     "instead of training a new scVI model.</li>")
+    print("\n<p>In the <code>qc_clustering</code> stage, the models can be used as follows:</p>\n")
+    print("\n<ul>" + ''.join(usage) + "</ul>\n")
+
+    # The annotate stage is not ported yet
+    print("\n<p>To annotate a processed dataset (a stage output h5ad) with these models, run the "
+          f"<code>annotate</code> stage (once ported) with {' and/or '.join(code(arg) for arg in annotate_args)} "
+          f"(<code>&#45;&#45;stage annotate</code>). The predictions are added as the obs columns "
+          f"{' and '.join(columns)}, each with a <code>:conf</code> column.</p>\n")
+
+if 'scanvi' in trained_methods:
+    hvg_flavor = str(HVG_FLAVOR or '').strip()
+    hvg_methods = {
+        'seurat_v3': 'the Seurat v3 method, the variance of standardised raw counts (flavor <code>seurat_v3</code>)',
+        'pearson_residuals': 'the variance of analytic Pearson residuals of the raw counts (flavor <code>pearson_residuals</code>)',
+    }
+    hvg_method = hvg_methods.get(
+        hvg_flavor,
+        'the method set by <code>&#45;&#45;train_hvg_flavor</code> (Seurat v3 or analytic Pearson residuals on the raw counts)')
+    print(f"\n<p>The scVI and scANVI models use the highly variable genes of the reference "
+          f"(<code>&#45;&#45;train_hvgs</code>), selected per batch with {hvg_method}. Data mapped onto them needs "
+          "the obs columns the models were trained with: the batch column <code>batch</code> and the "
+          "covariates, if any.</p>\n")
+```
+
+---
+
+## <font color='green'>Citations</font>
+
+### <font color='green'>[Nextflow](https://www.nextflow.io/)</font>
+
+_Di Tommaso P, Chatzou M, Floden EW, Barja PP, Palumbo E, Notredame C. (2017). Nextflow enables reproducible computational workflows. Nat Biotechnol., 35(4):316-319._
+
+### <font color='green'>[nf-core](https://nf-co.re/)</font>
+This pipeline, [UKDRI/sc-analysis-nf](https://github.com/UKDRI/sc-analysis-nf), is a port of the UK DRI fork ([UKDRI/scdownstream](https://github.com/UKDRI/scdownstream)) of [nf-core/scdownstream](https://github.com/nf-core/scdownstream), which was originally written by Nico Trummer. It is built on the nf-core pipeline template:
+
+_Ewels PA, Peltzer A, Fillinger S, Patel H, Alneberg J, Wilm A, Garcia MU, Di Tommaso P, Nahnsen S. (2020). The nf-core framework for community-curated bioinformatics pipelines. Nat Biotechnol., 38(3):276-278_
+
+```{python}
+#| output: asis
+
+def cite(name, url, reference):
+    print(f"\n### <font color='green'>[{name}]({url})</font>\n")
+    print(f"\n_{reference}_\n")
+
+
+# The tools that ran in this run (CITATION_TOOLS, set by the workflow; unknown keys are not cited)
+citation_tools = {key.lower() for key in parse_list_param(CITATION_TOOLS)}
+
+if "scanpy" in citation_tools:
+    cite("Scanpy", "https://scanpy.readthedocs.io/en/stable/",
+         "Wolf FA, Angerer P, & Theis, FJ. (2018). SCANPY: large-scale single-cell gene expression data analysis. "
+         "Genome Biol., 19(1):15.")
+if "scvi-tools" in citation_tools:
+    # Highly variable genes of the scVI/scANVI models: the method that was used, or both selectable
+    # ones if the flavour is unknown
+    hvg_flavor = str(HVG_FLAVOR or '').strip()
+    if hvg_flavor != 'pearson_residuals':
+        cite("Seurat v3", "https://scanpy.readthedocs.io/en/stable/generated/scanpy.pp.highly_variable_genes.html",
+             "Stuart T, Butler A, Hoffman P, Hafemeister C, Papalexi E, Mauck WM 3rd, Hao Y, Stoeckius M, Smibert P, "
+             "Satija R. (2019). Comprehensive Integration of Single-Cell Data. Cell, 177(7):1888-1902.e21.")
+    if hvg_flavor != 'seurat_v3':
+        cite("Analytic Pearson residuals",
+             "https://scanpy.readthedocs.io/en/stable/generated/scanpy.experimental.pp.highly_variable_genes.html",
+             "Lause J, Berens P, & Kobak D. (2021). Analytic Pearson residuals for normalization of single-cell "
+             "RNA-seq UMI data. Genome Biol., 22(1):258.")
+if "celltypist" in citation_tools:
+    cite("CellTypist", "https://www.celltypist.org/",
+         "Domínguez Conde C, Xu C, Jarvis LB, Rainbow DB, Wells SB, Gomes T, ... & Teichmann, SA (2022). "
+         "Cross-tissue immune cell analysis reveals tissue-specific features in humans. Science, 376(6594):eabl5197.")
+if "scvi-tools" in citation_tools:
+    cite("scVI", "https://scvi-tools.org/",
+         "Lopez R, Regier J, Cole MB, Jordan MI, & Yosef N. (2018). Deep generative modeling for single-cell "
+         "transcriptomics. Nature methods, 15(12):1053-1058.")
+    cite("scANVI", "https://scvi-tools.org/",
+         "Xu C, Lopez R, Mehlman E, Regier J, Jordan MI, & Yosef N. (2021). Probabilistic harmonization and "
+         "annotation of single-cell transcriptomics data with deep generative models. Mol. Syst. Biol., "
+         "17(1):e9620.")
+if "scikit-learn" in citation_tools:
+    cite("scikit-learn", "https://scikit-learn.org/",
+         "Pedregosa F, Varoquaux G, Gramfort A, Michel V, Thirion B, Grisel O, ... & Duchesnay É. (2011). "
+         "Scikit-learn: Machine learning in Python. J. Mach. Learn. Res., 12:2825-2830.")
+```

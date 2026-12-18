@@ -1,0 +1,215 @@
+nextflow_process {
+
+    name "Test Process REPORT_TRAIN_MODELS"
+    script "../main.nf"
+    process "REPORT_TRAIN_MODELS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "report"
+    tag "report/train_models"
+    tag "adata/trainsplit"
+    tag "celltypes/evaluate"
+
+    // The label counts of tests/data/h5ad/train_models_small.h5ad (ADATA_TRAINSPLIT: 'T cell', 'Monocyte',
+    // 'B cell' kept, 'NK cell' dropped, 40 unlabelled cells) and the evaluation of the predictions in
+    // tests/data/h5ad/train_models_predictions.h5ad (CELLTYPES_EVALUATE; make_train_models_fixtures.py), run
+    // twice, as method celltypist and as method scanvi (the same predictions), for a report with two
+    // evaluated methods. The HTML embeds a timestamp and the plots, so it is checked by its text, not by md5.
+
+    setup {
+        run("ADATA_TRAINSPLIT") {
+            script "../../../adata/trainsplit/main.nf"
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_small.h5ad", checkIfExists: true) ])
+                input[1] = 'cell_type'
+                input[2] = 'unknown'
+                input[3] = 'batch'
+                input[4] = ''
+                input[5] = 'index'
+                input[6] = [ min_cells_per_label: 50, max_cells_per_label: 0, test_fraction: 0.25, split_by: '', evaluate: true ]
+                """
+            }
+        }
+        run("CELLTYPES_EVALUATE") {
+            script "../../../celltypes/evaluate/main.nf"
+            process {
+                """
+                input[0] = channel.of(
+                    [ [ id: 'reference_eval', name: 'reference', method: 'celltypist' ], file("${projectDir}/tests/data/h5ad/train_models_predictions.h5ad", checkIfExists: true) ],
+                    [ [ id: 'reference_eval', name: 'reference', method: 'scanvi' ], file("${projectDir}/tests/data/h5ad/train_models_predictions.h5ad", checkIfExists: true) ]
+                )
+                input[1] = 'celltypist:reference_eval'
+                input[2] = 'label_true'
+                """
+            }
+        }
+    }
+
+    test("both methods, evaluated and refit on all cells") {
+
+        when {
+            process {
+                """
+                input[0] = ADATA_TRAINSPLIT.out.label_counts
+                input[1] = CELLTYPES_EVALUATE.out.metrics
+                    .mix(CELLTYPES_EVALUATE.out.per_label, CELLTYPES_EVALUATE.out.confusion)
+                    .filter { meta, tsv -> meta.method == 'celltypist' }
+                    .map { meta, tsv -> tsv }
+                    .collect()
+                input[2] = file("${moduleDir}/templates/train_models.qmd", checkIfExists: true)
+                input[3] = 'reference'
+                input[4] = 'celltypist,scanvi'
+                input[5] = true
+                input[6] = true
+                input[7] = 'seurat_v3'
+                input[8] = 'scanpy,celltypist,scvi-tools,scikit-learn'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.html[0][1]).name == 'reference_train_models_report.html' },
+                { assert html.contains('sc-analysis-nf: model training report') },
+                { assert ['Labels', 'Evaluation', 'Using the models', 'Citations'].every { heading -> html.contains(heading) } },
+                { assert html.contains('3 labels with 530 cells were used, 1 labels with too few cells were dropped, and 40 cells were unlabelled') },
+                { assert html.contains('evaluated on a held-out test set and then refit on all cells') },
+                { assert html.contains('The evaluation results are for CellTypist.') },
+                // the explanations of the evaluation, and the training and test columns of the label table
+                { assert html.contains('What the test set means.') && html.contains('Macro F1 and balanced accuracy') },
+                { assert html.contains('The published models were refit on all cells.') },
+                { assert html.contains('training cells') && html.contains('test cells') },
+                // the metrics of the evaluation (77 of 85 cells correct)
+                { assert html.contains('<td>\n85\n</td>') && html.contains('<td>\n0.906\n</td>') },
+                // the port's parameters and paths below the output directory, with the model name (no smart
+                // dashes: pandoc writes '--' as an en dash)
+                { assert html.contains('<code>--celltypist_model &lt;outdir&gt;/models/celltypist/reference.pkl</code>') },
+                { assert html.contains('<code>--scanvi_model &lt;outdir&gt;/models/scanvi/reference/model.pt</code>') },
+                { assert html.contains('<code>--scvi_model &lt;outdir&gt;/models/scvi/reference/model.pt</code>') },
+                { assert html.contains('<code>&lt;outdir&gt;/models/reference_reference.h5ad</code>') },
+                { assert html.contains('<code>&lt;outdir&gt;/models/evaluation/reference/</code>') },
+                { assert html.contains('<code>--stage annotate</code>') },
+                // qc_clustering usage first; the annotate stage is marked as not ported yet
+                { assert html.contains('stage (once ported) with') },
+                { assert html.contains('In the <code>qc_clustering</code> stage') && html.indexOf('In the <code>qc_clustering</code> stage') < html.indexOf('stage (once ported) with') },
+                { assert !html.contains('–celltypist_model') },
+                // the tools of citation_tools and the HVG flavour, and nf-core/scdownstream in the attribution only
+                { assert ['Scanpy', 'CellTypist', 'scVI', 'scANVI', 'scikit-learn', 'Seurat v3'].every { tool -> html.contains(">${tool}</a>") } },
+                { assert !html.contains('>Analytic Pearson residuals</a>') },
+                { assert html.contains('nf-core/scdownstream') },
+                { assert !(html =~ /<title>[^<]*scdownstream/).find() },
+                { assert snapshot(
+                    file(process.out.html[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("CellTypist only, without evaluation") {
+
+        when {
+            process {
+                """
+                input[0] = ADATA_TRAINSPLIT.out.label_counts.map { meta, tsv -> [ [ id: 'my-model', name: 'my-model' ], tsv ] }
+                input[1] = []
+                input[2] = file("${moduleDir}/templates/train_models.qmd", checkIfExists: true)
+                input[3] = 'my-model'
+                input[4] = [ 'celltypist' ]
+                input[5] = false
+                input[6] = false
+                input[7] = ''
+                input[8] = 'scanpy,celltypist,scikit-learn'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.html[0][1]).name == 'my-model_train_models_report.html' },
+                { assert html.contains('The models were trained on all cells, without an evaluation.') },
+                { assert html.contains('No evaluation results') },
+                // no explanation of an evaluation that did not run, and no training or test columns
+                { assert !html.contains('What the test set means') && !html.contains('Macro F1') },
+                { assert !html.contains('training cells') && !html.contains('test cells') },
+                { assert html.contains('<code>--celltypist_model &lt;outdir&gt;/models/celltypist/my-model.pkl</code>') },
+                { assert html.contains('the label counts: <code>&lt;outdir&gt;/models/evaluation/my-model/</code>') },
+                // no scANVI: neither its paths nor its citations
+                { assert !html.contains('scanvi_model') && !html.contains('scvi_model') },
+                { assert !html.contains('>scANVI</a>') && !html.contains('>Seurat v3</a>') }
+            )
+        }
+    }
+
+    test("two evaluated methods, published models not refit") {
+
+        when {
+            process {
+                """
+                input[0] = ADATA_TRAINSPLIT.out.label_counts
+                input[1] = CELLTYPES_EVALUATE.out.metrics
+                    .mix(CELLTYPES_EVALUATE.out.per_label, CELLTYPES_EVALUATE.out.confusion)
+                    .map { meta, tsv -> tsv }
+                    .collect()
+                input[2] = file("${moduleDir}/templates/train_models.qmd", checkIfExists: true)
+                input[3] = 'reference'
+                input[4] = 'celltypist,scanvi'
+                input[5] = true
+                input[6] = false
+                input[7] = 'pearson_residuals'
+                input[8] = 'scanpy,celltypist,scvi-tools,scikit-learn'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert html.contains('the published models are the evaluated ones, trained on the training split only') },
+                { assert html.contains('The evaluation results are for CellTypist, scANVI.') },
+                { assert html.contains('so the test metrics describe them directly') },
+                { assert !html.contains('The published models were refit on all cells.') },
+                // a metrics column, a section and a confusion matrix per method
+                { assert html.contains('<th>\nCellTypist\n</th>') && html.contains('<th>\nscANVI\n</th>') },
+                { assert html.contains('alt="CellTypist confusion matrix"') && html.contains('alt="scANVI confusion matrix"') },
+                // the HVG flavour selects its citation
+                { assert html.contains('>Analytic Pearson residuals</a>') && !html.contains('>Seurat v3</a>') }
+            )
+        }
+    }
+
+    test("both methods - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'reference', name: 'reference' ], file("${projectDir}/tests/data/h5ad/train_models_predictions.h5ad", checkIfExists: true) ])
+                input[1] = []
+                input[2] = file("${moduleDir}/templates/train_models.qmd", checkIfExists: true)
+                input[3] = 'reference'
+                input[4] = 'celltypist,scanvi'
+                input[5] = true
+                input[6] = true
+                input[7] = 'seurat_v3'
+                input[8] = 'scanpy,celltypist,scvi-tools,scikit-learn'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

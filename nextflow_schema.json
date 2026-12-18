@@ -333,20 +333,6 @@
                     "description": "Pre-trained scVI model (.pt) to map the cells onto; needs scvi in `--integration_methods`",
                     "help_text": "Reference mapping: the cells are mapped onto this model (scArches fine-tuning for at most `--scvi_query_max_epochs` epochs) instead of training a new scVI model. The query keeps all genes; genes missing from the model are dropped, and model genes missing from the query are filled with zeros. Cells without counts on the model's genes are left out, which removes them from the stage's output.",
                     "fa_icon": "fas fa-file-import"
-                },
-                "scvi_categorical_covariates": {
-                    "type": "string",
-                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
-                    "description": "Categorical covariates of scVI: obs columns, comma-separated",
-                    "help_text": "Obs columns of the merged object, separated by commas, without spaces. Used when scVI trains a new model; ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
-                    "fa_icon": "fas fa-list"
-                },
-                "scvi_continuous_covariates": {
-                    "type": "string",
-                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
-                    "description": "Continuous covariates of scVI: obs columns, comma-separated",
-                    "help_text": "Obs columns of the merged object, separated by commas, without spaces. Used when scVI trains a new model; ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
-                    "fa_icon": "fas fa-list"
                 }
             }
         },
@@ -397,6 +383,20 @@
                     "description": "Maximum number of training epochs of scVI and scANVI; unset uses the scvi-tools heuristic",
                     "help_text": "Training stops early when the validation loss stops improving. Unset, scvi-tools chooses the number from the number of cells.",
                     "fa_icon": "fas fa-redo"
+                },
+                "scvi_categorical_covariates": {
+                    "type": "string",
+                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
+                    "description": "Categorical covariates of scVI: obs columns, comma-separated",
+                    "help_text": "Obs columns, separated by commas, without spaces: of the merged object in `--stage qc_clustering`, of the reference in `--stage train_models`. Used when scVI trains a new model (the scANVI models of `--stage train_models` take them over from the scVI model they start from); ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
+                    "fa_icon": "fas fa-list"
+                },
+                "scvi_continuous_covariates": {
+                    "type": "string",
+                    "pattern": "^[^,\\s]+(,[^,\\s]+)*$",
+                    "description": "Continuous covariates of scVI: obs columns, comma-separated",
+                    "help_text": "Obs columns, separated by commas, without spaces: of the merged object in `--stage qc_clustering`, of the reference in `--stage train_models`. Used when scVI trains a new model (the scANVI models of `--stage train_models` take them over from the scVI model they start from); ignored with `--scvi_model` and by scANVI label transfer. Unset: none.",
+                    "fa_icon": "fas fa-list"
                 }
             }
         },
@@ -892,6 +892,162 @@
                 }
             }
         },
+        "train_models_options": {
+            "title": "Model training options",
+            "type": "object",
+            "fa_icon": "fas fa-graduation-cap",
+            "description": "Training CellTypist and scVI/scANVI models on an annotated reference (`--stage train_models`).",
+            "help_text": "The scVI/scANVI architecture and epochs come from the scVI options (`--scvi_*`).",
+            "required": ["train_label_col"],
+            "properties": {
+                "train_label_col": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Obs column with the cell type labels to train on",
+                    "help_text": "The labels are used exactly as given, without renaming, so distinct labels such as `CD4+ T cells` and `CD4- T cells` stay distinct classes. Only `--train_unknown_label` and missing values are treated as unlabelled.",
+                    "fa_icon": "fas fa-tags"
+                },
+                "train_unknown_label": {
+                    "type": "string",
+                    "default": "unknown",
+                    "description": "Label value that marks a cell as unlabelled",
+                    "help_text": "Cells with this label or with a missing label are never in the test set. CellTypist leaves them out of training; scANVI keeps them as unlabelled cells for its semi-supervised training.",
+                    "fa_icon": "fas fa-question"
+                },
+                "train_batch_col": {
+                    "type": "string",
+                    "default": "batch",
+                    "description": "Obs column with the batch, used by scVI/scANVI and the HVG selection",
+                    "help_text": "The column is used as the scVI/scANVI batch key and for the per-batch HVG selection. If it does not exist, all cells are treated as one batch.",
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "train_counts_layer": {
+                    "type": "string",
+                    "description": "Layer with the raw counts, or `X` for the main matrix; unset: `counts` if the reference has it, else `X`",
+                    "help_text": "Both methods need raw counts: CellTypist normalises them itself, and scVI/scANVI model the counts directly. Unset, the layer `counts` is used when the reference has it (as the outputs of this pipeline do, which have log-normalised values in `X`), otherwise `X`. Non-integer or negative counts give a warning.",
+                    "fa_icon": "fas fa-table"
+                },
+                "train_symbol_col": {
+                    "type": "string",
+                    "default": "index",
+                    "description": "Var column with the gene symbols, or `index` for the var index",
+                    "help_text": "The models are trained on these gene names, so they must match the gene names of the data the models are applied to later.",
+                    "fa_icon": "fas fa-font"
+                },
+                "train_methods": {
+                    "type": "string",
+                    "default": "celltypist,scanvi",
+                    "pattern": "^(celltypist|scanvi)(,(celltypist|scanvi))*$",
+                    "description": "Models to train, comma-separated: celltypist, scanvi",
+                    "help_text": "`celltypist` trains a CellTypist model (`.pkl`). `scanvi` trains an scVI model on the highly variable genes of the reference and initialises an scANVI model from it; both models are written.",
+                    "fa_icon": "fas fa-list"
+                },
+                "train_model_name": {
+                    "type": "string",
+                    "default": "reference",
+                    "pattern": "^[A-Za-z0-9_\\-]+$",
+                    "description": "Name of the trained models",
+                    "help_text": "Letters, digits, `_` and `-` only, because it becomes part of file names: `models/celltypist/<name>.pkl`, `models/scvi/<name>/model.pt`, `models/scanvi/<name>/model.pt`, `models/<name>_reference.h5ad` and `report/<name>_train_models_report.html`. When a model is applied, its predictions are written to `celltypist:<name>` and `scanvi:<name>`.",
+                    "fa_icon": "fas fa-signature"
+                },
+                "train_min_cells_per_label": {
+                    "type": "integer",
+                    "default": 50,
+                    "minimum": 1,
+                    "description": "Labels with fewer cells are dropped before the split and the final fit",
+                    "help_text": "Dropping small labels everywhere means the final model knows no class the evaluation did not test. The dropped labels are listed in the report. At least 2 labels must remain.",
+                    "fa_icon": "fas fa-filter"
+                },
+                "train_max_cells_per_label": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Downsample the training data to at most this many cells per label (e.g. 2000), for large references",
+                    "help_text": "Applies to both CellTypist and scANVI, to the training split and the final fit; the held-out test set is not downsampled. Unset: all cells are used.",
+                    "fa_icon": "fas fa-compress-arrows-alt"
+                },
+                "train_test_fraction": {
+                    "type": "number",
+                    "default": 0.25,
+                    "exclusiveMinimum": 0,
+                    "exclusiveMaximum": 1,
+                    "description": "Share of the cells of each label held out for testing",
+                    "help_text": "The split is stratified by label and uses a fixed seed. With `--train_test_split_by`, whole groups are held out instead and this is the target share. Only used with `--train_evaluate`.",
+                    "fa_icon": "fas fa-percentage"
+                },
+                "train_test_split_by": {
+                    "type": "string",
+                    "description": "Obs column (e.g. the donor) whose groups are held out as a whole for testing",
+                    "help_text": "By default, single cells are held out, so the test cells share donors and samples with the training cells, and the metrics are optimistic for new donors. With a column such as the donor, whole groups are held out instead (stratified group k-fold), and labels that end up with no test cells are reported with a warning. Only used with `--train_evaluate`.",
+                    "fa_icon": "fas fa-user-friends"
+                },
+                "train_evaluate": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Hold out a test set, train each method on the rest and evaluate it on the test set",
+                    "help_text": "CellTypist predicts the test cells with the training-split model. For scANVI, the test cells are mapped onto the training-split reference as a query with their labels hidden, the way the model is used later. Accuracy, balanced accuracy, macro and weighted F1, per-label scores and a confusion matrix go into the report and `models/evaluation/`. Set to false to skip the evaluation, e.g. for large atlases; the models are then trained on all cells only.",
+                    "fa_icon": "fas fa-check-double"
+                },
+                "train_final_on_all": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Refit the final models on all cells after the evaluation",
+                    "help_text": "The final models are trained on all cells with the same settings, so the test metrics describe the training procedure and are slightly pessimistic for the final models. Set to false to keep the training-split models as the final models, which saves training every model twice. Ignored with `--train_evaluate false`, where the models are always trained on all cells.",
+                    "fa_icon": "fas fa-redo"
+                },
+                "train_hvgs": {
+                    "type": "integer",
+                    "default": 5000,
+                    "minimum": 1,
+                    "description": "Number of highly variable genes for the scVI/scANVI models",
+                    "help_text": "Selected per batch on the raw counts, with the method set by `--train_hvg_flavor`. The models are trained on these genes, and every query mapped onto them is reduced to them. A number larger than the number of genes keeps all genes.",
+                    "fa_icon": "fas fa-dna"
+                },
+                "train_hvg_flavor": {
+                    "type": "string",
+                    "default": "seurat_v3",
+                    "enum": ["seurat_v3", "pearson_residuals"],
+                    "description": "Method to select the highly variable genes of the scVI/scANVI models, per batch on the raw counts",
+                    "help_text": "`seurat_v3` = Seurat's vst method (the `FindVariableFeatures` default) on the raw counts; `pearson_residuals` = analytic Pearson residuals on the raw counts (Lause et al. 2021). The number of genes is set by `--train_hvgs`.",
+                    "fa_icon": "fas fa-sliders-h"
+                },
+                "train_hvg_span": {
+                    "type": "number",
+                    "default": 0.3,
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "description": "Loess span of the `seurat_v3` HVG method of the scVI/scANVI models",
+                    "help_text": "The fraction of the genes in each loess fit of the mean-variance trend (0.3, as in Seurat). Only used with `--train_hvg_flavor seurat_v3`. The fit of a batch can fail on small or sparse batches (scikit-misc's loess stops on many genes with identical means); the task then stops with a message listing the batch sizes. Raise the span (e.g. `--train_hvg_span 1`) or use `--train_hvg_flavor pearson_residuals`, and rerun with `-resume`.",
+                    "fa_icon": "fas fa-wave-square"
+                },
+                "train_celltypist_feature_selection": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Use CellTypist's two-pass feature selection",
+                    "help_text": "CellTypist first trains on all genes, keeps the most informative genes per label and trains again on them only. Set to false to train on all genes.",
+                    "fa_icon": "fas fa-filter"
+                },
+                "train_celltypist_use_sgd": {
+                    "type": "boolean",
+                    "description": "Train CellTypist with stochastic gradient descent (SGD), for large references",
+                    "help_text": "The default logistic regression becomes slow for references with hundreds of thousands of cells; SGD scales to them, in particular together with `--train_celltypist_mini_batch`.",
+                    "fa_icon": "fas fa-tachometer-alt"
+                },
+                "train_celltypist_mini_batch": {
+                    "type": "boolean",
+                    "description": "Train CellTypist with mini-batch SGD (chunks of `--train_celltypist_batch_size` cells); needs `--train_celltypist_use_sgd`",
+                    "help_text": "Mini-batch training keeps the memory use and run time of large references in check.",
+                    "fa_icon": "fas fa-th-large"
+                },
+                "train_celltypist_batch_size": {
+                    "type": "integer",
+                    "default": 1000,
+                    "minimum": 1,
+                    "description": "Cells per mini-batch with `--train_celltypist_mini_batch`",
+                    "help_text": "Only used with `--train_celltypist_mini_batch`.",
+                    "fa_icon": "fas fa-sort-numeric-up"
+                }
+            }
+        },
         "plot_options": {
             "title": "Plot options",
             "type": "object",
@@ -1071,6 +1227,9 @@
         },
         {
             "$ref": "#/$defs/differential_genes_options"
+        },
+        {
+            "$ref": "#/$defs/train_models_options"
         },
         {
             "$ref": "#/$defs/plot_options"

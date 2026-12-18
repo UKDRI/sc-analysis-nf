@@ -1,0 +1,56 @@
+{
+    "logistic regression with feature selection": {
+        "content": [
+            "reference_eval.pkl",
+            {
+                "CELLTYPES_CELLTYPIST_TRAIN": {
+                    "celltypist": "1.6.3",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "scikit-learn": "1.7.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-17T17:42:18.719391",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "logistic regression with feature selection - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "reference_eval",
+                            "name": "reference"
+                        },
+                        "reference_eval.pkl:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,81bd86d92bbc9c35ef3489a12281d851"
+                ],
+                "model": [
+                    [
+                        {
+                            "id": "reference_eval",
+                            "name": "reference"
+                        },
+                        "reference_eval.pkl:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,81bd86d92bbc9c35ef3489a12281d851"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-17T17:42:44.295599",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

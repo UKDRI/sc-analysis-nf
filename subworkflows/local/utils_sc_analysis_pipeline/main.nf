@@ -33,7 +33,7 @@ workflow PIPELINE_INITIALISATION {
     show_hidden       // boolean: show hidden parameters in the help message
     stage             //  string: the stage to run, or null
     supplied_params   //    list: names of the parameters given on the command line or in -params-file
-    input             //  string: --input (the samplesheet in qc_clustering, an h5ad in downstream and differential_genes), or null
+    input             //  string: --input (the samplesheet in qc_clustering, an h5ad in the other stages), or null
     stage_checks      //     map: the values the cross-parameter checks of every stage and of the selected stage read
 
     main:
@@ -81,6 +81,10 @@ workflow PIPELINE_INITIALISATION {
     if (stage == 'differential_genes') {
         checkH5adInput(stage, input)
         checkDifferentialGenesParameters(stage_checks)
+    }
+    if (stage == 'train_models') {
+        checkH5adInput(stage, input)
+        checkTrainModelsParameters(stage_checks)
     }
 
     //
@@ -458,6 +462,66 @@ def checkDifferentialGenesFits(status_files) {
 //
 def differentialGenesTools() {
     return ['scanpy', 'decoupler', 'pydeseq2']
+}
+
+//
+// Cross-parameter checks of --stage train_models (checks: a map of the values they read:
+// train_label_col, train_methods, train_evaluate, train_final_on_all, train_test_split_by,
+// train_celltypist_use_sgd, train_celltypist_mini_batch). The stage's schema requires the label
+// column and checks the methods, but not with --validate_params false; CellTypist trains in
+// mini-batches only with SGD; without the evaluation there is no test set and no training-split
+// model, so the split column and --train_final_on_all false are ignored, with a warning
+//
+def checkTrainModelsParameters(checks) {
+    if (!checks.train_label_col) {
+        error("--stage train_models needs --train_label_col: the obs column with the cell type labels to train on.")
+    }
+    def supported_methods = ['celltypist', 'scanvi']
+    def methods = trainMethods(checks.train_methods)
+    if (!methods) {
+        error("--train_methods must name at least one method (${supported_methods.join(', ')}).")
+    }
+    def unsupported_methods = methods.findAll { method -> !(method in supported_methods) }
+    if (unsupported_methods) {
+        error("--train_methods: unsupported method(s) ${unsupported_methods.join(', ')}. Supported: ${supported_methods.join(', ')}.")
+    }
+    if (checks.train_celltypist_mini_batch && !checks.train_celltypist_use_sgd) {
+        error("--train_celltypist_mini_batch requires --train_celltypist_use_sgd: CellTypist trains in mini-batches only with stochastic gradient descent.")
+    }
+    if (!checks.train_evaluate && !checks.train_final_on_all) {
+        log.warn("--train_final_on_all false is ignored with --train_evaluate false: the final models are trained on all cells.")
+    }
+    if (!checks.train_evaluate && checks.train_test_split_by) {
+        log.warn("--train_test_split_by is ignored with --train_evaluate false: no test set is held out.")
+    }
+}
+
+//
+// The model training methods of --train_methods (comma-separated): trimmed, lower case, unique,
+// in the given order; [] for null or ''
+//
+def trainMethods(value) {
+    return (value ?: '').toString()
+        .tokenize(',')
+        .collect { method -> method.trim().toLowerCase() }
+        .findAll { method -> method }
+        .unique()
+}
+
+//
+// The tools --stage train_models cites in its report: Scanpy, CellTypist (celltypist in
+// methods), scvi-tools (scVI and scANVI; scanvi in methods) and scikit-learn (the split and the
+// evaluation metrics), always (methods: trainMethods)
+//
+def trainModelsTools(methods) {
+    def tools = ['scanpy']
+    if (methods.contains('celltypist')) {
+        tools += ['celltypist']
+    }
+    if (methods.contains('scanvi')) {
+        tools += ['scvi-tools']
+    }
+    return tools + ['scikit-learn']
 }
 
 //

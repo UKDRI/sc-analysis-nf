@@ -43,6 +43,9 @@ lint:
     # the check only accepts a report_comment linking to nf-co.re/sc-analysis-nf docs, which do
     # not exist for this pipeline; assets/multiqc_config.yml links to the GitHub docs instead
     - report_comment
+  template_strings:
+    # binary h5ad fixture whose bytes happen to match the template-string pattern (latin1)
+    - tests/data/h5ad/train_models_small.h5ad
   nf_test_content:
     # the parameter tests snapshot no versions.yml (they assert messages and exit codes)
     - tests/params.nf.test

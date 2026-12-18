@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/environment-schema.json
+# Same package versions as docker.io/nhecker/scanpy-ukdri-suite:1.11.4-2 (containers/scanpy-ukdri-suite/Dockerfile):
+# the base docker.io/gcfntnu/scanpy:1.11.4 (its conda-meta: python, numpy, pandas, matplotlib, pyyaml, ipykernel)
+# plus Quarto, papermill and nbconvert. Only what the report uses: papermill is required, as quarto render -P
+# (Jupyter engine) needs it to inject the parameters; ipykernel provides the python3 kernel the report names.
+# The image has matplotlib 3.10.5 (with its Qt backends); the report draws with the non-interactive backend,
+# so matplotlib-base of the same version is enough here.
+# dart-sass is pinned to 1.x: conda-forge's quarto does not bound it, and dart-sass 2 removed functions Quarto's
+# themes use (color.red()). Quarto 1.9.38 bundles 1.87.0, which conda-forge does not have (containers/README.md).
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - conda-forge::python=3.11.11
+  - conda-forge::numpy=2.2.6
+  - conda-forge::pandas=2.3.2
+  - conda-forge::matplotlib-base=3.10.5
+  - conda-forge::pyyaml=6.0.2
+  - conda-forge::ipykernel=6.30.1
+  - conda-forge::quarto=1.9.38
+  - conda-forge::dart-sass=1.109.0
+  - conda-forge::papermill=2.7.0
+  - conda-forge::nbconvert=7.17.1

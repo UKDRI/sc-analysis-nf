@@ -143,12 +143,6 @@
         "scvi_model": [
             "qc_clustering"
         ],
-        "scvi_categorical_covariates": [
-            "qc_clustering"
-        ],
-        "scvi_continuous_covariates": [
-            "qc_clustering"
-        ],
         "scvi_n_latent": [
             "qc_clustering",
             "train_models"
@@ -170,6 +164,14 @@
             "train_models"
         ],
         "scvi_max_epochs": [
+            "qc_clustering",
+            "train_models"
+        ],
+        "scvi_categorical_covariates": [
+            "qc_clustering",
+            "train_models"
+        ],
+        "scvi_continuous_covariates": [
             "qc_clustering",
             "train_models"
         ],
@@ -325,6 +327,66 @@
         ],
         "diffgenes_report_min_logfc": [
             "differential_genes"
+        ],
+        "train_label_col": [
+            "train_models"
+        ],
+        "train_unknown_label": [
+            "train_models"
+        ],
+        "train_batch_col": [
+            "train_models"
+        ],
+        "train_counts_layer": [
+            "train_models"
+        ],
+        "train_symbol_col": [
+            "train_models"
+        ],
+        "train_methods": [
+            "train_models"
+        ],
+        "train_model_name": [
+            "train_models"
+        ],
+        "train_min_cells_per_label": [
+            "train_models"
+        ],
+        "train_max_cells_per_label": [
+            "train_models"
+        ],
+        "train_test_fraction": [
+            "train_models"
+        ],
+        "train_test_split_by": [
+            "train_models"
+        ],
+        "train_evaluate": [
+            "train_models"
+        ],
+        "train_final_on_all": [
+            "train_models"
+        ],
+        "train_hvgs": [
+            "train_models"
+        ],
+        "train_hvg_flavor": [
+            "train_models"
+        ],
+        "train_hvg_span": [
+            "train_models"
+        ],
+        "train_celltypist_feature_selection": [
+            "train_models"
+        ],
+        "train_celltypist_use_sgd": [
+            "train_models"
+        ],
+        "train_celltypist_mini_batch": [
+            "train_models"
+        ],
+        "train_celltypist_batch_size": [
+            "train_models"
         ],
         "figure_width": [
             "qc_clustering",

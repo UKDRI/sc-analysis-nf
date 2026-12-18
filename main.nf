@@ -16,6 +16,7 @@
 include { QC_CLUSTERING              } from './workflows/qc_clustering'
 include { DOWNSTREAM                 } from './workflows/downstream'
 include { DIFFERENTIAL_GENES         } from './workflows/differential_genes'
+include { TRAIN_MODELS               } from './workflows/train_models'
 include { CUSTOM_WRITEFILE           } from './modules/local/custom/writefile'
 include { PIPELINE_INITIALISATION    } from './subworkflows/local/utils_sc_analysis_pipeline'
 include { PIPELINE_COMPLETION        } from './subworkflows/local/utils_sc_analysis_pipeline'
@@ -79,8 +80,6 @@ params {
     integration_methods: String
     integration_hvgs: Integer
     scvi_model: String?
-    scvi_categorical_covariates: String?
-    scvi_continuous_covariates: String?
 
     // scVI options
     scvi_n_latent: Integer
@@ -89,6 +88,8 @@ params {
     scvi_dispersion: String
     scvi_gene_likelihood: String
     scvi_max_epochs: Integer?
+    scvi_categorical_covariates: String?
+    scvi_continuous_covariates: String?
 
     // Seurat integration options
     seurat_integration_method: String
@@ -162,6 +163,28 @@ params {
     diffgenes_markers_min_logfc: Float
     diffgenes_report_padj: Float
     diffgenes_report_min_logfc: Float
+
+    // Model training options
+    train_label_col: String?
+    train_unknown_label: String
+    train_batch_col: String
+    train_counts_layer: String?
+    train_symbol_col: String
+    train_methods: String
+    train_model_name: String
+    train_min_cells_per_label: Integer
+    train_max_cells_per_label: Integer?
+    train_test_fraction: Float
+    train_test_split_by: String?
+    train_evaluate: Boolean
+    train_final_on_all: Boolean
+    train_hvgs: Integer
+    train_hvg_flavor: String
+    train_hvg_span: Float
+    train_celltypist_feature_selection: Boolean
+    train_celltypist_use_sgd: Boolean
+    train_celltypist_mini_batch: Boolean
+    train_celltypist_batch_size: Integer
 
     // Plot options
     figure_width: Float?
@@ -237,7 +260,18 @@ workflow {
             diffgenes_contrast_sep: params.diffgenes_contrast_sep,
         ]
         : [:]
-    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks + downstream_checks + differential_genes_checks
+    def train_models_checks = params.stage == 'train_models'
+        ? [
+            train_label_col: params.train_label_col,
+            train_methods: params.train_methods,
+            train_evaluate: params.train_evaluate,
+            train_final_on_all: params.train_final_on_all,
+            train_test_split_by: params.train_test_split_by,
+            train_celltypist_use_sgd: params.train_celltypist_use_sgd,
+            train_celltypist_mini_batch: params.train_celltypist_mini_batch,
+        ]
+        : [:]
+    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks + downstream_checks + differential_genes_checks + train_models_checks
     init = PIPELINE_INITIALISATION(
         params.version,
         params.validate_params,
@@ -275,50 +309,63 @@ workflow {
     // not ported yet stops here, before any task runs, so it publishes nothing (not even
     // params.json)
     //
-    ch_converted_h5ad       = channel.empty()
-    ch_sample_h5ad          = channel.empty()
-    ch_metadata_h5ad        = channel.empty()
-    ch_qc_raw_h5ad          = channel.empty()
-    ch_qc_raw_plots         = channel.empty()
-    ch_scrublet_h5ad        = channel.empty()
-    ch_scrublet_plots       = channel.empty()
-    ch_dedoubleted_h5ad     = channel.empty()
-    ch_decontx_h5ad         = channel.empty()
-    ch_qc_h5ad              = channel.empty()
-    ch_sizes                = channel.empty()
-    ch_celltypist_h5ad      = channel.empty()
-    ch_unified_h5ad         = channel.empty()
-    ch_upset_plots          = channel.empty()
-    ch_merged_h5ad          = channel.empty()
-    ch_normalized_h5ad      = channel.empty()
-    ch_hvg_h5ad             = channel.empty()
-    ch_pca_h5ad             = channel.empty()
-    ch_integration_hvg_h5ad = channel.empty()
-    ch_harmony_h5ad         = channel.empty()
-    ch_seurat_h5ad          = channel.empty()
-    ch_scvi_h5ad            = channel.empty()
-    ch_scanvi_h5ad          = channel.empty()
-    ch_scvi_model           = channel.empty()
-    ch_scanvi_model         = channel.empty()
-    ch_integrated_h5ad      = channel.empty()
-    ch_neighbors_h5ad       = channel.empty()
-    ch_umap_h5ad            = channel.empty()
-    ch_leiden_h5ad          = channel.empty()
-    ch_qc_clustering_h5ad   = channel.empty()
-    ch_report               = channel.empty()
-    ch_multiqc_report       = channel.empty()
-    ch_multiqc_data         = channel.empty()
-    ch_multiqc_plots        = channel.empty()
-    ch_markers_h5ad         = channel.empty()
-    ch_enrichment_h5ad      = channel.empty()
-    ch_liana_h5ad           = channel.empty()
-    ch_downstream_h5ad      = channel.empty()
-    ch_markers_json         = channel.empty()
-    ch_pseudobulk_h5ad      = channel.empty()
-    ch_pseudobulk_filtered  = channel.empty()
-    ch_pseudobulk_group     = channel.empty()
-    ch_deseq2_tsv           = channel.empty()
-    ch_versions             = channel.empty()
+    ch_converted_h5ad                = channel.empty()
+    ch_sample_h5ad                   = channel.empty()
+    ch_metadata_h5ad                 = channel.empty()
+    ch_qc_raw_h5ad                   = channel.empty()
+    ch_qc_raw_plots                  = channel.empty()
+    ch_scrublet_h5ad                 = channel.empty()
+    ch_scrublet_plots                = channel.empty()
+    ch_dedoubleted_h5ad              = channel.empty()
+    ch_decontx_h5ad                  = channel.empty()
+    ch_qc_h5ad                       = channel.empty()
+    ch_sizes                         = channel.empty()
+    ch_celltypist_h5ad               = channel.empty()
+    ch_unified_h5ad                  = channel.empty()
+    ch_upset_plots                   = channel.empty()
+    ch_merged_h5ad                   = channel.empty()
+    ch_normalized_h5ad               = channel.empty()
+    ch_hvg_h5ad                      = channel.empty()
+    ch_pca_h5ad                      = channel.empty()
+    ch_integration_hvg_h5ad          = channel.empty()
+    ch_harmony_h5ad                  = channel.empty()
+    ch_seurat_h5ad                   = channel.empty()
+    ch_scvi_h5ad                     = channel.empty()
+    ch_scanvi_h5ad                   = channel.empty()
+    ch_scvi_model                    = channel.empty()
+    ch_scanvi_model                  = channel.empty()
+    ch_integrated_h5ad               = channel.empty()
+    ch_neighbors_h5ad                = channel.empty()
+    ch_umap_h5ad                     = channel.empty()
+    ch_leiden_h5ad                   = channel.empty()
+    ch_qc_clustering_h5ad            = channel.empty()
+    ch_report                        = channel.empty()
+    ch_multiqc_report                = channel.empty()
+    ch_multiqc_data                  = channel.empty()
+    ch_multiqc_plots                 = channel.empty()
+    ch_markers_h5ad                  = channel.empty()
+    ch_enrichment_h5ad               = channel.empty()
+    ch_liana_h5ad                    = channel.empty()
+    ch_downstream_h5ad               = channel.empty()
+    ch_markers_json                  = channel.empty()
+    ch_pseudobulk_h5ad               = channel.empty()
+    ch_pseudobulk_filtered           = channel.empty()
+    ch_pseudobulk_group              = channel.empty()
+    ch_deseq2_tsv                    = channel.empty()
+    ch_train_celltypist_model        = channel.empty()
+    ch_train_scvi_model              = channel.empty()
+    ch_train_scanvi_model            = channel.empty()
+    ch_train_reference_h5ad          = channel.empty()
+    ch_train_label_counts            = channel.empty()
+    ch_train_evaluation              = channel.empty()
+    ch_trainsplit_h5ad               = channel.empty()
+    ch_train_celltypist_intermediate = channel.empty()
+    ch_train_hvg_h5ad                = channel.empty()
+    ch_train_scvi_h5ad               = channel.empty()
+    ch_train_scvi_eval               = channel.empty()
+    ch_train_scanvi_h5ad             = channel.empty()
+    ch_train_scanvi_eval             = channel.empty()
+    ch_versions                      = channel.empty()
 
     if (params.stage == 'qc_clustering') {
         qc_clustering = QC_CLUSTERING(
@@ -503,7 +550,59 @@ workflow {
         ch_versions            = differential_genes.versions
     }
     else if (params.stage == 'train_models') {
-        error("Stage 'train_models' is not yet ported")
+        train_models = TRAIN_MODELS(
+            params.input,
+            params.train_model_name,
+            params.train_methods,
+            params.train_label_col,
+            params.train_unknown_label,
+            params.train_batch_col,
+            params.train_counts_layer,
+            params.train_symbol_col,
+            [
+                min_cells_per_label: params.train_min_cells_per_label,
+                max_cells_per_label: params.train_max_cells_per_label,
+                test_fraction: params.train_test_fraction,
+                split_by: params.train_test_split_by,
+            ],
+            params.train_evaluate,
+            params.train_final_on_all,
+            [
+                feature_selection: params.train_celltypist_feature_selection,
+                use_sgd: params.train_celltypist_use_sgd,
+                mini_batch: params.train_celltypist_mini_batch,
+                batch_size: params.train_celltypist_batch_size,
+            ],
+            params.train_hvgs,
+            params.train_hvg_flavor,
+            params.train_hvg_span,
+            [
+                n_latent: params.scvi_n_latent,
+                n_hidden: params.scvi_n_hidden,
+                n_layers: params.scvi_n_layers,
+                dispersion: params.scvi_dispersion,
+                gene_likelihood: params.scvi_gene_likelihood,
+                max_epochs: params.scvi_max_epochs,
+                query_max_epochs: params.scvi_query_max_epochs,
+            ],
+            params.scvi_categorical_covariates,
+            params.scvi_continuous_covariates,
+        )
+        ch_train_celltypist_model        = train_models.celltypist_model
+        ch_train_scvi_model              = train_models.scvi_model
+        ch_train_scanvi_model            = train_models.scanvi_model
+        ch_train_reference_h5ad          = train_models.reference_h5ad
+        ch_train_label_counts            = train_models.label_counts
+        ch_train_evaluation              = train_models.evaluation
+        ch_trainsplit_h5ad               = train_models.trainsplit_h5ad
+        ch_train_celltypist_intermediate = train_models.celltypist_intermediate
+        ch_train_hvg_h5ad                = train_models.hvg_h5ad
+        ch_train_scvi_h5ad               = train_models.scvi_h5ad
+        ch_train_scvi_eval               = train_models.scvi_eval_model
+        ch_train_scanvi_h5ad             = train_models.scanvi_h5ad
+        ch_train_scanvi_eval             = train_models.scanvi_eval_model
+        ch_report                        = train_models.report
+        ch_versions                      = train_models.versions
     }
     else if (params.stage == 'annotate') {
         error("Stage 'annotate' is not yet ported")
@@ -529,51 +628,64 @@ workflow {
     )
 
     publish:
-    converted_h5ad       = ch_converted_h5ad
-    sample_h5ad          = ch_sample_h5ad
-    metadata_h5ad        = ch_metadata_h5ad
-    qc_raw_h5ad          = ch_qc_raw_h5ad
-    qc_raw_plots         = ch_qc_raw_plots
-    scrublet_h5ad        = ch_scrublet_h5ad
-    scrublet_plots       = ch_scrublet_plots
-    dedoubleted_h5ad     = ch_dedoubleted_h5ad
-    decontx_h5ad         = ch_decontx_h5ad
-    qc_h5ad              = ch_qc_h5ad
-    sizes                = ch_sizes
-    celltypist_h5ad      = ch_celltypist_h5ad
-    unified_h5ad         = ch_unified_h5ad
-    upset_plots          = ch_upset_plots
-    merged_h5ad          = ch_merged_h5ad
-    normalized_h5ad      = ch_normalized_h5ad
-    hvg_h5ad             = ch_hvg_h5ad
-    pca_h5ad             = ch_pca_h5ad
-    integration_hvg_h5ad = ch_integration_hvg_h5ad
-    harmony_h5ad         = ch_harmony_h5ad
-    seurat_h5ad          = ch_seurat_h5ad
-    scvi_h5ad            = ch_scvi_h5ad
-    scanvi_h5ad          = ch_scanvi_h5ad
-    scvi_model           = ch_scvi_model
-    scanvi_model         = ch_scanvi_model
-    integrated_h5ad      = ch_integrated_h5ad
-    neighbors_h5ad       = ch_neighbors_h5ad
-    umap_h5ad            = ch_umap_h5ad
-    leiden_h5ad          = ch_leiden_h5ad
-    qc_clustering_h5ad   = ch_qc_clustering_h5ad
-    report               = ch_report
-    multiqc_report       = ch_multiqc_report
-    multiqc_data         = ch_multiqc_data
-    multiqc_plots        = ch_multiqc_plots
-    markers_h5ad         = ch_markers_h5ad
-    enrichment_h5ad      = ch_enrichment_h5ad
-    liana_h5ad           = ch_liana_h5ad
-    downstream_h5ad      = ch_downstream_h5ad
-    markers_json         = ch_markers_json
-    pseudobulk_h5ad      = ch_pseudobulk_h5ad
-    pseudobulk_filtered  = ch_pseudobulk_filtered
-    pseudobulk_group     = ch_pseudobulk_group
-    deseq2_tsv           = ch_deseq2_tsv
-    versions             = ch_versions
-    params_dump          = params_dump.file
+    converted_h5ad                = ch_converted_h5ad
+    sample_h5ad                   = ch_sample_h5ad
+    metadata_h5ad                 = ch_metadata_h5ad
+    qc_raw_h5ad                   = ch_qc_raw_h5ad
+    qc_raw_plots                  = ch_qc_raw_plots
+    scrublet_h5ad                 = ch_scrublet_h5ad
+    scrublet_plots                = ch_scrublet_plots
+    dedoubleted_h5ad              = ch_dedoubleted_h5ad
+    decontx_h5ad                  = ch_decontx_h5ad
+    qc_h5ad                       = ch_qc_h5ad
+    sizes                         = ch_sizes
+    celltypist_h5ad               = ch_celltypist_h5ad
+    unified_h5ad                  = ch_unified_h5ad
+    upset_plots                   = ch_upset_plots
+    merged_h5ad                   = ch_merged_h5ad
+    normalized_h5ad               = ch_normalized_h5ad
+    hvg_h5ad                      = ch_hvg_h5ad
+    pca_h5ad                      = ch_pca_h5ad
+    integration_hvg_h5ad          = ch_integration_hvg_h5ad
+    harmony_h5ad                  = ch_harmony_h5ad
+    seurat_h5ad                   = ch_seurat_h5ad
+    scvi_h5ad                     = ch_scvi_h5ad
+    scanvi_h5ad                   = ch_scanvi_h5ad
+    scvi_model                    = ch_scvi_model
+    scanvi_model                  = ch_scanvi_model
+    integrated_h5ad               = ch_integrated_h5ad
+    neighbors_h5ad                = ch_neighbors_h5ad
+    umap_h5ad                     = ch_umap_h5ad
+    leiden_h5ad                   = ch_leiden_h5ad
+    qc_clustering_h5ad            = ch_qc_clustering_h5ad
+    report                        = ch_report
+    multiqc_report                = ch_multiqc_report
+    multiqc_data                  = ch_multiqc_data
+    multiqc_plots                 = ch_multiqc_plots
+    markers_h5ad                  = ch_markers_h5ad
+    enrichment_h5ad               = ch_enrichment_h5ad
+    liana_h5ad                    = ch_liana_h5ad
+    downstream_h5ad               = ch_downstream_h5ad
+    markers_json                  = ch_markers_json
+    pseudobulk_h5ad               = ch_pseudobulk_h5ad
+    pseudobulk_filtered           = ch_pseudobulk_filtered
+    pseudobulk_group              = ch_pseudobulk_group
+    deseq2_tsv                    = ch_deseq2_tsv
+    train_celltypist_model        = ch_train_celltypist_model
+    train_scvi_model              = ch_train_scvi_model
+    train_scanvi_model            = ch_train_scanvi_model
+    train_reference_h5ad          = ch_train_reference_h5ad
+    train_label_counts            = ch_train_label_counts
+    train_evaluation              = ch_train_evaluation
+    trainsplit_h5ad               = ch_trainsplit_h5ad
+    train_celltypist_intermediate = ch_train_celltypist_intermediate
+    train_hvg_h5ad                = ch_train_hvg_h5ad
+    train_scvi_h5ad               = ch_train_scvi_h5ad
+    train_scvi_eval               = ch_train_scvi_eval
+    train_scanvi_h5ad             = ch_train_scanvi_h5ad
+    train_scanvi_eval             = ch_train_scanvi_eval
+    versions                      = ch_versions
+    params_dump                   = params_dump.file
 }
 
 /*
@@ -702,7 +814,7 @@ output {
         path '.'
     }
     // the stage's Quarto report, [<project_name>_]<stage>_report.html (qc_clustering, downstream,
-    // differential_genes)
+    // differential_genes), <train_model_name>_train_models_report.html (train_models)
     report {
         path 'report'
     }
@@ -763,6 +875,64 @@ output {
     // (the markers_json output above), the report under report/ (the report output above)
     deseq2_tsv {
         path { meta, _tsv -> "differential_genes/deseq2/${meta.group_file}" }
+    }
+
+    // train_models: intermediates (--save_intermediates) under models/intermediates/: the
+    // prepared reference and its splits, the CellTypist test predictions (and the training-split
+    // model when it is not final), scVI's HVG inputs, the scVI and scANVI fragments, and the
+    // training-split scVI / scANVI models when they are not final (in a folder named after the
+    // task, meta.id '<name>_eval')
+    trainsplit_h5ad {
+        path 'models/intermediates/trainsplit'
+        enabled params.save_intermediates
+    }
+    train_celltypist_intermediate {
+        path 'models/intermediates/celltypist'
+        enabled params.save_intermediates
+    }
+    train_hvg_h5ad {
+        path 'models/intermediates/hvgs'
+        enabled params.save_intermediates
+    }
+    train_scvi_h5ad {
+        path 'models/intermediates/scvi'
+        enabled params.save_intermediates
+    }
+    train_scvi_eval {
+        path { meta, model -> model >> "models/intermediates/scvi/${meta.id}/model.pt" }
+        enabled params.save_intermediates
+    }
+    train_scanvi_h5ad {
+        path 'models/intermediates/scanvi'
+        enabled params.save_intermediates
+    }
+    train_scanvi_eval {
+        path { meta, model -> model >> "models/intermediates/scanvi/${meta.id}/model.pt" }
+        enabled params.save_intermediates
+    }
+
+    // train_models: results, named after the model (meta.name, --train_model_name): the final
+    // models (the folder of a model.pt is the model name annotate reads), the reference h5ad, and
+    // under models/evaluation/<name>/ the label counts and each method's evaluation tables, so
+    // trainings with different names in one outdir don't overwrite each other; the report under
+    // report/ (the report output above)
+    train_celltypist_model {
+        path { meta, pkl -> pkl >> "models/celltypist/${meta.name}.pkl" }
+    }
+    train_scvi_model {
+        path { meta, model -> model >> "models/scvi/${meta.name}/model.pt" }
+    }
+    train_scanvi_model {
+        path { meta, model -> model >> "models/scanvi/${meta.name}/model.pt" }
+    }
+    train_reference_h5ad {
+        path { meta, h5ad -> h5ad >> "models/${meta.name}_reference.h5ad" }
+    }
+    train_label_counts {
+        path { meta, tsv -> tsv >> "models/evaluation/${meta.name}/${meta.name}_label_counts.tsv" }
+    }
+    train_evaluation {
+        path { meta, _tsv -> "models/evaluation/${meta.name}/${meta.method}" }
     }
 
     // every stage

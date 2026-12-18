@@ -32,6 +32,7 @@ groups:
   liana_options: [downstream]
   marker_export_options: [downstream, differential_genes]
   differential_genes_options: [differential_genes]
+  train_models_options: [train_models]
   plot_options: common
   generic_options: common
 

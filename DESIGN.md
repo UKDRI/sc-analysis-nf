@@ -67,7 +67,7 @@ special stages may be added.
 | 1 | `qc_clustering` | samplesheet (`.csv`) | `[<project_name>_]qc_clustering.h5ad`, QC report, MultiQC |
 | 2 | `downstream` | stage 1 h5ad | `[<project_name>_]downstream.h5ad`, markers JSON, report |
 | 3 | `differential_genes` | stage 2 h5ad + `--diffgenes_contrasts` | per-contrast DE tables, markers JSON, report |
-| — | `train_models` | annotated reference h5ad | CellTypist / scANVI models named `--train_model_name` (default `reference`), evaluation, report |
+| — | `train_models` | annotated reference h5ad | CellTypist / scVI / scANVI models named `--train_model_name` (default `reference`), the reference h5ad, evaluation, `report/<train_model_name>_train_models_report.html` |
 | — | `annotate` | processed h5ad + `--celltypist_model` and/or `--scanvi_model` | `[<project_name>_]annotate.h5ad`, report |
 
 - `--project_name` is optional (pattern `^[A-Za-z0-9_\-]+$`, because it becomes file names and
@@ -136,6 +136,16 @@ special stages may be added.
   pseudobulk step, user decision 2026-12-17), the markers JSON `[<project_name>_]differential_genes_markers.json.gz` (set ids and
   descriptions with the original group values) and the report; the pseudobulk objects are
   intermediates. A fit that cannot run is skipped with a recorded reason (§9); no combined table.
+- **`train_models` writes** (step 8; user decisions 2026-12-17), from an annotated reference:
+  `models/celltypist/<name>.pkl`, `models/scvi/<name>/model.pt`, `models/scanvi/<name>/model.pt`
+  (the folder name is the model name `annotate` uses), `models/<name>_reference.h5ad` (with
+  scANVI: the cells the published scANVI model was trained on, as prepared, all genes, raw counts in `X` and `layers["counts"]`, obs `label` and
+  `batch`, with the scANVI latent space and predictions added), `models/evaluation/<name>/` (label
+  counts; per method metrics, per-label table and confusion matrix) and
+  `report/<name>_train_models_report.html` (named after the model, so trainings in one outdir
+  don't overwrite each other's reports or evaluation tables); `<name>` is `--train_model_name`. The counts are
+  `layers["counts"]` when the reference has that layer, else `X`, unless `--train_counts_layer`
+  names one.
 - **Adding a special stage**: a `workflows/<stage>.nf`, a branch in `main.nf`, its parameter
   group(s) mapped in `assets/param_stages.yml` (§5), its pipeline test, docs. It reads and writes
   the same AnnData contract where it consumes or produces stage objects.
@@ -518,9 +528,10 @@ go):
 - `validatePcaParameters` (`neighbors_n_pcs ≤ pca_n_comps`): qc_clustering only; new with 4d:
   `seurat_dims ≤ pca_n_comps` with `seurat` and `--seurat_normalization_method lognormalize`
   (Seurat then integrates the stage's PCA; `SEURAT_NORMALIZE` checks it again);
-- `validateTrainParameters`: `train_test_fraction` in (0, 1), min/max cells per label ≥ 1,
-  `train_celltypist_mini_batch` needs `train_celltypist_use_sgd`, the evaluate/final-on-all
-  warning, `--train_label_col` required;
+- `validateTrainParameters` (step 8: `checkTrainModelsParameters`): `train_test_fraction` in
+  (0, 1), min/max cells per label ≥ 1 (both by the schema), `train_celltypist_mini_batch` needs
+  `train_celltypist_use_sgd`, `--train_label_col` required; warnings: `--train_final_on_all false`
+  and `--train_test_split_by` are ignored without `--train_evaluate`;
 - `validateAnnotateParameters`: `--celltypist_model` or `--scanvi_model` required; the scANVI model
   is a `model.pt` file; `annotate_subset_col` and `annotate_subset_values` go together;
 - `validateMarkersParameters` (downstream): `--markers_method` names presto and/or COSG,
@@ -559,9 +570,9 @@ AN = `annotate`.
 | Parameters | Stages |
 |---|---|
 | `stage`, `input`, `outdir`, `project_name`, `save_intermediates`, `publish_dir_mode`, `memory_scale`, `email`, `email_on_fail`, `plaintext_email`, `hook_url`, `max_multiqc_email_size` (completion email), `monochrome_logs`, `validate_params`, `version`, `figure_width`, `figure_height`, `figure_dpi`, `figure_fontsize`, `pipelines_testdata_base_path`, `trace_report_suffix`, institutional config params (`help`, `help_full`, `show_hidden` are `config_only`, §5.1) | common |
-| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_categorical_covariates`, `scvi_continuous_covariates` (the fork's `train_models` also reads these two; they are added to TR when it is ported), `scvi_model`, `seurat_integration_method`, `seurat_normalization_method`, `seurat_dims`, `seurat_k_weight`, `seurat_seed` (user request 2026-12-14), `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
+| `metadata`, `metadata_sample_col`, `force_obs_cols`, `duplicate_var_resolution`, `aggregate_isoforms`, QC options, doublet/ambient options, `n_hvgs`, `hvg_flavor`, `hvg_span`, `pca_n_comps`, `neighbors_n_pcs`, `integration_methods`, `integration_hvgs`, `scvi_model`, `seurat_integration_method`, `seurat_normalization_method`, `seurat_dims`, `seurat_k_weight`, `seurat_seed` (user request 2026-12-14), `clustering_resolutions`, `cluster_neighbors`, `multiqc_config`, `multiqc_logo`, `multiqc_methods_description` | QC |
 | `celltypist_model`, `scanvi_model` | QC, AN |
-| `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs` | QC, TR |
+| `scvi_n_latent`, `scvi_n_hidden`, `scvi_n_layers`, `scvi_dispersion`, `scvi_gene_likelihood`, `scvi_max_epochs`, `scvi_categorical_covariates`, `scvi_continuous_covariates` | QC, TR |
 | `scvi_query_max_epochs` | QC, TR, AN |
 | `report_max_celltype_labels`, `umap_for_plots` | QC, DS, AN |
 | `umap_color_by`, `umap_color_by_embeddings` | QC, DS |
@@ -771,7 +782,8 @@ The agent files hold the details; these are the rules a review checks.
     - **one published collation per stage**, at the end. A stage whose report or MultiQC lists
       the versions adds an earlier call through an alias (e.g. `COLLATE_REPORT_VERSIONS`) as
       the report's input, as the fork does in differential_genes, annotate and train_models;
-      the report's own versions are only in the published file. qc_clustering gets the same
+      the report's own versions are only in the published file. (The ported differential_genes
+      and train_models reports list no versions; they are in `pipeline_info/`.) qc_clustering gets the same
       earlier collation for MultiQC (a change: the fork collated once and never collected
       MultiQC's own versions, so the published file now also lists MultiQC).
 - **Publishing**: workflow outputs (stable since 25.10), no `publishDir` anywhere. Stage
@@ -918,6 +930,13 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | scVI writes `obsm["X_emb"]` (a copy of `X_scvi`) and scvi-tools' `_scvi_batch` / `_scvi_labels` obs columns reach the output | not written (user decision 2026-12-11). No effect on results |
 | `X_umap` is always a copy of the PCA UMAP (`ext.alias_key`), also when Leiden clusters on scVI | `X_umap` copies the UMAP of the clustering graph (user decision 2026-12-11); `SCANPY_UMAP` takes the alias as an input instead of `ext.alias_key`, because it now depends on parameters (§8) |
 | integration ran first (log-normalisation, HVG subset, scVI, merge), and the stage's log-normalisation, HVGs and PCA then ran on the cells scVI kept | one log-normalisation for both; HVGs and PCA run on all merged cells, the fragments are added (which cuts the base to the cells scVI kept), and all neighbour graphs and UMAPs are computed after that, so every graph covers the same cells. Differs from the fork only when scVI drops cells (zero counts on the integration HVGs); the pipeline test drops none |
+| `train_models`: `--train_counts_layer` defaults to `X`, so a reference written by this pipeline (log values in `X`, counts in `layers["counts"]`) is trained on log values with only a warning | unset = `layers["counts"]` when present, else `X`; `X` or a layer name still forces one (user decision 2026-12-17) |
+| `train_models`: settings passed as `ext.*` read from `params` (`paramAsBoolean` for booleans), the evaluate/final-on-all logic repeated in three `publishDir` closures, `collectFile` for the versions | typed parameters passed as module inputs; the workflow decides which models are final and `main.nf`'s `output {}` publishes them |
+| `train_models`: the evaluation scored the predict outputs, which were full objects with the true labels | `CELLTYPES_CELLTYPIST` and `SCVITOOLS_SCANVI` write slim fragments, so the test predictions are first added to the test split (`ADATA_ADD_CELLTYPIST_TEST`, `ADATA_ADD_SCANVI_TEST`); the report lists no software versions (they are in `pipeline_info/`) |
+| `SCVITOOLS_SCANVI` (`scratch`, `from_scvi`) crashes in torch BatchNorm when the last training mini-batch holds one cell (scANVI passes `train_size=0.9`, so scvi-tools only warns), e.g. 570 cells (513 training cells = 4 × 128 + 1) | the mini-batch size grows from 128 to the next size that leaves at least 3 cells in the last batch, only when needed (with a message); other cell counts and query mode train exactly as before |
+| `MODEL_EVALUATE` wrote `n_cells` as a float (`85.0`) | an integer (`85`); the other metrics unchanged |
+| `train_models` evaluation tables `models/evaluation/<method>/` and `models/evaluation/<name>_label_counts.tsv`: a second training in the same outdir overwrites them | everything under `models/evaluation/<name>/` (review 2026-12-17, same reason as the report name) |
+| `train_models` report `report/<name>_training_report.html`; the reference h5ad came from scANVI's input (the HVG subset) | `report/<name>_train_models_report.html` (user decision 2026-12-17); `models/<name>_reference.h5ad` is the prepared reference with all genes, the scANVI fragment added (`ADATA_ADD_OBS_OBSM`) |
 
 ## 10. Tests and CI
 

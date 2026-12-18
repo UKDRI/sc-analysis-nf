@@ -1,0 +1,346 @@
+nextflow_pipeline {
+
+    name "Test pipeline: --stage train_models"
+    script "../main.nf"
+    tag "pipeline"
+    tag "train_models"
+
+    // --stage train_models on tests/data/h5ad/train_models_small.h5ad, a synthetic annotated
+    // reference (tests/data/h5ad/make_train_models_fixtures.py): 600 cells, integer
+    // counts in layers['counts'] and log values in X (so the automatic counts choice must take the
+    // layer); labels in obs 'cell_type': 'T cell' (200), 'Monocyte' (170), 'B cell' (160), 'NK cell'
+    // (30, below the default --train_min_cells_per_label 50, so dropped), 40 unlabelled cells
+    // ('unknown' or missing); obs 'batch' (2) and 'donor' (6). Each test gives the stage and its
+    // parameters itself, on top of the test profile (whose qc_clustering parameters the
+    // train_models schema ignores; they are not on the command line, so they are not foreign
+    // parameters); scVI and scANVI train for at most 5 epochs (--scvi_max_epochs of the test
+    // profile). nf-test runs nextflow with -quiet, so the warnings of the run are only in the log
+    // file. The output tree is snapshotted without the names tests/.nftignore lists (Nextflow's
+    // timestamped reports, params.json).
+
+    test("--stage train_models") {
+
+        when {
+            params {
+                stage                 = 'train_models'
+                input                 = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir                = "$outputDir"
+                save_intermediates    = true
+                train_label_col       = 'cell_type'
+                // the test cells are mapped onto the training-split scANVI model in a few epochs
+                scvi_query_max_epochs = 10
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            // a tab-separated table as rows of [column: value]
+            def table = { file ->
+                def lines = path("$outputDir/${file}").text.readLines().findAll { line -> line.trim() }
+                def header = lines[0].split('\t', -1) as List
+                lines.drop(1).collect { line ->
+                    def values = line.split('\t', -1) as List
+                    (0..<header.size()).collectEntries { i -> [header[i], values[i]] }
+                }
+            }
+            def label_counts = table('models/evaluation/reference/reference_label_counts.tsv')
+            def label_row = { label -> label_counts.find { row -> row.label == label } }
+            def metrics = { method -> table("models/evaluation/reference/${method}/${method}_metrics.tsv").collectEntries { row -> [row.metric, row.value] } }
+            def input = anndata("${baseDir}/tests/data/h5ad/train_models_small.h5ad")
+            def reference = anndata("$outputDir/models/reference_reference.h5ad")
+            def report_html = path("$outputDir/report/reference_train_models_report.html").text
+            def versions = path("$outputDir/pipeline_info/train_models_software_mqc_versions.yml").yaml
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    // number of successful tasks (by task_id: Nextflow's trace race, tests/lib/TraceUtils.groovy)
+                    TraceUtils.succeededTaskCount(outputDir),
+                    // the versions file without the Nextflow version (tested on several versions)
+                    removeNextflowVersion("$outputDir/pipeline_info/train_models_software_mqc_versions.yml"),
+                    // the label counts (fixed seeds)
+                    path("$outputDir/models/evaluation/reference/reference_label_counts.tsv"),
+                    stable_name
+                ).match() },
+                // the final models, refit on all cells, named after the model
+                { assert path("$outputDir/models/celltypist/reference.pkl").exists() },
+                { assert path("$outputDir/models/scvi/reference/model.pt").exists() },
+                { assert path("$outputDir/models/scanvi/reference/model.pt").exists() },
+                // the evaluation models are trained (and evaluated) too, and kept as intermediates
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPIST_TRAIN_EVAL') == 1 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPIST_TRAIN_FINAL') == 1 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'SCANVI_EVAL') == 1 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'SCANVI_FINAL') == 1 },
+                { assert path("$outputDir/models/intermediates/scvi/reference_eval/model.pt").exists() },
+                { assert path("$outputDir/models/intermediates/scanvi/reference_eval/model.pt").exists() },
+                { assert ['trainsplit', 'celltypist', 'hvgs', 'scvi', 'scanvi'].every { dir -> path("$outputDir/models/intermediates/${dir}").exists() } },
+                // the label counts: the kept labels, the dropped one and the unlabelled cells
+                { assert label_counts[0].keySet() as List == ['label', 'n_total', 'n_train', 'n_test', 'dropped', 'n_train_used', 'n_all_used'] },
+                { assert ['T cell', 'Monocyte', 'B cell'].every { label -> label_row(label).dropped == 'False' && label_row(label).n_test.toInteger() > 0 } },
+                { assert label_row('NK cell').dropped == 'True' },
+                { assert label_row('NK cell').n_total == '30' },
+                { assert label_row('unknown').n_total == '40' },
+                { assert label_row('unknown').n_test == '0' },
+                // no cap per label by default: every kept cell is in the final fit
+                { assert ['T cell', 'Monocyte', 'B cell'].every { label -> label_row(label).n_all_used == label_row(label).n_total } },
+                // the evaluation of each method on the test cells; CellTypist finds the planted labels
+                { assert ['celltypist', 'scanvi'].every { method -> ['metrics', 'per_label', 'confusion'].every { kind -> path("$outputDir/models/evaluation/reference/${method}/${method}_${kind}.tsv").exists() } } },
+                { assert ['celltypist', 'scanvi'].every { method -> metrics(method).keySet() as List == ['n_cells', 'accuracy', 'balanced_accuracy', 'macro_f1', 'weighted_f1'] } },
+                { assert metrics('celltypist').n_cells.toDouble() == label_counts.findAll { row -> row.label != 'unknown' }.collect { row -> row.n_test.toInteger() }.inject(0) { a, b -> a + b } },
+                { assert metrics('celltypist').accuracy.toDouble() > 0.8 },
+                // the reference: every kept cell (600 - 30 'NK cell'), all genes, the counts, the
+                // labels and the batch, with the scANVI latent space and predictions of the final
+                // model. 570 cells give scvi-tools 513 = 4 x 128 + 1 training cells, so the final
+                // scANVI fit is also the regression test for a last training batch of one cell
+                { assert reference.n_obs == 570 },
+                { assert reference.n_vars == input.n_vars },
+                { assert 'counts' in reference.layers },
+                { assert ['label', 'batch', 'scanvi:reference', 'scanvi:reference:conf'].every { col -> col in reference.obs.colnames } },
+                { assert 'X_scanvi' in reference.obsm },
+                // the report names the model and the methods
+                { assert report_html.contains('reference') },
+                { assert report_html.contains('scANVI') },
+                { assert report_html.contains('CellTypist') },
+                // every process of the stage
+                { assert ['ADATA_TRAINSPLIT', 'CELLTYPIST_TRAIN_EVAL', 'CELLTYPIST_TRAIN_FINAL', 'CELLTYPIST_PREDICT_TEST', 'ADATA_ADD_CELLTYPIST_TEST', 'EVALUATE_CELLTYPIST', 'SCANPY_HVGS', 'SCVITOOLS_SCVI', 'SCANVI_EVAL', 'SCANVI_QUERY_TEST', 'ADATA_ADD_SCANVI_TEST', 'EVALUATE_SCANVI', 'SCANVI_FINAL', 'ADATA_ADD_OBS_OBSM', 'REPORT_TRAIN_MODELS'].every { process -> process in versions } }
+            )
+        }
+    }
+
+    test("--stage train_models --train_methods celltypist --train_evaluate false") {
+
+        when {
+            params {
+                stage                     = 'train_models'
+                input                     = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir                    = "$outputDir"
+                train_label_col           = 'cell_type'
+                train_model_name          = 'pbmc'
+                train_methods             = 'celltypist'
+                train_evaluate            = false
+                // 'T cell' (200 cells), 'Monocyte' (170) and 'B cell' (160) are capped at 100 in the final fit
+                train_max_cells_per_label = 100
+                // both ignored without the evaluation, with a warning
+                train_final_on_all        = false
+                train_test_split_by       = 'donor'
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            def log_text = path("${outputDir}/../meta/nextflow.log").text
+            def label_counts = path("$outputDir/models/evaluation/pbmc/pbmc_label_counts.tsv").text.readLines().findAll { line -> line.trim() }.collect { line -> line.split('\t', -1) as List }
+            def label_row = { label -> (0..<label_counts[0].size()).collectEntries { i -> [label_counts[0][i], label_counts.find { row -> row[0] == label }[i]] } }
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    TraceUtils.succeededTaskCount(outputDir),
+                    removeNextflowVersion("$outputDir/pipeline_info/train_models_software_mqc_versions.yml"),
+                    stable_name
+                ).match() },
+                // one CellTypist model, trained on all cells, named after the model
+                { assert path("$outputDir/models/celltypist/pbmc.pkl").exists() },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPIST_TRAIN_FINAL') == 1 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPIST_TRAIN_EVAL') == 0 },
+                // no evaluation, no scVI/scANVI and no reference h5ad
+                { assert path("$outputDir/models/evaluation/pbmc/pbmc_label_counts.tsv").exists() },
+                { assert !path("$outputDir/models/evaluation/pbmc/celltypist").exists() },
+                // the cap per label in the final fit
+                { assert ['T cell', 'Monocyte', 'B cell'].every { label -> label_row(label).n_all_used == '100' } },
+                { assert !path("$outputDir/models/scvi").exists() },
+                { assert !path("$outputDir/models/scanvi").exists() },
+                { assert !path("$outputDir/models/pbmc_reference.h5ad").exists() },
+                { assert path("$outputDir/report/pbmc_train_models_report.html").exists() },
+                // the ignored settings
+                { assert log_text.contains("--train_final_on_all false is ignored with --train_evaluate false: the final models are trained on all cells.") },
+                { assert log_text.contains("--train_test_split_by is ignored with --train_evaluate false: no test set is held out.") }
+            )
+        }
+    }
+
+    test("--stage train_models --train_methods celltypist --train_final_on_all false") {
+
+        when {
+            params {
+                stage              = 'train_models'
+                input              = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir             = "$outputDir"
+                train_label_col    = 'cell_type'
+                train_methods      = 'celltypist'
+                train_final_on_all = false
+            }
+        }
+
+        then {
+            def metrics = path("$outputDir/models/evaluation/reference/celltypist/celltypist_metrics.tsv").text.readLines().findAll { line -> line.trim() }
+            assertAll(
+                { assert workflow.success },
+                // the training-split model is evaluated and published as the final model; nothing is refit
+                { assert path("$outputDir/models/celltypist/reference.pkl").exists() },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPIST_TRAIN_EVAL') == 1 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPIST_TRAIN_FINAL') == 0 },
+                { assert metrics.size() > 1 },
+                { assert metrics[0] == 'metric\tvalue' },
+                { assert !path("$outputDir/models/scanvi").exists() }
+            )
+        }
+    }
+
+    test("--stage train_models -stub") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage              = 'train_models'
+                input              = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir             = "$outputDir"
+                save_intermediates = true
+                train_label_col    = 'cell_type'
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            def versions = path("$outputDir/pipeline_info/train_models_software_mqc_versions.yml").yaml
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    TraceUtils.succeededTaskCount(outputDir),
+                    removeNextflowVersion("$outputDir/pipeline_info/train_models_software_mqc_versions.yml"),
+                    stable_name
+                ).match() },
+                { assert path("$outputDir/models/celltypist/reference.pkl").exists() },
+                { assert path("$outputDir/models/scvi/reference/model.pt").exists() },
+                { assert path("$outputDir/models/scanvi/reference/model.pt").exists() },
+                { assert path("$outputDir/models/reference_reference.h5ad").exists() },
+                { assert path("$outputDir/models/evaluation/reference/reference_label_counts.tsv").exists() },
+                { assert ['celltypist', 'scanvi'].every { method -> ['metrics', 'per_label', 'confusion'].every { kind -> path("$outputDir/models/evaluation/reference/${method}/${method}_${kind}.tsv").exists() } } },
+                { assert path("$outputDir/report/reference_train_models_report.html").exists() },
+                { assert path("$outputDir/models/intermediates/scvi/reference_eval/model.pt").exists() },
+                { assert path("$outputDir/models/intermediates/scanvi/reference_eval/model.pt").exists() },
+                { assert path("$outputDir/pipeline_info/params.json").json.stage == 'train_models' },
+                // every process of the stage
+                { assert ['ADATA_TRAINSPLIT', 'CELLTYPIST_TRAIN_EVAL', 'CELLTYPIST_TRAIN_FINAL', 'CELLTYPIST_PREDICT_TEST', 'ADATA_ADD_CELLTYPIST_TEST', 'EVALUATE_CELLTYPIST', 'SCANPY_HVGS', 'SCVITOOLS_SCVI', 'SCANVI_EVAL', 'SCANVI_QUERY_TEST', 'ADATA_ADD_SCANVI_TEST', 'EVALUATE_SCANVI', 'SCANVI_FINAL', 'ADATA_ADD_OBS_OBSM', 'REPORT_TRAIN_MODELS'].every { process -> process in versions } }
+            )
+        }
+    }
+
+    test("--stage train_models --train_final_on_all false -stub") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage              = 'train_models'
+                input              = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir             = "$outputDir"
+                save_intermediates = true
+                train_label_col    = 'cell_type'
+                train_final_on_all = false
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    TraceUtils.succeededTaskCount(outputDir),
+                    stable_name
+                ).match() },
+                // the training-split models are the final models: nothing is refit
+                { assert TraceUtils.succeededTaskCount(outputDir, '_FINAL') == 0 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPIST_TRAIN_EVAL') == 1 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'SCANVI_EVAL') == 1 },
+                { assert path("$outputDir/models/celltypist/reference.pkl").exists() },
+                { assert path("$outputDir/models/scvi/reference/model.pt").exists() },
+                { assert path("$outputDir/models/scanvi/reference/model.pt").exists() },
+                { assert path("$outputDir/models/reference_reference.h5ad").exists() },
+                // so they are not intermediates
+                { assert !path("$outputDir/models/intermediates/scvi/reference/model.pt").exists() },
+                { assert !path("$outputDir/models/intermediates/scanvi/reference/model.pt").exists() }
+            )
+        }
+    }
+
+    test("no --train_label_col fails validation") {
+
+        when {
+            params {
+                stage  = 'train_models'
+                input  = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert workflow.stderr.any { line -> line.contains("train_label_col") } }
+            )
+        }
+    }
+
+    test("a --train_label_col the reference lacks fails") {
+
+        when {
+            params {
+                stage           = 'train_models'
+                input           = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir          = "$outputDir"
+                train_label_col = 'not_a_column'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("ADATA_TRAINSPLIT: the label column 'not_a_column' is not in obs.") } }
+            )
+        }
+    }
+
+    test("fewer than 2 labels with enough cells fail") {
+
+        when {
+            params {
+                stage                     = 'train_models'
+                input                     = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir                    = "$outputDir"
+                train_label_col           = 'cell_type'
+                // only 'T cell' (200 cells) has as many
+                train_min_cells_per_label = 180
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("ADATA_TRAINSPLIT: 1 labels with at least 180 cells remain in 'cell_type'; at least 2 are needed") } }
+            )
+        }
+    }
+
+    test("--train_celltypist_mini_batch without --train_celltypist_use_sgd fails") {
+
+        when {
+            params {
+                stage                       = 'train_models'
+                input                       = "${baseDir}/tests/data/h5ad/train_models_small.h5ad"
+                outdir                      = "$outputDir"
+                train_label_col             = 'cell_type'
+                train_celltypist_mini_batch = true
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--train_celltypist_mini_batch requires --train_celltypist_use_sgd") } }
+            )
+        }
+    }
+}
