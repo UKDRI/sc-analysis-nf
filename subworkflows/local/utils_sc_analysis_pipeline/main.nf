@@ -34,7 +34,7 @@ workflow PIPELINE_INITIALISATION {
     stage             //  string: the stage to run, or null
     supplied_params   //    list: names of the parameters given on the command line or in -params-file
     input             //  string: --input (the samplesheet in qc_clustering, an h5ad in the other stages), or null
-    stage_checks      //     map: the values the cross-parameter checks of every stage and of the selected stage read
+    stage_checks      //     map: the values the cross-parameter checks of every stage (outdir, project_name, plot size) and of the selected stage read
 
     main:
 
@@ -75,16 +75,20 @@ workflow PIPELINE_INITIALISATION {
         checkQcClusteringParameters(stage_checks)
     }
     if (stage == 'downstream') {
-        checkH5adInput(stage, input)
+        checkH5adInput(stage, input, stage_checks.outdir, stage_checks.project_name)
         checkDownstreamParameters(stage_checks)
     }
     if (stage == 'differential_genes') {
-        checkH5adInput(stage, input)
+        checkH5adInput(stage, input, stage_checks.outdir, stage_checks.project_name)
         checkDifferentialGenesParameters(stage_checks)
     }
     if (stage == 'train_models') {
-        checkH5adInput(stage, input)
+        checkH5adInput(stage, input, stage_checks.outdir, stage_checks.project_name)
         checkTrainModelsParameters(stage_checks)
+    }
+    if (stage == 'annotate') {
+        checkH5adInput(stage, input, stage_checks.outdir, stage_checks.project_name)
+        checkAnnotateParameters(stage_checks)
     }
 
     //
@@ -184,9 +188,10 @@ def checkFigureParameters(checks) {
 // Cross-parameter checks of --stage qc_clustering (checks: a map of the values they read:
 // doublet_detection, doublet_removal, pca_n_comps, neighbors_n_pcs, cluster_neighbors,
 // integration_methods, scvi_model, seurat_integration_method, seurat_normalization_method,
-// seurat_dims, umap_for_plots, umap_color_by_embeddings)
+// seurat_dims, umap_for_plots, umap_color_by_embeddings, celltypist_model, scanvi_model)
 //
 def checkQcClusteringParameters(checks) {
+    checkModelNames(checks.celltypist_model, checks.scanvi_model)
     if (checks.doublet_removal && checks.doublet_detection == 'none') {
         error("--doublet_removal needs a doublet detection method: set --doublet_detection scrublet, or leave out --doublet_removal")
     }
@@ -208,14 +213,38 @@ def checkQcClusteringParameters(checks) {
 
 //
 // The main input of a stage that starts from an h5ad: --input is set and names an .h5ad file.
-// The stage's schema checks the same, but not with --validate_params false
+// The stage's schema checks the same, but not with --validate_params false. A stage that
+// publishes its result at the top of the output directory, <outdir>/[<project_name>_]<stage>.h5ad
+// (downstream, annotate), must not read that file: the run would overwrite its own input
+// (outdir, project_name: --outdir and --project_name, or null)
 //
-def checkH5adInput(stage, input) {
+def checkH5adInput(stage, input, outdir, project_name) {
     if (!input) {
         error("--stage ${stage} needs --input, an h5ad file (.h5ad)")
     }
     if (!input.toString().endsWith('.h5ad')) {
         error("--stage ${stage} needs an h5ad file (.h5ad) as --input, not ${input}")
+    }
+    if (outdir && stage in ['downstream', 'annotate']) {
+        def result_name = project_name ? "${project_name}_${stage}.h5ad" : "${stage}.h5ad"
+        def result = file("${outdir}/${result_name}", glob: false).toAbsolutePath().normalize()
+        def input_path = file(input.toString(), glob: false).toAbsolutePath().normalize()
+        if (input_path == result || sameExistingFile(input_path, result)) {
+            error("--input is the file this run writes (${result.toUriString()}); use another --outdir or --project_name")
+        }
+    }
+}
+
+//
+// True when both paths exist and are the same file (a symbolic link, or another spelling on a
+// case-insensitive file system); false otherwise, also when a remote file system cannot tell
+//
+def sameExistingFile(path_a, path_b) {
+    try {
+        return path_a.exists() && path_b.exists() && java.nio.file.Files.isSameFile(path_a, path_b)
+    }
+    catch (Exception _e) {
+        return false
     }
 }
 
@@ -313,7 +342,7 @@ def fileSafeName(value) {
 def differentialGenesContrasts(contrasts_file, group_col, sample_col, sep, group_sep, contrast_sep) {
     samplesheetToList(contrasts_file, "${projectDir}/assets/schema_contrasts.json")
     def keys = ['id', 'variable', 'reference', 'target', 'blocking', 'exclude_samples_col', 'exclude_samples_values']
-    def lines = file(contrasts_file, checkIfExists: true).text.replace('\uFEFF', '').readLines().findAll { line -> line.trim() }
+    def lines = file(contrasts_file, checkIfExists: true, glob: false).text.replace('\uFEFF', '').readLines().findAll { line -> line.trim() }
     if (lines.size() < 2) {
         error("--diffgenes_contrasts ${contrasts_file} has no contrast: give one row per contrast below the header row")
     }
@@ -525,6 +554,107 @@ def trainModelsTools(methods) {
 }
 
 //
+// Cross-parameter checks of --stage annotate (checks: a map of the values they read:
+// celltypist_model, scanvi_model, annotate_subset_col, annotate_subset_values). At least one
+// model; the local CellTypist model files exist (splitCelltypistModels); the scANVI model is an
+// existing file named model.pt, whose folder names the prediction columns and the latent space;
+// the cell subset needs both the column and at least one value
+//
+def checkAnnotateParameters(checks) {
+    checkModelNames(checks.celltypist_model, checks.scanvi_model)
+    def celltypist = splitCelltypistModels(checks.celltypist_model)
+    if (!celltypist.names && !celltypist.files && !checks.scanvi_model) {
+        error("--stage annotate needs at least one model: --celltypist_model and/or --scanvi_model.")
+    }
+    if (checks.scanvi_model) {
+        def scanvi_model = file(checks.scanvi_model, glob: false)
+        if (scanvi_model.name != 'model.pt') {
+            error("--scanvi_model must be a file named model.pt, e.g. models/scanvi/<name>/model.pt of --stage train_models (got ${checks.scanvi_model}): the prediction columns and the latent space are named after its folder.")
+        }
+        if (!scanvi_model.exists() || scanvi_model.isDirectory()) {
+            error("--scanvi_model ${checks.scanvi_model} does not exist or is not a file.")
+        }
+    }
+    def subset_values = annotateSubsetValues(checks.annotate_subset_values)
+    if (checks.annotate_subset_col && !subset_values) {
+        error("--annotate_subset_col requires --annotate_subset_values, the comma-separated values of the column whose cells are annotated.")
+    }
+    if (subset_values && !checks.annotate_subset_col) {
+        error("--annotate_subset_values requires --annotate_subset_col, the obs column to select the cells by.")
+    }
+}
+
+//
+// The names the models give their obs columns (and the scANVI latent space in annotate), which
+// are also passed into the Python templates: the name of each local CellTypist model file
+// without the extension (splitCelltypistModels; the files must exist) and the folder of the scANVI
+// model file may only contain letters, digits, '_', '.' and '-'. Built-in CellTypist model names
+// are not checked (the schema's pattern covers them). (celltypist_model, scanvi_model:
+// --celltypist_model and --scanvi_model, or null)
+//
+def checkModelNames(celltypist_model, scanvi_model) {
+    def allowed = '^[A-Za-z0-9_.\\-]+$'
+    splitCelltypistModels(celltypist_model).files.each { model_file ->
+        if (!(model_file.baseName ==~ allowed)) {
+            error("--celltypist_model: the model file name '${model_file.baseName}' (without the extension) may only contain letters, digits, '_', '.' and '-': it names the obs columns celltypist:<name>. Rename ${model_file.name}.")
+        }
+    }
+    if (scanvi_model) {
+        def folder = file(scanvi_model.toString(), glob: false).parent?.name ?: ''
+        if (!(folder ==~ allowed)) {
+            error("--scanvi_model: the folder name '${folder}' of the model file may only contain letters, digits, '_', '.' and '-': it names the obs columns scanvi:<name>. Rename the folder of ${scanvi_model}.")
+        }
+    }
+}
+
+//
+// The values of --annotate_subset_values as text (comma-separated, or a number given on the
+// command line or in a params file): trimmed, without empty entries, in the given order; [] for
+// null or ''
+//
+def annotateSubsetValues(value) {
+    return value != null
+        ? value.toString().tokenize(',').collect { entry -> entry.trim() }.findAll { entry -> entry }
+        : []
+}
+
+//
+// The cell subset of --stage annotate as the report describes it, '<column>: <value>, <value>'
+// (subset_col: --annotate_subset_col or null; subset_values: annotateSubsetValues); '' without a
+// subset
+//
+def annotateSubsetDescription(subset_col, subset_values) {
+    return subset_col ? "${subset_col}: ${subset_values.join(', ')}".toString() : ''
+}
+
+//
+// The obs columns of the predictions of --stage annotate: celltypist:<model> for every built-in
+// model name and every local model file (its name without the extension), as
+// CELLTYPES_CELLTYPIST names them (celltypist: splitCelltypistModels), then
+// scanvi:<scanvi_model_name> (the folder of the scANVI model.pt, or null without scANVI)
+//
+def annotatePredictionCols(celltypist, scanvi_model_name) {
+    return celltypist.names.collect { name -> "celltypist:${name}".toString() } +
+        celltypist.files.collect { model_file -> "celltypist:${model_file.baseName}".toString() } +
+        (scanvi_model_name ? ["scanvi:${scanvi_model_name}".toString()] : [])
+}
+
+//
+// The tools --stage annotate cites in its report: Scanpy, CellTypist (run_celltypist) and
+// scvi-tools with scArches (run_scanvi: the scANVI reference mapping)
+//
+def annotateTools(run_celltypist, run_scanvi) {
+    def tools = ['scanpy']
+    if (run_celltypist) {
+        tools += ['celltypist']
+    }
+    if (run_scanvi) {
+        tools += ['scvi-tools', 'scarches']
+    }
+    return tools
+}
+
+//
 // The marker gene methods of --markers_method (comma-separated): trimmed, lower case, unique,
 // in the given order; [] for null or ''
 //
@@ -693,7 +823,7 @@ def splitCelltypistModels(value) {
     def names = entries.findAll { entry -> !(entry.endsWith('.pkl') || entry.contains('/')) }
     def files = entries
         .findAll { entry -> entry.endsWith('.pkl') || entry.contains('/') }
-        .collect { entry -> file(entry, checkIfExists: true) }
+        .collect { entry -> file(entry, checkIfExists: true, glob: false) }
     return [names: names, files: files]
 }
 
@@ -707,7 +837,7 @@ def splitCelltypistModels(value) {
 def mergeForceObsCols(force_obs_cols, metadata, metadata_sample_col) {
     def metadata_cols = []
     if (metadata) {
-        def header = file(metadata, checkIfExists: true).withReader { reader -> reader.readLine() } ?: ''
+        def header = file(metadata, checkIfExists: true, glob: false).withReader { reader -> reader.readLine() } ?: ''
         metadata_cols = header
             .replace('\uFEFF', '')
             .split('\t')

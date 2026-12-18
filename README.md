@@ -35,8 +35,8 @@ The steps and tools of each stage are shown in [`docs/usage.md`](docs/usage.md) 
 > gene JSON and its report. `differential_genes` runs pseudobulk differential expression per
 > group and contrast (decoupler, PyDESeq2), its marker gene JSON and its report. `train_models`
 > trains and evaluates CellTypist and scVI/scANVI models on an annotated reference. `annotate`
-> stops with "not yet ported" (exit code 1). The stages are added one by one; see
-> [`CHANGELOG.md`](CHANGELOG.md).
+> adds CellTypist and scANVI predictions to a processed object. All stages are ported; a parity
+> run against the fork is still to come; see [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Requirements
 

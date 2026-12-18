@@ -18,7 +18,7 @@ nextflow_process {
     // latent values and predictions depend on BLAS and the device, so only keys, shapes, cell counts
     // and the label set are asserted.
     // Inputs: [meta, h5ad], reference_model, mode, batch_col, label_col, unknown_label,
-    // categorical_covariates, continuous_covariates, model_name, scvi (map)
+    // categorical_covariates, continuous_covariates, model_name, scvi (map), latent_key
 
     test("from_scvi: trained on the labels, starting from the scVI model") {
 
@@ -38,6 +38,7 @@ nextflow_process {
                 input[7] = ''
                 input[8] = 'labels'
                 input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                input[10] = 'X_scanvi'
                 """
             }
         }
@@ -91,6 +92,7 @@ nextflow_process {
                 input[7] = ''
                 input[8] = 'scanvi_small'
                 input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                input[10] = 'X_scanvi'
                 """
             }
         }
@@ -113,6 +115,45 @@ nextflow_process {
         }
     }
 
+    test("query: a stage 1 object, the latent space under a custom obsm key") {
+
+        // tests/data/h5ad/qc_clustering_small.h5ad (the annotate stage's stand-in input): 300 cells, 477 of
+        // the model's 500 genes, counts in layers['counts'], obs batch and label
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'annotate' ],
+                    file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true)
+                ])
+                input[1] = file("${projectDir}/tests/data/models/scanvi_small/model.pt", checkIfExists: true)
+                input[2] = 'query'
+                input[3] = 'batch'
+                input[4] = 'label'
+                input[5] = 'unknown'
+                input[6] = ''
+                input[7] = ''
+                input[8] = 'scanvi_small'
+                input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                input[10] = 'X_scanvi_scanvi_small'
+                """
+            }
+        }
+
+        then {
+            def fragment = anndata(process.out.h5ad[0][1])
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                { assert fragment.obsm.toSorted() == ['X_scanvi_scanvi_small'] },
+                { assert fragment.obs.colnames.toSorted() == ['label_input', 'scanvi:scanvi_small', 'scanvi:scanvi_small:conf'] },
+                { assert fragment.n_obs == 300 },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obsm/X_scanvi_scanvi_small').getDimensions() as List } == [300, 8] },
+                { assert path(process.out.versions[0]).parent.resolve('.command.out').text.contains('SCVITOOLS_SCANVI: X_scanvi_scanvi_small (8 dimensions) and scanvi:scanvi_small for 300 cells') }
+            )
+        }
+    }
+
     test("scratch: trained from scratch on the labels") {
 
         when {
@@ -131,6 +172,7 @@ nextflow_process {
                 input[7] = ''
                 input[8] = 'labels'
                 input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                input[10] = 'X_scanvi'
                 """
             }
         }
@@ -186,6 +228,7 @@ nextflow_process {
                 input[7] = ''
                 input[8] = 'reference'
                 input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 1, query_max_epochs: 1 ]
+                input[10] = 'X_scanvi'
                 """
             }
         }
@@ -234,6 +277,7 @@ nextflow_process {
                 input[7] = ''
                 input[8] = 'scanvi_small'
                 input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                input[10] = 'X_scanvi'
                 """
             }
         }
@@ -266,6 +310,7 @@ nextflow_process {
                 input[7] = ''
                 input[8] = 'labels'
                 input[9] = [ n_latent: 4, n_hidden: 16, n_layers: 1, dispersion: 'gene', gene_likelihood: 'zinb', max_epochs: 2, query_max_epochs: 2 ]
+                input[10] = 'X_scanvi'
                 """
             }
         }

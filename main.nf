@@ -17,6 +17,7 @@ include { QC_CLUSTERING              } from './workflows/qc_clustering'
 include { DOWNSTREAM                 } from './workflows/downstream'
 include { DIFFERENTIAL_GENES         } from './workflows/differential_genes'
 include { TRAIN_MODELS               } from './workflows/train_models'
+include { ANNOTATE                   } from './workflows/annotate'
 include { CUSTOM_WRITEFILE           } from './modules/local/custom/writefile'
 include { PIPELINE_INITIALISATION    } from './subworkflows/local/utils_sc_analysis_pipeline'
 include { PIPELINE_COMPLETION        } from './subworkflows/local/utils_sc_analysis_pipeline'
@@ -186,6 +187,12 @@ params {
     train_celltypist_mini_batch: Boolean
     train_celltypist_batch_size: Integer
 
+    // Annotate stage options
+    annotate_batch_col: String
+    annotate_symbol_col: String
+    annotate_subset_col: String?
+    annotate_subset_values: Object?
+
     // Plot options
     figure_width: Float?
     figure_height: Float?
@@ -223,7 +230,7 @@ workflow {
     //
     // SUBWORKFLOW: version, help, stage and foreign-parameter checks, validation, and the
     // samplesheet (qc_clustering). stage_checks: the values the cross-parameter checks of every
-    // stage (plot size) and of the selected stage read
+    // stage (the result's path, plot size) and of the selected stage read
     //
     def qc_checks = params.stage == 'qc_clustering'
         ? [
@@ -239,6 +246,8 @@ workflow {
             seurat_dims: params.seurat_dims,
             umap_for_plots: params.umap_for_plots,
             umap_color_by_embeddings: params.umap_color_by_embeddings,
+            celltypist_model: params.celltypist_model,
+            scanvi_model: params.scanvi_model,
         ]
         : [:]
     def downstream_checks = params.stage == 'downstream'
@@ -271,7 +280,15 @@ workflow {
             train_celltypist_mini_batch: params.train_celltypist_mini_batch,
         ]
         : [:]
-    def stage_checks = [figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks + downstream_checks + differential_genes_checks + train_models_checks
+    def annotate_checks = params.stage == 'annotate'
+        ? [
+            celltypist_model: params.celltypist_model,
+            scanvi_model: params.scanvi_model,
+            annotate_subset_col: params.annotate_subset_col,
+            annotate_subset_values: params.annotate_subset_values,
+        ]
+        : [:]
+    def stage_checks = [outdir: params.outdir, project_name: params.project_name, figure_width: params.figure_width, figure_height: params.figure_height] + qc_checks + downstream_checks + differential_genes_checks + train_models_checks + annotate_checks
     init = PIPELINE_INITIALISATION(
         params.version,
         params.validate_params,
@@ -304,10 +321,8 @@ workflow {
 
     //
     // WORKFLOW: the selected stage (PIPELINE_INITIALISATION has rejected a missing or unknown
-    // one). A ported stage calls its workflow here and assigns the channels it publishes; every
-    // published channel starts empty, so a stage publishes only its own outputs. A stage that is
-    // not ported yet stops here, before any task runs, so it publishes nothing (not even
-    // params.json)
+    // one). Each stage calls its workflow here and assigns the channels it publishes; every
+    // published channel starts empty, so a stage publishes only its own outputs
     //
     ch_converted_h5ad                = channel.empty()
     ch_sample_h5ad                   = channel.empty()
@@ -365,6 +380,9 @@ workflow {
     ch_train_scvi_eval               = channel.empty()
     ch_train_scanvi_h5ad             = channel.empty()
     ch_train_scanvi_eval             = channel.empty()
+    ch_annotated_h5ad                = channel.empty()
+    ch_annotate_predictions          = channel.empty()
+    ch_annotate_intermediates        = channel.empty()
     ch_versions                      = channel.empty()
 
     if (params.stage == 'qc_clustering') {
@@ -605,7 +623,32 @@ workflow {
         ch_versions                      = train_models.versions
     }
     else if (params.stage == 'annotate') {
-        error("Stage 'annotate' is not yet ported")
+        annotate = ANNOTATE(
+            params.input,
+            params.celltypist_model,
+            params.scanvi_model,
+            params.annotate_batch_col,
+            params.annotate_symbol_col,
+            params.annotate_subset_col,
+            params.annotate_subset_values,
+            [
+                n_latent: params.scvi_n_latent,
+                n_hidden: params.scvi_n_hidden,
+                n_layers: params.scvi_n_layers,
+                dispersion: params.scvi_dispersion,
+                gene_likelihood: params.scvi_gene_likelihood,
+                max_epochs: params.scvi_max_epochs,
+                query_max_epochs: params.scvi_query_max_epochs,
+            ],
+            params.project_name,
+            params.report_max_celltype_labels,
+            params.umap_for_plots,
+        )
+        ch_annotated_h5ad         = annotate.annotated_h5ad
+        ch_annotate_predictions   = annotate.predictions
+        ch_annotate_intermediates = annotate.prepannotate_h5ad.mix(annotate.celltypist_h5ad, annotate.scanvi_h5ad)
+        ch_report                 = annotate.report
+        ch_versions               = annotate.versions
     }
     else {
         error("No workflow for --stage '${params.stage}'")
@@ -684,6 +727,9 @@ workflow {
     train_scvi_eval               = ch_train_scvi_eval
     train_scanvi_h5ad             = ch_train_scanvi_h5ad
     train_scanvi_eval             = ch_train_scanvi_eval
+    annotated_h5ad                = ch_annotated_h5ad
+    annotate_predictions          = ch_annotate_predictions
+    annotate_intermediates        = ch_annotate_intermediates
     versions                      = ch_versions
     params_dump                   = params_dump.file
 }
@@ -814,7 +860,7 @@ output {
         path '.'
     }
     // the stage's Quarto report, [<project_name>_]<stage>_report.html (qc_clustering, downstream,
-    // differential_genes), <train_model_name>_train_models_report.html (train_models)
+    // differential_genes, annotate), <train_model_name>_train_models_report.html (train_models)
     report {
         path 'report'
     }
@@ -933,6 +979,24 @@ output {
     }
     train_evaluation {
         path { meta, _tsv -> "models/evaluation/${meta.name}/${meta.method}" }
+    }
+
+    // annotate: intermediates (--save_intermediates) under annotate/intermediates/: the working
+    // copy of the tools and the CellTypist and scANVI fragments (the scANVI query model is not
+    // published)
+    annotate_intermediates {
+        path 'annotate/intermediates'
+        enabled params.save_intermediates
+    }
+
+    // annotate: results. The stage's result, [<project_name>_]annotate.h5ad, at the top of the
+    // output directory; the predictions table, annotate/[<project_name>_]annotate_predictions.tsv
+    // (the cells x the added obs columns); the report under report/ (the report output above)
+    annotated_h5ad {
+        path '.'
+    }
+    annotate_predictions {
+        path { meta, tsv -> tsv >> "annotate/${meta.id}_predictions.tsv" }
     }
 
     // every stage

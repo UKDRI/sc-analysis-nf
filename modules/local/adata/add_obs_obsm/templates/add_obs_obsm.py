@@ -4,9 +4,10 @@ by cell name.
 
 Port of the fork's ADATA_ADD_OBS_OBSM with the same computation. Changes: the fragments' obs and
 obsm are read with anndata.io.read_elem instead of whole files; without fragments the base is
-passed through unchanged (the fork failed); the fork's ext.obs_prefixes, ext.obsm_keys and
-ext.remove_unused_categories (and the TSV of the copied columns), which only --stage annotate
-uses, are not ported yet: every obs column and obsm key is copied. uns fragments (DESIGN §6, step 6):
+passed through unchanged (the fork failed); the fork's ext.obs_prefixes and ext.obsm_keys filters
+are not ported: every obs column and obsm key is copied. Two per-alias options of the fork, used by
+--stage annotate: ext.remove_unused_categories and ext.added_obs_tsv (the TSV of the copied obs
+columns, which the fork wrote when ext.obs_prefixes was set). uns fragments (DESIGN §6, step 6):
 the fragments' top-level uns entries are copied too (downstream's marker, enrichment and LIANA+
 results), under the same rules as obs and obsm (the first file wins, ext.overwrite replaces the
 base's); an uns fragment carries the base's full obs index, so it removes no cells.
@@ -32,9 +33,17 @@ prefix = "${prefix}"
 # Per-call setting (task.ext.overwrite): replace obs columns, obsm keys and uns entries the base
 # already has (default: keep the base's)
 overwrite = "${task.ext.overwrite ?: false}" == "true"
+# Per-call setting (task.ext.remove_unused_categories): after the base is cut to the fragments' cells,
+# drop the categories no remaining cell has from every categorical obs column (default: keep them)
+remove_unused_categories = "${task.ext.remove_unused_categories ?: false}" == "true"
+# Per-call setting (task.ext.added_obs_tsv): also write <prefix>_added_obs.tsv, the cells x the obs
+# columns copied from the fragments (default: no table)
+added_obs_tsv = "${task.ext.added_obs_tsv ?: false}" == "true"
 
 # Folder the process stages the fragments into (stageAs: 'add/*')
 add_dir = Path("add")
+# Index name of the TSV of the copied obs columns
+tsv_index_label = "barcode"
 
 
 def warn(message):
@@ -138,10 +147,32 @@ for add_file in add_files:
         adata.uns[key] = value
         added_uns[key] = add_file
 
+if remove_unused_categories:
+    # e.g. a subset of clusters: no empty groups in the categorical columns
+    trimmed = []
+    for col in adata.obs.columns:
+        if isinstance(adata.obs[col].dtype, pd.CategoricalDtype):
+            categories = adata.obs[col].cat.categories
+            adata.obs[col] = adata.obs[col].cat.remove_unused_categories()
+            kept = categories.isin(adata.obs[col].cat.categories)
+            if not kept.all():
+                trimmed.append(col)
+                # keep the colours stored per category in step with the categories
+                colors_key = f"{col}_colors"
+                if colors_key in adata.uns and len(adata.uns[colors_key]) == len(categories):
+                    adata.uns[colors_key] = np.asarray(adata.uns[colors_key])[kept]
+    if trimmed:
+        print(f"Removed unused categories from {len(trimmed)} obs columns: {', '.join(map(str, trimmed))}")
+
 if replaced:
     warn(f"replaced {len(replaced)} existing entries of the base object: {', '.join(replaced)}")
 print(f"Added {len(added_obs)} obs columns, {len(added_obsm)} obsm keys and {len(added_uns)} uns entries to {adata.n_obs} cells.")
 
 adata.write_h5ad(f"{prefix}.h5ad")
+
+if added_obs_tsv:
+    if not added_obs:
+        warn("no obs column was copied from the fragments; the table holds the cell names only.")
+    adata.obs[list(added_obs)].to_csv(f"{prefix}_added_obs.tsv", sep="\\t", index_label=tsv_index_label)
 
 write_versions()

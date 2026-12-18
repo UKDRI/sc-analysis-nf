@@ -146,6 +146,17 @@ special stages may be added.
   don't overwrite each other's reports or evaluation tables); `<name>` is `--train_model_name`. The counts are
   `layers["counts"]` when the reference has that layer, else `X`, unless `--train_counts_layer`
   names one.
+- **`annotate` writes** (step 9; user decisions 2026-12-18), from a processed h5ad and
+  `--celltypist_model` and/or `--scanvi_model`: `[<project_name>_]annotate.h5ad`, the input object
+  with the new predictions added: obs `celltypist:<model>`, `celltypist:<model>:conf` (`<model>`
+  the built-in name or the `.pkl` file name without the extension), `scanvi:<model>`,
+  `scanvi:<model>:conf` and `label_input` (the input's own `label`, when it has one), obsm
+  `X_scanvi_<model>` (`<model>` the name of the folder holding `model.pt`, so that a second model
+  does not replace qc_clustering's `X_scanvi`). Same-named columns of an earlier annotation are
+  replaced, other models' columns kept. With `--annotate_subset_col` / `--annotate_subset_values`,
+  the object holds only the selected cells and its categories without cells are removed (as in
+  the fork). Also `annotate/[<project_name>_]annotate_predictions.tsv` (cells × the added obs
+  columns) and `report/[<project_name>_]annotate_report.html`.
 - **Adding a special stage**: a `workflows/<stage>.nf`, a branch in `main.nf`, its parameter
   group(s) mapped in `assets/param_stages.yml` (§5), its pipeline test, docs. It reads and writes
   the same AnnData contract where it consumes or produces stage objects.
@@ -175,7 +186,7 @@ test, through a normal feature branch.
 | Cell–cell communication | **LIANA+** rank aggregate | `liana/rankaggregate` | HCOP orthologs for non-human |
 | Pseudobulk DE | decoupler + **PyDESeq2** | `adata/checkcontrasts` (new: input and contrasts check), `decoupler/{pseudobulk,filter_pseudobulk}`, `adata/splitcol`, `pydeseq2/{differential_genes,export_markers}`, `report/differential_genes` | no lfc shrinkage (as in the fork; backlog) |
 | Model training | CellTypist, scANVI | `adata/trainsplit`, `celltypes/{celltypist_train,celltypist,evaluate}`, `scanpy/hvgs`, `scvitools/{scvi,scanvi}` | |
-| Annotation stage | CellTypist, scANVI | `adata/prepannotate`, `celltypes/celltypist`, `scvitools/scanvi` | |
+| Annotation stage | CellTypist, scANVI | `adata/prepannotate`, `celltypes/celltypist`, `scvitools/scanvi`, `adata/add_obs_obsm`, `report/annotate` | |
 | Results merge | h5ad fragments | `adata/add_obs_obsm` | the one merge module (§6) |
 | Publishing | sparse + gzip | `adata/publish` | |
 | Reports | Quarto, MultiQC (stage 1) | `scanpy/report`, nf-core `multiqc` → local | |
@@ -306,7 +317,8 @@ help-mode report rule below was confirmed with it). The spike's `scripts/sync_pa
     written with a decimal point (`25.0`, `1.0`): nf-schema's summary compares values as text, so
     `25` against the typed `25.0` would be listed as "differs from default".
   - `assets/param_stages.yml`:
-    - `stages`: every stage, including those not yet ported (they get a common-only schema);
+    - `stages`: every stage `--stage` accepts (a stage not ported yet would get a common-only
+      schema);
     - groups: each schema group → `common` or a list of stages;
     - `stage_overrides`: per-stage property overrides, e.g. `input` is a `.csv` with
       `"schema": "assets/schema_input.json"` in `qc_clustering` and an `.h5ad` elsewhere (the union
@@ -394,7 +406,13 @@ help-mode report rule below was confirmed with it). The spike's `scripts/sync_pa
   outside closures sees a command-line value converted to the type of its config default; only a
   null default leaves a String, and `-params-file` values keep their YAML type. Config code
   outside closures therefore coerces explicitly (`params.memory_scale as BigDecimal`,
-  `.toString() == 'true'`).
+  `.toString() == 'true'`). A parameter that takes text but whose values may be numbers
+  (`annotate_subset_values`, e.g. Leiden clusters `3,7`) has the schema type
+  `["string", "number"]`, which `sync_params.py` declares as `Object?`: nf-schema turns a
+  command-line `3` into a number (a `string` type would reject it), and a `String?` declaration
+  refuses a params-file `3`. The workflow uses the value as text; YAML still reads an unquoted
+  `007` as `7` and `1.10` as `1.1`, so such values are quoted (user decision 2026-12-18). No other
+  union type is accepted by the generator.
 - **Samplesheet values**: nf-schema gives an empty samplesheet cell as `[]`, so `sampleOrGlobal`
   treats `null`, `''` and `[]` as unset.
 - **Confirmed from the Nextflow source** (review 2026-11-27): `cliParams` exists (Nextflow's
@@ -532,8 +550,12 @@ go):
   (0, 1), min/max cells per label ≥ 1 (both by the schema), `train_celltypist_mini_batch` needs
   `train_celltypist_use_sgd`, `--train_label_col` required; warnings: `--train_final_on_all false`
   and `--train_test_split_by` are ignored without `--train_evaluate`;
-- `validateAnnotateParameters`: `--celltypist_model` or `--scanvi_model` required; the scANVI model
-  is a `model.pt` file; `annotate_subset_col` and `annotate_subset_values` go together;
+- `validateAnnotateParameters` (step 9: `checkAnnotateParameters`): `--celltypist_model` or
+  `--scanvi_model` required; the scANVI model is an existing file named `model.pt`;
+  `annotate_subset_col` and `annotate_subset_values` go together (at least one non-empty value);
+  the annotate parameters are the `annotate_options` group (`annotate_batch_col` `batch`,
+  `annotate_symbol_col` `index`, `annotate_subset_col`, `annotate_subset_values`, defaults as in
+  the fork);
 - `validateMarkersParameters` (downstream): `--markers_method` names presto and/or COSG,
   `--markers_rank_by auc` needs presto, `cosg` needs COSG, `--markers_min_cosg_score` needs COSG;
   new with step 6: `--markers_key` must be an entry the run writes (`rank_genes_groups_presto`
@@ -620,7 +642,12 @@ AN = `annotate`.
   `ext.overwrite` false, entries the base already has are kept. With no fragments (a sample for
   which no tool produced one) it passes the base through unchanged; the module test covers this.
   Change on the way: it reads fragments with `anndata.io.read_elem` (obs, obsm) instead of
-  `read_h5ad`. It replaces `ADATA_EXTEND`; CellTypist results are merged once.
+  `read_h5ad`. It replaces `ADATA_EXTEND`; CellTypist results are merged once. Two more
+  per-alias options from the fork, used by `annotate` (step 9): `ext.remove_unused_categories`
+  (drop the categories without cells after the base is cut to the fragments' cells) and
+  `ext.added_obs_tsv` (also write `<prefix>_added_obs.tsv`, the cells × the obs columns copied
+  from the fragments). The fork's `ext.obs_prefixes` / `ext.obsm_keys` filters are not ported:
+  they depended on parameters, and the fragments hold only the keys to add.
 - Read only what is needed from large inputs (`backed="r"`, `anndata.io.read_elem`).
 - **One anndata generation** for every h5ad step (§7). No `None` values in an h5ad written by our
   templates.
@@ -782,8 +809,8 @@ The agent files hold the details; these are the rules a review checks.
     - **one published collation per stage**, at the end. A stage whose report or MultiQC lists
       the versions adds an earlier call through an alias (e.g. `COLLATE_REPORT_VERSIONS`) as
       the report's input, as the fork does in differential_genes, annotate and train_models;
-      the report's own versions are only in the published file. (The ported differential_genes
-      and train_models reports list no versions; they are in `pipeline_info/`.) qc_clustering gets the same
+      the report's own versions are only in the published file. (The ported differential_genes,
+      train_models and annotate reports list no versions; they are in `pipeline_info/`.) qc_clustering gets the same
       earlier collation for MultiQC (a change: the fork collated once and never collected
       MultiQC's own versions, so the published file now also lists MultiQC).
 - **Publishing**: workflow outputs (stable since 25.10), no `publishDir` anywhere. Stage
@@ -937,6 +964,11 @@ Fork findings on kept code that are fixed as the code is ported; each fix gets a
 | `MODEL_EVALUATE` wrote `n_cells` as a float (`85.0`) | an integer (`85`); the other metrics unchanged |
 | `train_models` evaluation tables `models/evaluation/<method>/` and `models/evaluation/<name>_label_counts.tsv`: a second training in the same outdir overwrites them | everything under `models/evaluation/<name>/` (review 2026-12-17, same reason as the report name) |
 | `train_models` report `report/<name>_training_report.html`; the reference h5ad came from scANVI's input (the HVG subset) | `report/<name>_train_models_report.html` (user decision 2026-12-17); `models/<name>_reference.h5ad` is the prepared reference with all genes, the scANVI fragment added (`ADATA_ADD_OBS_OBSM`) |
+| `annotate`: `ADATA_PREPANNOTATE` dropped this run's earlier prediction columns from the working copy (input `prediction_cols`), because the tools returned full objects; the merge copied only the columns named by `ext.obs_prefixes` / `ext.obsm_keys`, built from parameters | `CELLTYPES_CELLTYPIST` and `SCVITOOLS_SCANVI` write slim fragments, which the merge copies whole with `ext.overwrite`: same predictions, no `prediction_cols` input, no filters. The one extra key is scANVI's `label_input` (the query's own `label`, as in qc_clustering's scANVI output), which is also in the predictions TSV |
+| `annotate`: the scANVI latent key `X_scanvi_<model>` came from `ext.latent_key`; the scVI architecture was passed as `ext.*` from `params` | `SCVITOOLS_SCANVI` takes the obsm key as an input (`latent_key`; qc_clustering and train_models pass `X_scanvi`, unchanged; user decision 2026-12-18); query mode takes the architecture from the model, as before |
+| `annotate` report: the UMAP fallback was `X_umap_scvi`, `X_umap_pca`, `X_umap`; a `--umap_for_plots` missing from the input was replaced by the fallback with a note | unset: `X_umap` (the clustering graph's UMAP, §2), then `X_umap_scvi`, `X_umap_pca`, the UMAP plots skipped with a note when there is none; a given `--umap_for_plots` missing from the input stops the run at its first step (`ADATA_PREPANNOTATE`), as qc_clustering and downstream check it at start-up |
+| `annotate`: the result went through `FINALIZE_H5AD_SIMPLE`, which emitted no versions; the report read the merge output and listed the software versions (a `collectFile` collation); the versions file was `nf_core_scdownstream_annotate_software_mqc_versions.yml` | `ADATA_PUBLISH` directly, and the report reads the published object (as in downstream); the report lists no versions; `pipeline_info/annotate_software_mqc_versions.yml` (§2) |
+| `downstream` / `annotate`: an `--input` that is the h5ad the run publishes (`<outdir>/[<project_name>_]<stage>.h5ad`, e.g. annotating a result again in the same outdir) was silently overwritten, with a subset by the subset | stops at start-up with a message (review 2026-12-18) |
 
 ## 10. Tests and CI
 

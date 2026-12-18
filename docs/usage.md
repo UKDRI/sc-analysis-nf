@@ -6,10 +6,9 @@
 > Harmony, Seurat), scANVI label transfer, UMAP, Leiden clustering, the QC report and MultiQC;
 > `--stage downstream` runs marker genes, enrichment, cell–cell communication and its report;
 > `--stage differential_genes` runs pseudobulk differential expression and its report;
-> `--stage train_models` trains CellTypist and scANVI models on an annotated reference.
-> `--stage annotate` stops
-> with `Stage '<stage>' is not yet ported` (exit code 1). The stage sections below are filled in
-> as the stages are ported.
+> `--stage train_models` trains CellTypist and scANVI models on an annotated reference;
+> `--stage annotate` adds cell type predictions from such models to a processed object. All
+> stages are ported; a parity run against the fork is still to come.
 
 ## Introduction
 
@@ -274,6 +273,8 @@ model adds `obs["celltypist:<model>"]` (the predicted cell type) and
 `.pkl`. CellTypist uses the counts in a layer named `counts`, or `X` when there is none (not the
 samplesheet's `counts_layer`), normalised to 10,000 counts per cell and log-transformed, and the
 gene names from the samplesheet's `symbol_col`. Without `--celltypist_model` the step is skipped.
+A local `.pkl` file's name without the extension may hold only letters, digits, `_`, `.` and `-`
+(it becomes the column name); the files are checked at start-up.
 
 `--scanvi_model` transfers cell type labels from a pre-trained [scANVI](https://docs.scvi-tools.org/)
 model (the path to its `model.pt`). After the merge, all cells are mapped onto the model
@@ -293,7 +294,8 @@ The data needs `obs["batch"]` and every covariate the model was trained with. If
 of the model's genes are in the data, the run stops (below 80% it warns). Cells without counts on
 the model's genes are left out, with a warning, and then removed from the whole object. The
 mapped model is published (`combine/integrate/scanvi/model.pt`). Training scANVI models on an
-annotated reference comes with `--stage train_models`.
+annotated reference comes with `--stage train_models`. The folder name may hold only letters,
+digits, `_`, `.` and `-`.
 
 ### Gene harmonisation and merge
 
@@ -555,7 +557,9 @@ nextflow run ukdri/sc-analysis-nf -profile docker --stage downstream \
 ```
 
 `--input` is an h5ad with the keys `qc_clustering` writes (log-normalised `X`, the clustering
-column, the UMAPs). Any object with the same keys works, e.g. an annotated one.
+column, the UMAPs). Any object with the same keys works, e.g. an annotated one. `--input` must not
+be the file the run writes (`<outdir>/[<project_name>_]downstream.h5ad`); the run stops at
+start-up if it is.
 
 ### Workflow overview
 
@@ -684,6 +688,8 @@ checked against the input object by the first step.
 - The steps run in parallel and the object is written once (the fork rewrote it after every
   step). LIANA+'s `.pkl` file is no longer written.
 - `--skip_liana` and `--skip_rankgenesgroups` are gone (they had no effect).
+- An `--input` that is the stage's own result in the same outdir stops the run (the fork
+  overwrote it).
 - The report shows the published object, follows the UMAPs in the object, has separate
   CellTypist and scANVI sections, and cites the tools the run used.
 - The stage collects the software versions of every process
@@ -864,7 +870,7 @@ plot and searchable tables of the genes up and down in each contrast.
 CellTypist model and an scVI → scANVI model. It holds out a test set to evaluate each method,
 then refits the final models on all cells. The models are used by `qc_clustering`
 (`--celltypist_model`, `--scanvi_model`, and `--scvi_model` for reference mapping) and by
-`--stage annotate` (not ported yet).
+[`--stage annotate`](#stage-annotate).
 
 ```bash
 nextflow run ukdri/sc-analysis-nf -profile docker --stage train_models \
@@ -957,7 +963,7 @@ covariates, …; see [Integration](#integration)) apply to the scVI and scANVI m
 ### Using the models
 
 ```bash
-# qc_clustering: annotate the merged cells (also --stage annotate, once ported)
+# qc_clustering or --stage annotate: annotate the cells
 --celltypist_model results_train_models/models/celltypist/my_reference.pkl \
 --scanvi_model results_train_models/models/scanvi/my_reference/model.pt
 # qc_clustering: map the cells onto the reference's scVI model
@@ -978,6 +984,130 @@ A query must have the obs columns of the scVI covariates the model was trained w
   and shows only the models that were trained, with this pipeline's parameter names.
 - The split, the label counts, the CellTypist model and the evaluation tables are identical to the
   fork's for the same input and settings.
+
+## Stage `annotate`
+
+`--stage annotate` adds cell type predictions from pre-trained models to an object that is already
+processed, e.g. a `qc_clustering.h5ad` or a `downstream.h5ad`, without running QC, integration and
+clustering again. The models are the same as in `qc_clustering`:
+
+- CellTypist: built-in model names and/or local `.pkl` files in `--celltypist_model`;
+- scANVI: a `model.pt` in `--scanvi_model`, e.g. `models/scanvi/<name>/model.pt` from
+  [`--stage train_models`](#stage-train_models).
+
+Give at least one of them; a method runs only when its model is given.
+
+```bash
+nextflow run ukdri/sc-analysis-nf -profile docker --stage annotate \
+    --input results_qc/qc_clustering.h5ad \
+    --celltypist_model Adult_Human_Brain,results_train_models/models/celltypist/my_reference.pkl \
+    --scanvi_model results_train_models/models/scanvi/my_reference/model.pt \
+    --outdir results_annotate
+```
+
+### Workflow overview
+
+```mermaid
+flowchart TD
+    input[/"processed h5ad"/] --> subset["Subset of cells<br/>--annotate_subset_col / _values"]
+    subset --> prep["Working copy<br/>raw counts, batch, gene symbols"]
+    prep --> celltypist["CellTypist<br/>built-in and .pkl models"]
+    prep --> scanvi["scANVI<br/>map onto the reference model"]
+    input --> add["Add the predictions<br/>to the input object"]
+    celltypist --> add
+    scanvi --> add
+    add --> h5ad[/"annotate.h5ad,<br/>predictions TSV"/]
+    add --> report[/"Annotation report<br/>Quarto"/]
+
+    classDef optional stroke-dasharray: 5 5
+    class subset,celltypist,scanvi optional
+```
+
+CellTypist runs with `--celltypist_model`, scANVI with `--scanvi_model`. The working copy holds
+only the cells of `--annotate_subset_col` / `--annotate_subset_values` when they are set.
+
+### Input
+
+- **Raw counts** in `layers["counts"]`, as every h5ad of this pipeline has them; without that
+  layer, `X` is taken as the counts, with a warning. The stage does not check that these are raw
+  counts: normalised or log values give wrong predictions without an error. Non-integer counts
+  (e.g. after decontX) are fine. Negative or non-finite values and cells without counts stop the
+  run.
+- **Each tool works from the raw counts**: CellTypist normalises them to 10,000 counts per cell and
+  log-transforms them, scANVI maps the counts. The object's `X`, other layers and embeddings are
+  not used and not changed.
+- **Gene names** must be the kind the models were trained on, usually gene symbols; if they are in
+  a `var` column, give it with `--annotate_symbol_col`. scANVI stops when fewer than half of the
+  model's genes are found.
+- **Batches for scANVI**: the cells are mapped onto the model as new batches, from
+  `--annotate_batch_col` (default `batch`, one value per sample in this pipeline's outputs).
+  Without that column, all cells are one batch, with a warning. Only the working copy is changed.
+- **Covariates**: a model trained with scVI covariates needs the same `obs` columns.
+- **Labels** in the model's label column (`label`) are hidden during the mapping and kept as
+  `label_input`, as in `qc_clustering`.
+
+### Annotating only some cells
+
+`--annotate_subset_col` and `--annotate_subset_values` (comma-separated, set together) restrict the
+stage to the cells whose column has one of the values, e.g. `leiden` and `3,7`, or a stage 1
+prediction such as `celltypist:Adult_Human_Brain` and `Microglia` with a model for one cell
+population.
+
+- **The output holds only the selected cells.** Categories without cells are removed (e.g. empty
+  Leiden clusters). The UMAPs and clusterings are those of the full object; they are not
+  recomputed.
+- Values that contain a comma, `"` or `\` cannot be selected. Numbers work as they are (`3,7`,
+  also unquoted in a params file); in a params file, quote values with leading zeros or trailing
+  decimal zeros (`"007"`, `"1.10"`), which YAML would otherwise read as `7` and `1.1`.
+
+### Parameters
+
+| Parameter                      | Default | Description                                                             |
+| ------------------------------ | ------- | ----------------------------------------------------------------------- |
+| `--input`                      | —       | Processed h5ad with raw counts in `layers["counts"]`, or in `X`         |
+| `--celltypist_model`           | —       | CellTypist model names and/or `.pkl` files, comma-separated             |
+| `--scanvi_model`               | —       | scANVI `model.pt`; the columns are named after its folder               |
+| `--scvi_query_max_epochs`      | `100`   | Epochs of the scANVI mapping                                            |
+| `--annotate_batch_col`         | `batch` | `obs` column with the batches for scANVI; one batch if missing          |
+| `--annotate_symbol_col`        | `index` | `var` column with the gene symbols, or `index`                          |
+| `--annotate_subset_col`        | —       | `obs` column to select the cells by                                     |
+| `--annotate_subset_values`     | —       | Comma-separated values of that column whose cells are annotated         |
+| `--umap_for_plots`             | unset   | UMAP of the report; unset: `X_umap`, else `X_umap_scvi` or `X_umap_pca` |
+| `--report_max_celltype_labels` | `50`    | Labels shown in the report's tables and UMAPs; the rest are `other`     |
+
+A given `--umap_for_plots` that the input does not have stops the run at its first step, and so
+does a missing `--annotate_symbol_col` or `--annotate_subset_col` column. `--input` must not be
+the file the run writes (`<outdir>/[<project_name>_]annotate.h5ad`); to annotate a result again,
+use another `--outdir` or `--project_name`.
+
+### Output
+
+`[<project_name>_]annotate.h5ad` is the input object with, per model, the columns
+`celltypist:<model>` / `scanvi:<model>` and their confidence `:conf`, and the scANVI latent space
+`obsm["X_scanvi_<model>"]`. `<model>` is the CellTypist model name (the `.pkl` file name without
+the extension) or the name of the folder holding the scANVI `model.pt`. Annotating again with a
+model of the same name replaces its columns; other columns stay. The predictions are also in
+`annotate/[<project_name>_]annotate_predictions.tsv`, and the report is
+`report/[<project_name>_]annotate_report.html` (see [output](output.md#stage-annotate)).
+
+The annotated object is a valid `--input` for `--stage downstream`; to group by a prediction, use
+e.g. `--selected_clustering scanvi:my_reference`.
+
+### Changes from the UKDRI/scdownstream fork
+
+- `--base_adata` is `--input`; the output is `[<project_name>_]annotate.h5ad` (the fork:
+  `<name>_annotate.h5ad` with the `scdownstream` default).
+- A `--umap_for_plots` that the input does not have stops the run at its first step (the fork:
+  the report used another UMAP); unset, the report uses `X_umap` first.
+- With scANVI and a `label` column in the input, `label_input` (the input's own labels) is also
+  added to the object and the predictions table, as `qc_clustering` does.
+- `--annotate_subset_values` takes numbers as they are, also on the command line (the fork's
+  validation rejected `--annotate_subset_values 3`).
+- An `--input` that is the stage's own result in the same outdir stops the run (the fork
+  overwrote it); so do model file or folder names with characters other than letters, digits,
+  `_`, `.` and `-`.
+- The report lists no software versions; they are in
+  `pipeline_info/annotate_software_mqc_versions.yml`.
 
 ## Profiles
 

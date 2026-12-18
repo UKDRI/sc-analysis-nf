@@ -1,0 +1,54 @@
+{
+    "all cells, counts layer, batch column": {
+        "content": [
+            "annotate_input.h5ad",
+            {
+                "ADATA_PREPANNOTATE": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scipy": "1.16.1"
+                }
+            }
+        ],
+        "timestamp": "2026-12-18T15:19:58.448369",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "all cells - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "annotate"
+                        },
+                        "annotate_input.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,7fab0933ca23f390e26d41064e30a53d"
+                ],
+                "h5ad": [
+                    [
+                        {
+                            "id": "annotate"
+                        },
+                        "annotate_input.h5ad:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,7fab0933ca23f390e26d41064e30a53d"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-18T15:20:46.155956",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

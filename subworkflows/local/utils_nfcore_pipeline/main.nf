@@ -246,7 +246,7 @@ def completionEmail(summary_params, email, email_on_fail, plaintext_email, outdi
     }
 
     // Write the summary e-mail as HTML and text into pipeline_info/
-    def pipeline_info = file("${outdir}/pipeline_info")
+    def pipeline_info = file("${outdir}/pipeline_info", glob: false)
     pipeline_info.mkdirs()
     pipeline_info.resolve('pipeline_report.html').text = email_html
     pipeline_info.resolve('pipeline_report.txt').text = email_txt

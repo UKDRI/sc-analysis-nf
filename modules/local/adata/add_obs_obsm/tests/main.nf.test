@@ -10,6 +10,8 @@ nextflow_process {
     tag "adata/add_obs_obsm"
     tag "markers/presto"
     tag "markers/cosg"
+    tag "adata/prepannotate"
+    tag "celltypes/celltypist"
 
     // Base: tests/data/h5ad/SRR28679756_small.h5ad (300 cells). Fragments: the CellTypist
     // predictions for all 300 cells, and tests/data/h5ad/unify_input.h5ad, which holds the first 60
@@ -55,6 +57,8 @@ nextflow_process {
                 { assert 'X_pca' in adata.obsm },
                 // the base's own column is kept (ext.overwrite unset): the fragment's synthetic_label is TypeC
                 { assert adata.obs.get('synthetic_label').unique().toSorted() == ['TypeA', 'TypeB'] },
+                // no table without ext.added_obs_tsv
+                { assert process.out.added_obs == [] },
                 { assert snapshot(
                     file(process.out.h5ad[0][1]).name,
                     path(process.out.versions[0]).yaml
@@ -228,6 +232,169 @@ nextflow_process {
         }
     }
 
+    test("annotate options: subset, unused categories removed, table of the added columns") {
+
+        // As the annotate stage: tests/data/h5ad/qc_clustering_small.h5ad (300 cells, obs leiden '0' 99,
+        // '1' 99, '2' 77, '3' 25 cells, and the earlier celltypist:Immune_All_Low columns) cut by
+        // ADATA_PREPANNOTATE to leiden 0 and 1 (198 cells), the CellTypist predictions of
+        // tests/data/celltypist/small_model.pkl on them added to the unchanged object
+        config "./annotate.config"
+
+        setup {
+            run("ADATA_PREPANNOTATE") {
+                script "../../prepannotate/main.nf"
+                process {
+                    """
+                    input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                    input[1] = 'batch'
+                    input[2] = 'index'
+                    input[3] = 'leiden'
+                    input[4] = '0,1'
+                    input[5] = ''
+                    """
+                }
+            }
+            run("CELLTYPES_CELLTYPIST") {
+                script "../../../celltypes/celltypist/main.nf"
+                process {
+                    """
+                    input[0] = ADATA_PREPANNOTATE.out.h5ad.map { meta, h5ad -> [ meta, h5ad, 'index' ] }
+                    input[1] = []
+                    input[2] = [ file("${projectDir}/tests/data/celltypist/small_model.pkl", checkIfExists: true) ]
+                    """
+                }
+            }
+        }
+
+        when {
+            process {
+                """
+                input[0] = CELLTYPES_CELLTYPIST.out.h5ad.map { meta, fragment ->
+                    [ meta, file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true), [ fragment ] ]
+                }
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            def base = anndata("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad")
+            def categories = { col ->
+                new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable { hdf -> hdf.getDatasetByPath("obs/${col}/categories").getData() as List }
+            }
+            def tsv = path(process.out.added_obs[0][1]).readLines()
+            assertAll(
+                { assert process.success },
+                { assert adata.n_obs == 198 },
+                { assert adata.obs.colnames == base.obs.colnames + ['celltypist:small_model', 'celltypist:small_model:conf'] },
+                // the stage result has no categories without cells; anndata already drops the base column's
+                // unused categories when it cuts the base, so this does not test the option (the
+                // categories_fragment tests below do)
+                { assert categories('leiden') == ['0', '1'] },
+                // the table: the cells x the added obs columns
+                { assert file(process.out.added_obs[0][1]).name == 'annotate_added_added_obs.tsv' },
+                { assert tsv[0] == 'barcode\tcelltypist:small_model\tcelltypist:small_model:conf' },
+                { assert tsv.size() == 199 },
+                { assert tsv[1].startsWith(adata.obs.rownames[0] + '\t') },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    file(process.out.added_obs[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    // tests/categories_fragment.h5ad (tests/make_categories_fixture.py): 6 of the 10 cells of
+    // tests/uns_base.h5ad, obs 'pred' (values A and B; categories A, B and 'unused') and
+    // uns['pred_colors'] (one colour per category). The base's own columns lose their unused
+    // categories when anndata cuts the base to the fragment's cells; a fragment's column keeps them
+    // unless ext.remove_unused_categories is set.
+
+    test("unused categories of a fragment's column: removed, with the colours, and the table") {
+
+        config "./annotate.config"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${moduleDir}/tests/uns_base.h5ad", checkIfExists: true),
+                    [ file("${moduleDir}/tests/categories_fragment.h5ad", checkIfExists: true) ]
+                ])
+                """
+            }
+        }
+
+        then {
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                { assert anndata(process.out.h5ad[0][1]).n_obs == 6 },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obs/pred/categories').getData() as List } == ['A', 'B'] },
+                { assert h5 { hdf -> hdf.getDatasetByPath('uns/pred_colors').getData() as List } == ['#1f77b4', '#ff7f0e'] },
+                { assert path(process.out.versions[0]).parent.resolve('.command.out').text.contains('Removed unused categories from 1 obs columns: pred') },
+                { assert path(process.out.added_obs[0][1]).readLines() == [
+                    'barcode\tpred',
+                    'cell_0\tA',
+                    'cell_1\tB',
+                    'cell_2\tA',
+                    'cell_3\tB',
+                    'cell_4\tA',
+                    'cell_5\tA',
+                ] }
+            )
+        }
+    }
+
+    test("unused categories of a fragment's column: kept by default, no table") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'test' ],
+                    file("${moduleDir}/tests/uns_base.h5ad", checkIfExists: true),
+                    [ file("${moduleDir}/tests/categories_fragment.h5ad", checkIfExists: true) ]
+                ])
+                """
+            }
+        }
+
+        then {
+            def h5 = { closure -> new io.jhdf.HdfFile(new File(process.out.h5ad[0][1].toString())).withCloseable(closure) }
+            assertAll(
+                { assert process.success },
+                { assert h5 { hdf -> hdf.getDatasetByPath('obs/pred/categories').getData() as List } == ['A', 'B', 'unused'] },
+                { assert h5 { hdf -> hdf.getDatasetByPath('uns/pred_colors').getData() as List } == ['#1f77b4', '#ff7f0e', '#2ca02c'] },
+                { assert !path(process.out.versions[0]).parent.resolve('.command.out').text.contains('Removed unused categories') },
+                { assert process.out.added_obs == [] }
+            )
+        }
+    }
+
+    test("annotate options without a fragment: the base passed through, no table") {
+
+        config "./annotate.config"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'test' ], file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true), [] ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.h5ad[0][1]).md5 == path("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad").md5 },
+                { assert process.out.added_obs == [] }
+            )
+        }
+    }
+
     test("two fragments - stub") {
 
         options "-stub"
@@ -238,6 +405,31 @@ nextflow_process {
                 input[0] = channel.of([
                     [ id: 'test' ],
                     file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true),
+                    [ file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true) ]
+                ])
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+
+    test("annotate options - stub") {
+
+        options "-stub"
+        config "./annotate.config"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([
+                    [ id: 'annotate' ],
+                    file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true),
                     [ file("${projectDir}/tests/data/h5ad/unify_input.h5ad", checkIfExists: true) ]
                 ])
                 """

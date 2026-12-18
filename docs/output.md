@@ -2,8 +2,8 @@
 
 ## Introduction
 
-This page describes the files the pipeline writes to `--outdir`. The stage outputs are added here
-as the stages are ported. `<sample>` is the samplesheet `sample` id.
+This page describes the files the pipeline writes to `--outdir`, per stage. `<sample>` is the
+samplesheet `sample` id.
 
 ## Stage `qc_clustering`
 
@@ -268,6 +268,47 @@ Only with `--save_intermediates`, under `models/intermediates/`:
 
 </details>
 
+## Stage `annotate`
+
+### Main results
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `[<project_name>_]annotate.h5ad` (in `--outdir` itself): the input object with the predictions
+  added:
+  - obs `celltypist:<model>` and `celltypist:<model>:conf` per CellTypist model (the built-in
+    name, or the `.pkl` file name without the extension);
+  - obs `scanvi:<model>`, `scanvi:<model>:conf` and obsm `X_scanvi_<model>` (the scANVI latent
+    space), `<model>` being the name of the folder holding `model.pt`; obs `label_input` (the
+    input's own `label`, when it has that column).
+
+  Columns of an earlier annotation with the same model are replaced; other columns stay. With
+  `--annotate_subset_col` / `--annotate_subset_values`, the object holds only the selected cells,
+  and categories without cells are removed.
+
+- `annotate/[<project_name>_]annotate_predictions.tsv`: the added obs columns per cell.
+- `report/[<project_name>_]annotate_report.html`: the annotation report (Quarto): the labels,
+  confidences and UMAPs per model, the agreement between the methods, the labels per Leiden
+  cluster and the label composition per sample.
+
+</details>
+
+### Intermediate files
+
+<details markdown="1">
+<summary>Output files</summary>
+
+Only with `--save_intermediates`, under `annotate/intermediates/`:
+
+- `<name>_input.h5ad`: the working copy the tools ran on (the subset, raw counts in
+  `layers["counts"]`, obs `batch`, gene symbols as `var_names`);
+- `<name>_celltypist.h5ad`, `<name>_scanvi.h5ad`: the predictions of each tool, without genes.
+
+`<name>` is `[<project_name>_]annotate`. The scANVI model fitted to the query is not kept.
+
+</details>
+
 ## Pipeline information
 
 <details markdown="1">
@@ -285,5 +326,5 @@ Only with `--save_intermediates`, under `models/intermediates/`:
 
 Nextflow's reports describe the run: which tasks ran, with what resources, for how long. They help
 to troubleshoot errors and to tune resources. `--help` and `--version` write none of these files.
-A run that stops early (an unknown parameter, a stage that is not ported yet) still writes
+A run that stops early (e.g. an unknown parameter or a failed parameter check) still writes
 Nextflow's own reports, but no `params.json`.

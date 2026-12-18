@@ -6,8 +6,12 @@ description: |
   the count (an uns fragment carries the base's full obs index, so it removes no cells). Fragments
   are taken in the order of their staged names; an obs column, obsm key or uns entry in more than
   one fragment comes from the first. Entries the base already has are kept unless ext.overwrite is
-  true. Without fragments the base is passed through unchanged.
-  Per-call settings: ext.prefix; ext.overwrite (default false).
+  true. With ext.remove_unused_categories, the categories without cells are removed from the
+  categorical obs columns (with their uns <column>_colors). With ext.added_obs_tsv, the cells x the
+  obs columns copied from the fragments are also written as a TSV (index label 'barcode'). Without
+  fragments the base is passed through unchanged (and no TSV is written).
+  Per-call settings: ext.prefix; ext.overwrite, ext.remove_unused_categories and ext.added_obs_tsv
+  (each default false).
 keywords:
   - anndata
   - merge
@@ -46,6 +50,16 @@ output:
           type: file
           description: The base object with the added obs columns, obsm entries and uns entries
           pattern: "*.h5ad"
+  added_obs:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}_added_obs.tsv:
+          type: file
+          description: |
+            With ext.added_obs_tsv: the cells (index label 'barcode') x the obs columns copied from
+            the fragments, tab-separated
+          pattern: "*_added_obs.tsv"
   versions:
     - versions.yml:
         type: file

@@ -1,0 +1,259 @@
+nextflow_process {
+
+    name "Test Process ADATA_PREPANNOTATE"
+    script "../main.nf"
+    process "ADATA_PREPANNOTATE"
+
+    tag "modules"
+    tag "modules_local"
+    tag "adata"
+    tag "adata/prepannotate"
+
+    // tests/data/h5ad/qc_clustering_small.h5ad (make_qc_clustering_fixtures.py), a stage 1 stand-in: 300
+    // cells x 500 genes, raw counts in layers['counts'], log values in X, obs batch (6 values) and leiden
+    // ('0' 99, '1' 99, '2' 77, '3' 25 cells), obsm X_umap, X_umap_pca and other embeddings.
+    // tests/data/h5ad/SRR28679756_small.h5ad: 300 cells, the counts in X and no layers, var 'symbols',
+    // obs sample and no batch column.
+    // Inputs: [meta, h5ad], batch_col, symbol_col, subset_col, subset_values, umap_key. Error messages are
+    // asserted with values only the runtime message holds (the rendered script has the placeholders).
+
+    test("all cells, counts layer, batch column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = 'batch'
+                input[2] = 'index'
+                input[3] = ''
+                input[4] = ''
+                input[5] = ''
+                """
+            }
+        }
+
+        then {
+            def taskDir = path(process.out.versions[0]).parent
+            def adata = anndata(process.out.h5ad[0][1])
+            def base = anndata("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad")
+            assertAll(
+                { assert process.success },
+                { assert !taskDir.resolve('.command.err').text.contains('WARNING') },
+                { assert adata.n_obs == 300 && adata.n_vars == 500 },
+                { assert adata.obs.colnames == base.obs.colnames },
+                { assert adata.obs.get('batch').unique().toSorted() == base.obs.get('batch').unique().toSorted() },
+                { assert adata.layers == base.layers },
+                { assert adata.obsm == base.obsm },
+                // the var_names are kept (no symbol column)
+                { assert !('var_names_input' in adata.var.colnames) },
+                { assert snapshot(
+                    file(process.out.h5ad[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("subset of the leiden clusters, UMAP given without the X_ prefix") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = 'batch'
+                input[2] = 'index'
+                input[3] = 'leiden'
+                input[4] = '0, 1,99'
+                input[5] = 'umap_pca'
+                """
+            }
+        }
+
+        then {
+            def taskDir = path(process.out.versions[0]).parent
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert taskDir.resolve('.command.err').text.contains("WARNING: ADATA_PREPANNOTATE: subset value(s) not found in 'leiden': 99") },
+                { assert taskDir.resolve('.command.out').text.contains("Subset by 'leiden', cells per selected value:\n  0: 99\n  1: 99") },
+                { assert taskDir.resolve('.command.out').text.contains('Kept 198 of 300 cells.') },
+                { assert adata.n_obs == 198 },
+                { assert adata.obs.get('leiden').unique().toSorted() == ['0', '1'] },
+                { assert adata.layers.contains('counts') }
+            )
+        }
+    }
+
+    test("counts from X, symbols from a var column") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/SRR28679756_small.h5ad", checkIfExists: true) ])
+                input[1] = 'sample'
+                input[2] = 'symbols'
+                input[3] = ''
+                input[4] = ''
+                input[5] = ''
+                """
+            }
+        }
+
+        then {
+            def taskErr = path(process.out.versions[0]).parent.resolve('.command.err').text
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert taskErr.contains("WARNING: ADATA_PREPANNOTATE: the input has no layers['counts']; it will be created from X.") },
+                { assert !taskErr.contains('batch column') },
+                { assert adata.layers == ['counts'] as Set },
+                { assert adata.obs.get('batch').unique() as List == ['SRR28679756'] },
+                // the symbols are the var_names; the input names are kept in var_names_input
+                { assert adata.var.get('var_names_input').data[0] == 'FAM177A1P1' },
+                { assert adata.var.rownames[0] == 'FAM177A1P1' }
+            )
+        }
+    }
+
+    test("batch column missing: a single batch") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = 'donor'
+                input[2] = 'index'
+                input[3] = ''
+                input[4] = ''
+                input[5] = 'X_umap'
+                """
+            }
+        }
+
+        then {
+            def adata = anndata(process.out.h5ad[0][1])
+            assertAll(
+                { assert process.success },
+                { assert path(process.out.versions[0]).parent.resolve('.command.err').text.contains("WARNING: ADATA_PREPANNOTATE: did not find a batch column 'donor' in obs; all cells are mapped as a single batch '1'.") },
+                { assert adata.obs.get('batch').unique() as List == ['1'] }
+            )
+        }
+    }
+
+    test("subset column not in obs: fails") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = 'batch'
+                input[2] = 'index'
+                input[3] = 'cluster'
+                input[4] = '0'
+                input[5] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: ADATA_PREPANNOTATE: the subset column 'cluster' is not in obs. Available: batch, label, sample") } }
+            )
+        }
+    }
+
+    test("no cell matches the subset: fails") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = 'batch'
+                input[2] = 'index'
+                input[3] = 'leiden'
+                input[4] = '7,8'
+                input[5] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: ADATA_PREPANNOTATE: no cell has one of the values ['7', '8'] in 'leiden'. Values present: 0, 1, 2, 3") } }
+            )
+        }
+    }
+
+    test("symbol column not in var: fails") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = 'batch'
+                input[2] = 'gene_symbols'
+                input[3] = ''
+                input[4] = ''
+                input[5] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: ADATA_PREPANNOTATE: the symbol column 'gene_symbols' is not in var. Available: mt, ribo, hb") } }
+            )
+        }
+    }
+
+    test("UMAP not in obsm: fails") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = 'batch'
+                input[2] = 'index'
+                input[3] = ''
+                input[4] = ''
+                input[5] = 'X_umap_scanvi'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.failed },
+                { assert process.stderr.any { line -> line.contains("ValueError: ADATA_PREPANNOTATE: the UMAP 'X_umap_scanvi' (--umap_for_plots) is not in obsm. Available: X_pca, X_pca_harmony, X_scvi") } }
+            )
+        }
+    }
+
+    test("all cells - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = 'batch'
+                input[2] = 'index'
+                input[3] = ''
+                input[4] = ''
+                input[5] = ''
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

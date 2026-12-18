@@ -128,7 +128,7 @@ workflow QC_CLUSTERING {
 
     ch_metadata_h5ad = channel.empty()
     if (metadata) {
-        sample_metadata = ADATA_ADDMETADATA(ch_cells, file(metadata, checkIfExists: true), metadata_sample_col)
+        sample_metadata = ADATA_ADDMETADATA(ch_cells, file(metadata, checkIfExists: true, glob: false), metadata_sample_col)
         ch_versions = ch_versions.mix(sample_metadata.versions)
         ch_cells = sample_metadata.h5ad
         ch_metadata_h5ad = sample_metadata.h5ad
@@ -284,15 +284,16 @@ workflow QC_CLUSTERING {
     if (scanvi_model) {
         scanvi = SCVITOOLS_SCANVI(
             normalized.h5ad,
-            file(scanvi_model, checkIfExists: true),
+            file(scanvi_model, checkIfExists: true, glob: false),
             'query',
             'batch',
             'label',
             'unknown',
             orEmpty(scvi_categorical_covariates),
             orEmpty(scvi_continuous_covariates),
-            file(scanvi_model).parent.name,
+            file(scanvi_model, glob: false).parent.name,
             scvi,
+            'X_scanvi',
         )
         ch_versions     = ch_versions.mix(scanvi.versions)
         ch_fragments    = ch_fragments.mix(scanvi.h5ad)
@@ -420,7 +421,7 @@ workflow QC_CLUSTERING {
     // with the citations of the tools that ran
     //
     def methods_yaml = multiqc_methods_description
-        ? file(multiqc_methods_description, checkIfExists: true)
+        ? file(multiqc_methods_description, checkIfExists: true, glob: false)
         : file("${projectDir}/assets/methods_description_template.yml", checkIfExists: true)
     methods_description = WRITE_METHODS_DESCRIPTION(
         ch_citation_tools.map { tools ->
@@ -441,9 +442,9 @@ workflow QC_CLUSTERING {
         .mix(methods_description.file)
     def multiqc_configs = [file("${projectDir}/assets/multiqc_config.yml", checkIfExists: true)]
     if (multiqc_config) {
-        multiqc_configs += [file(multiqc_config, checkIfExists: true)]
+        multiqc_configs += [file(multiqc_config, checkIfExists: true, glob: false)]
     }
-    def multiqc_logo_file = multiqc_logo ? file(multiqc_logo, checkIfExists: true) : []
+    def multiqc_logo_file = multiqc_logo ? file(multiqc_logo, checkIfExists: true, glob: false) : []
     multiqc = MULTIQC(
         ch_multiqc_files.collect().map { files ->
             [

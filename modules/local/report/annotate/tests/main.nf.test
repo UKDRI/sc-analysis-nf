@@ -1,0 +1,161 @@
+nextflow_process {
+
+    name "Test Process REPORT_ANNOTATE"
+    script "../main.nf"
+    process "REPORT_ANNOTATE"
+
+    tag "modules"
+    tag "modules_local"
+    tag "report"
+    tag "report/annotate"
+
+    // tests/data/h5ad/qc_clustering_small.h5ad (make_qc_clustering_fixtures.py) stands in for an annotated
+    // object: 300 cells x 500 genes, obs sample (2), batch (6), leiden (4 clusters) and the prediction
+    // columns celltypist:Immune_All_Low (7 labels) and scanvi:small_reference (60 labels, more than the 50
+    // shown), each with its :conf column; obsm X_umap, X_umap_scvi, X_umap_pca and others.
+    // tests/data/h5ad/merged_small.h5ad: no prediction columns, no obsm, no leiden.
+    // Inputs: [meta, h5ad], qmd, prediction_cols, subset_description, umap_for_plots, max_celltype_labels,
+    // citation_tools. The HTML embeds a timestamp and the plots, so it is checked by its text, not by md5.
+
+    test("two prediction columns, a subset, UMAP unset") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${moduleDir}/templates/annotate.qmd", checkIfExists: true)
+                input[2] = 'celltypist:Immune_All_Low,scanvi:small_reference'
+                input[3] = 'leiden: 0, 1'
+                input[4] = ''
+                input[5] = 50
+                input[6] = 'scanpy,celltypist,scvi-tools,scarches'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.html[0][1]).name == 'annotate_report.html' },
+                { assert html.contains('sc-analysis-nf: cell type annotation report') },
+                { assert ['Predictions', 'Agreement between the methods', 'Clusters', 'Label composition per sample', 'Citations'].every { heading -> html.contains(heading) } },
+                { assert !html.contains('Software versions') },
+                { assert html.contains('The annotated object holds 300 cells and 500 genes.') },
+                // the subset, with the parameter names as written (no smart dashes: pandoc writes '--' as an en dash)
+                { assert html.contains('selected by <b>leiden: 0, 1</b>') },
+                { assert html.contains('<code>--annotate_subset_col</code>') && html.contains('<code>--annotate_subset_values</code>') },
+                { assert !html.contains('–annotate_subset') },
+                // UMAP unset: X_umap first
+                { assert html.contains('The UMAP plots use <code>X_umap</code>.') },
+                { assert html.contains('alt="celltypist:Immune_All_Low on the UMAP"') && html.contains('alt="scanvi:small_reference on the UMAP"') },
+                { assert html.contains('<code>obsm[&#39;X_scanvi_small_reference&#39;]</code>') },
+                // 60 scANVI labels: the 50 with the most cells shown, the rest grouped
+                { assert html.contains('Showing the 50 labels with the most cells out of 60') },
+                { assert html.contains('alt="celltypist:Immune_All_Low vs scanvi:small_reference"') },
+                { assert html.contains('celltypist:Immune_All_Low: majority label') },
+                { assert html.contains('alt="celltypist:Immune_All_Low per sample"') },
+                // the tools of citation_tools, and nf-core/scdownstream in the attribution only
+                { assert ['Scanpy', 'CellTypist', 'scANVI', 'scArches'].every { tool -> html.contains(">${tool}</a>") } },
+                { assert html.contains('nf-core/scdownstream') },
+                { assert !(html =~ /<title>[^<]*scdownstream/).find() },
+                { assert snapshot(
+                    file(process.out.html[0][1]).name,
+                    path(process.out.versions[0]).yaml
+                ).match() }
+            )
+        }
+    }
+
+    test("one prediction column, UMAP given, CellTypist only") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'my_run_annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${moduleDir}/templates/annotate.qmd", checkIfExists: true)
+                input[2] = 'celltypist:Immune_All_Low'
+                input[3] = ''
+                input[4] = 'X_umap_pca'
+                input[5] = 50
+                input[6] = 'scanpy,celltypist'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert file(process.out.html[0][1]).name == 'my_run_annotate_report.html' },
+                { assert !html.contains('selected by') },
+                { assert html.contains('The UMAP plots use <code>X_umap_pca</code>.') },
+                { assert !html.contains('<b>Note:</b>') },
+                { assert html.contains('Only one prediction column; there is nothing to compare.') },
+                { assert !html.contains('scanvi:small_reference') },
+                // no scANVI column: no mention of its latent space
+                { assert !html.contains('X_scanvi') && !html.contains('scArches') },
+                { assert html.contains('CellTypist (columns <code>celltypist:&lt;model&gt;</code>)') },
+                { assert html.contains('>CellTypist</a>') },
+                { assert !html.contains('>scANVI</a>') && !html.contains('>scArches</a>') }
+            )
+        }
+    }
+
+    test("no prediction columns, no UMAP") {
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/merged_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${moduleDir}/templates/annotate.qmd", checkIfExists: true)
+                input[2] = ''
+                input[3] = ''
+                input[4] = ''
+                input[5] = 50
+                input[6] = 'scanpy'
+                """
+            }
+        }
+
+        then {
+            def html = path(process.out.html[0][1]).text
+            assertAll(
+                { assert process.success },
+                { assert html.contains('No prediction columns given; showing all prediction columns of the object.') },
+                { assert html.contains('No prediction columns to report.') },
+                // no method paragraph without a prediction column
+                { assert !html.contains('CellTypist (columns') && !html.contains('scANVI (columns') },
+                { assert html.contains('No UMAP (X_umap, X_umap_scvi, X_umap_pca) found in adata.obsm (available: none); the UMAP plots are skipped.') },
+                { assert !html.contains('The UMAP plots use') },
+                { assert html.contains('No <code>leiden</code> column in the object') }
+            )
+        }
+    }
+
+    test("two prediction columns - stub") {
+
+        options "-stub"
+
+        when {
+            process {
+                """
+                input[0] = channel.of([ [ id: 'annotate' ], file("${projectDir}/tests/data/h5ad/qc_clustering_small.h5ad", checkIfExists: true) ])
+                input[1] = file("${moduleDir}/templates/annotate.qmd", checkIfExists: true)
+                input[2] = 'celltypist:Immune_All_Low,scanvi:small_reference'
+                input[3] = ''
+                input[4] = ''
+                input[5] = 50
+                input[6] = 'scanpy,celltypist,scvi-tools,scarches'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert process.success },
+                { assert snapshot(process.out).match() }
+            )
+        }
+    }
+}

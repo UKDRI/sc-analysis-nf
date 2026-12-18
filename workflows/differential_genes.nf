@@ -65,7 +65,7 @@ workflow DIFFERENTIAL_GENES {
     // warnings (e.g. a numeric blocking column) are shown to the user
     //
     checked = ADATA_CHECKCONTRASTS(
-        channel.of([[id: result_id], file(input, checkIfExists: true)]),
+        channel.of([[id: result_id], file(input, checkIfExists: true, glob: false)]),
         contrasts_table.file,
         group_col,
         sample_col,

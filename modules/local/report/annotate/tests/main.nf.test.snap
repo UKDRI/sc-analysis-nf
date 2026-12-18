@@ -1,0 +1,55 @@
+{
+    "two prediction columns, a subset, UMAP unset": {
+        "content": [
+            "annotate_report.html",
+            {
+                "REPORT_ANNOTATE": {
+                    "quarto": "1.9.38",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4",
+                    "anndata": "0.12.2",
+                    "matplotlib": "3.10.5",
+                    "pandas": "2.3.2"
+                }
+            }
+        ],
+        "timestamp": "2026-12-18T15:30:24.645382",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    },
+    "two prediction columns - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "annotate"
+                        },
+                        "annotate_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,1a82d8a7a803981f2135868bf56cce88"
+                ],
+                "html": [
+                    [
+                        {
+                            "id": "annotate"
+                        },
+                        "annotate_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,1a82d8a7a803981f2135868bf56cce88"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-18T15:31:48.510196",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.7"
+        }
+    }
+}

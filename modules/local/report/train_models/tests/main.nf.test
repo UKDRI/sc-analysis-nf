@@ -92,10 +92,10 @@ nextflow_process {
                 { assert html.contains('<code>--scvi_model &lt;outdir&gt;/models/scvi/reference/model.pt</code>') },
                 { assert html.contains('<code>&lt;outdir&gt;/models/reference_reference.h5ad</code>') },
                 { assert html.contains('<code>&lt;outdir&gt;/models/evaluation/reference/</code>') },
-                { assert html.contains('<code>--stage annotate</code>') },
-                // qc_clustering usage first; the annotate stage is marked as not ported yet
-                { assert html.contains('stage (once ported) with') },
-                { assert html.contains('In the <code>qc_clustering</code> stage') && html.indexOf('In the <code>qc_clustering</code> stage') < html.indexOf('stage (once ported) with') },
+                { assert html.contains('<code>--stage annotate --input &lt;h5ad&gt;</code>') },
+                // qc_clustering usage first, then the annotate stage
+                { assert !html.contains('once ported') },
+                { assert html.contains('In the <code>qc_clustering</code> stage') && html.indexOf('In the <code>qc_clustering</code> stage') < html.indexOf('<code>--stage annotate --input &lt;h5ad&gt;</code>') },
                 { assert !html.contains('–celltypist_model') },
                 // the tools of citation_tools and the HVG flavour, and nf-core/scdownstream in the attribution only
                 { assert ['Scanpy', 'CellTypist', 'scVI', 'scANVI', 'scikit-learn', 'Seurat v3'].every { tool -> html.contains(">${tool}</a>") } },

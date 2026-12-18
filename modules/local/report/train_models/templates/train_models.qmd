@@ -404,10 +404,9 @@ if annotate_args:
     print("\n<p>In the <code>qc_clustering</code> stage, the models can be used as follows:</p>\n")
     print("\n<ul>" + ''.join(usage) + "</ul>\n")
 
-    # The annotate stage is not ported yet
     print("\n<p>To annotate a processed dataset (a stage output h5ad) with these models, run the "
-          f"<code>annotate</code> stage (once ported) with {' and/or '.join(code(arg) for arg in annotate_args)} "
-          f"(<code>&#45;&#45;stage annotate</code>). The predictions are added as the obs columns "
+          f"<code>annotate</code> stage, {code('--stage annotate --input <h5ad>')}, with "
+          f"{' and/or '.join(code(arg) for arg in annotate_args)}. The predictions are added as the obs columns "
           f"{' and '.join(columns)}, each with a <code>:conf</code> column.</p>\n")
 
 if 'scanvi' in trained_methods:

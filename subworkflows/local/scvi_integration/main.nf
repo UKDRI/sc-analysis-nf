@@ -36,7 +36,7 @@ workflow SCVI_INTEGRATION {
     //
     scvi_out = SCVITOOLS_SCVI(
         ch_scvi_in,
-        scvi_model ? file(scvi_model, checkIfExists: true) : [],
+        scvi_model ? file(scvi_model, checkIfExists: true, glob: false) : [],
         'batch',
         orEmpty(categorical_covariates),
         orEmpty(continuous_covariates),

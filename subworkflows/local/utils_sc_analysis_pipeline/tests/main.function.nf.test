@@ -1275,6 +1275,8 @@ nextflow_function {
                 """
                 input[0] = 'downstream'
                 input[1] = 'results/qc_clustering.h5ad'
+                input[2] = 'results'
+                input[3] = null
                 """
             }
         }
@@ -1295,6 +1297,8 @@ nextflow_function {
                 """
                 input[0] = 'downstream'
                 input[1] = 'samplesheet.csv'
+                input[2] = 'results'
+                input[3] = null
                 """
             }
         }
@@ -1316,6 +1320,8 @@ nextflow_function {
                 """
                 input[0] = 'downstream'
                 input[1] = null
+                input[2] = 'results'
+                input[3] = null
                 """
             }
         }
@@ -2665,6 +2671,751 @@ nextflow_function {
             assertAll(
                 { assert function.success },
                 { assert function.result == ['scanpy', 'celltypist', 'scikit-learn'] }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: a CellTypist model passes") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: '${baseDir}/tests/data/celltypist/small_model.pkl', scanvi_model: null, annotate_subset_col: null, annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: an scANVI model.pt alone passes") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: null, scanvi_model: '${baseDir}/tests/data/models/scanvi_small/model.pt', annotate_subset_col: null, annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: no model fails") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: null, scanvi_model: null, annotate_subset_col: null, annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--stage annotate needs at least one model: --celltypist_model and/or --scanvi_model.") } }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: an empty --celltypist_model is no model") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: ' , ', scanvi_model: null, annotate_subset_col: null, annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--stage annotate needs at least one model: --celltypist_model and/or --scanvi_model.") } }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: a missing CellTypist model file fails") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: 'models/missing.pkl', scanvi_model: null, annotate_subset_col: null, annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains('missing.pkl') } }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: an scANVI model file not named model.pt fails") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: null, scanvi_model: '${baseDir}/tests/data/celltypist/small_model.pkl', annotate_subset_col: null, annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--scanvi_model must be a file named model.pt, e.g. models/scanvi/<name>/model.pt of --stage train_models") } }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: a missing scANVI model.pt fails") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: '${baseDir}/tests/data/celltypist/small_model.pkl', scanvi_model: '${baseDir}/tests/data/models/missing/model.pt', annotate_subset_col: null, annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains('--scanvi_model') && line.contains('missing/model.pt does not exist or is not a file.') } }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: a subset column with values passes") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: '${baseDir}/tests/data/celltypist/small_model.pkl', scanvi_model: null, annotate_subset_col: 'leiden', annotate_subset_values: '0,1']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: a subset column with a number as its value passes") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: '${baseDir}/tests/data/celltypist/small_model.pkl', scanvi_model: null, annotate_subset_col: 'leiden', annotate_subset_values: 3]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: a subset column without values fails") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: '${baseDir}/tests/data/celltypist/small_model.pkl', scanvi_model: null, annotate_subset_col: 'leiden', annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--annotate_subset_col requires --annotate_subset_values, the comma-separated values of the column whose cells are annotated.") } }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: a subset column with empty values fails") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: '${baseDir}/tests/data/celltypist/small_model.pkl', scanvi_model: null, annotate_subset_col: 'leiden', annotate_subset_values: ' , ']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--annotate_subset_col requires --annotate_subset_values") } }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: subset values without the column fail") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: '${baseDir}/tests/data/celltypist/small_model.pkl', scanvi_model: null, annotate_subset_col: null, annotate_subset_values: '0,1']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--annotate_subset_values requires --annotate_subset_col, the obs column to select the cells by.") } }
+            )
+        }
+    }
+
+    test("annotateSubsetValues: trimmed, without empty entries, in the given order") {
+
+        function "annotateSubsetValues"
+
+        when {
+            function {
+                """
+                input[0] = ' 3, Microglia,,0 '
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['3', 'Microglia', '0'] }
+            )
+        }
+    }
+
+    test("annotateSubsetValues: a number is a value as text") {
+
+        function "annotateSubsetValues"
+
+        when {
+            function {
+                """
+                input[0] = 3
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['3'] }
+            )
+        }
+    }
+
+    test("annotateSubsetValues: null is no value") {
+
+        function "annotateSubsetValues"
+
+        when {
+            function {
+                """
+                input[0] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == [] }
+            )
+        }
+    }
+
+    test("annotateSubsetDescription: the column and its values") {
+
+        function "annotateSubsetDescription"
+
+        when {
+            function {
+                """
+                input[0] = 'leiden'
+                input[1] = ['0', '1']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == 'leiden: 0, 1' }
+            )
+        }
+    }
+
+    test("annotateSubsetDescription: no subset is ''") {
+
+        function "annotateSubsetDescription"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = []
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == '' }
+            )
+        }
+    }
+
+    test("annotatePredictionCols: the built-in models, the model files without the extension, then scANVI") {
+
+        function "annotatePredictionCols"
+
+        when {
+            function {
+                """
+                input[0] = [names: ['Immune_All_Low'], files: [file('${baseDir}/tests/data/celltypist/small_model.pkl')]]
+                input[1] = 'scanvi_small'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['celltypist:Immune_All_Low', 'celltypist:small_model', 'scanvi:scanvi_small'] }
+            )
+        }
+    }
+
+    test("annotatePredictionCols: scANVI alone") {
+
+        function "annotatePredictionCols"
+
+        when {
+            function {
+                """
+                input[0] = [names: [], files: []]
+                input[1] = 'reference'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanvi:reference'] }
+            )
+        }
+    }
+
+    test("annotateTools: both methods cite Scanpy, CellTypist, scvi-tools and scArches") {
+
+        function "annotateTools"
+
+        when {
+            function {
+                """
+                input[0] = true
+                input[1] = true
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'celltypist', 'scvi-tools', 'scarches'] }
+            )
+        }
+    }
+
+    test("annotateTools: CellTypist alone") {
+
+        function "annotateTools"
+
+        when {
+            function {
+                """
+                input[0] = true
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'celltypist'] }
+            )
+        }
+    }
+
+    test("annotateTools: scANVI alone") {
+
+        function "annotateTools"
+
+        when {
+            function {
+                """
+                input[0] = false
+                input[1] = true
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success },
+                { assert function.result == ['scanpy', 'scvi-tools', 'scarches'] }
+            )
+        }
+    }
+
+    test("checkH5adInput: the result of the run as --input fails") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = 'results/downstream.h5ad'
+                input[2] = 'results'
+                input[3] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--input is the file this run writes (") && line.contains("results/downstream.h5ad); use another --outdir or --project_name") } }
+            )
+        }
+    }
+
+    test("checkH5adInput: the result of the run as --input fails, also by another path") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'annotate'
+                input[1] = 'results/../results/./pbmc_annotate.h5ad'
+                input[2] = 'results/'
+                input[3] = 'pbmc'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--input is the file this run writes (") && line.contains("results/pbmc_annotate.h5ad)") } }
+            )
+        }
+    }
+
+    test("checkH5adInput: the unprefixed result as --input passes with --project_name") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'annotate'
+                input[1] = 'results/annotate.h5ad'
+                input[2] = 'results'
+                input[3] = 'pbmc'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkH5adInput: a stage's result in another --outdir passes") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = 'run1/downstream.h5ad'
+                input[2] = 'run2'
+                input[3] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkH5adInput: a stage without a result at the top passes") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'train_models'
+                input[1] = 'results/train_models.h5ad'
+                input[2] = 'results'
+                input[3] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkModelNames: model files and a model folder with allowed names pass") {
+
+        function "checkModelNames"
+
+        when {
+            function {
+                """
+                input[0] = 'Immune_All_Low,${baseDir}/tests/data/celltypist/small_model.pkl'
+                input[1] = 'models/scanvi/ref-v1.2_x/model.pt'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkModelNames: no models pass") {
+
+        function "checkModelNames"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkModelNames: a model file name with another character fails") {
+
+        function "checkModelNames"
+
+        when {
+            function {
+                """
+                input[0] = '${new File("$outputDir/../bad;model.pkl").with { f -> f.text = ''; f.canonicalPath }}'
+                input[1] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--celltypist_model: the model file name 'bad;model' (without the extension) may only contain letters, digits, '_', '.' and '-'") } }
+            )
+        }
+    }
+
+    test("checkModelNames: a model folder name with another character fails") {
+
+        function "checkModelNames"
+
+        when {
+            function {
+                """
+                input[0] = null
+                input[1] = 'models/scanvi/my model/model.pt'
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--scanvi_model: the folder name 'my model' of the model file may only contain letters, digits, '_', '.' and '-'") } }
+            )
+        }
+    }
+
+    test("checkAnnotateParameters: an odd scANVI model folder name fails") {
+
+        function "checkAnnotateParameters"
+
+        when {
+            function {
+                """
+                input[0] = [celltypist_model: null, scanvi_model: 'models/scanvi/my model/model.pt', annotate_subset_col: null, annotate_subset_values: null]
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--scanvi_model: the folder name 'my model'") } }
+            )
+        }
+    }
+
+    test("checkQcClusteringParameters: an odd scANVI model folder name fails") {
+
+        function "checkQcClusteringParameters"
+
+        when {
+            function {
+                """
+                input[0] = [doublet_detection: 'scrublet', doublet_removal: false, pca_n_comps: 50, neighbors_n_pcs: null, cluster_neighbors: null, integration_methods: 'scvi', scvi_model: null, seurat_integration_method: 'rpca', seurat_normalization_method: 'sct', seurat_dims: 30, umap_for_plots: null, umap_color_by_embeddings: null, celltypist_model: null, scanvi_model: 'models/scanvi/my model/model.pt']
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--scanvi_model: the folder name 'my model'") } }
+            )
+        }
+    }
+
+    test("checkH5adInput: an --outdir with glob characters passes") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = 'results/qc_clustering.h5ad'
+                input[2] = 'res[1]'
+                input[3] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.success }
+            )
+        }
+    }
+
+    test("checkH5adInput: the result of the run as --input fails, with glob characters in the paths") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'downstream'
+                input[1] = 'res[1]/downstream.h5ad'
+                input[2] = 'res[1]'
+                input[3] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--input is the file this run writes (") && line.contains("res[1]/downstream.h5ad); use another --outdir or --project_name") } }
+            )
+        }
+    }
+
+    test("checkH5adInput: a symbolic link to the result of the run as --input fails") {
+
+        function "checkH5adInput"
+
+        when {
+            function {
+                """
+                input[0] = 'annotate'
+                input[1] = '${ { -> def target = new File("$outputDir/../same/annotate.h5ad"); target.parentFile.mkdirs(); target.text = ''; def link = new File("$outputDir/../link.h5ad"); link.delete(); java.nio.file.Files.createSymbolicLink(link.toPath(), target.toPath()); link.path }() }'
+                input[2] = '${new File("$outputDir/../same").path}'
+                input[3] = null
+                """
+            }
+        }
+
+        then {
+            assertAll(
+                { assert function.failed },
+                { assert function.stderr.any { line -> line.contains("--input is the file this run writes (") && line.contains("annotate.h5ad); use another --outdir or --project_name") } }
             )
         }
     }

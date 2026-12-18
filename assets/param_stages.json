@@ -388,6 +388,18 @@
         "train_celltypist_batch_size": [
             "train_models"
         ],
+        "annotate_batch_col": [
+            "annotate"
+        ],
+        "annotate_symbol_col": [
+            "annotate"
+        ],
+        "annotate_subset_col": [
+            "annotate"
+        ],
+        "annotate_subset_values": [
+            "annotate"
+        ],
         "figure_width": [
             "qc_clustering",
             "downstream",

@@ -55,6 +55,21 @@ SKIP_DEFAULT_CHECK = {"trace_report_suffix"}
 
 NF_TYPES = {"string": "String", "integer": "Integer", "number": "Float", "boolean": "Boolean"}
 
+# A text parameter whose value may also be a number, e.g. the values of an obs column
+# (`--annotate_subset_values 3` or `3,7`): the schema type ["string", "number"] (nf-schema
+# turns a numeric command-line value into a number) and `Object` in the params block, since a
+# `String` declaration rejects the number a -params-file gives (`annotate_subset_values: 3`).
+# The workflow turns the value into text.
+TEXT_OR_NUMBER = ["string", "number"]
+
+
+def nf_type_of(prop):
+    """The params block type of a schema property, None if it has no supported type."""
+    schema_type = prop.get("type")
+    if schema_type == TEXT_OR_NUMBER:
+        return "Object"
+    return NF_TYPES.get(schema_type) if isinstance(schema_type, str) else None
+
 
 class SyncError(Exception):
     pass
@@ -206,7 +221,7 @@ def build_params_block(schema, spec):
         first = False
         lines.append(f"    // {body['title']}")
         for name, prop in body.get("properties", {}).items():
-            nf_type = NF_TYPES.get(prop.get("type"))
+            nf_type = nf_type_of(prop)
             if nf_type is None:
                 raise SyncError(f"parameter '{name}': unsupported type {prop.get('type')!r}")
             nullable = "default" not in prop and nf_type != "Boolean"

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""scANVI latent space (obsm['X_scanvi']) and label predictions (obs scanvi:<model_name>, the most
-likely label, and scanvi:<model_name>:conf, its probability), written as a fragment h5ad (on the
-cells with counts, no genes and no X) for ADATA_ADD_OBS_OBSM, plus the model (model.pt).
+"""scANVI latent space (obsm[latent_key], e.g. 'X_scanvi') and label predictions (obs
+scanvi:<model_name>, the most likely label, and scanvi:<model_name>:conf, its probability), written
+as a fragment h5ad (on the cells with counts, no genes and no X) for ADATA_ADD_OBS_OBSM, plus the
+model (model.pt).
 
 Modes:
 - 'query' (label transfer with a pre-trained model, --scanvi_model): the cells are mapped onto
@@ -21,9 +22,9 @@ Port of the fork's SCVITOOLS_SCANVI with the same computation. Changes:
   none: its qc_clustering query (--scanvi_model / --scvi_model) and its train_models scANVI
   (from_scvi, and the query test). Query mode now removes cells without counts on the reference
   genes too;
-- the output is a fragment (obsm X_scanvi, the prediction columns and, in query mode,
+- the output is a fragment (obsm latent_key, the prediction columns and, in query mode,
   label_input): no obsm X_emb, no scvi-tools _scvi_* obs columns or uns keys, no .pkl files;
-  ext.latent_key (only --stage annotate set it, not ported yet) is not read;
+- the obsm key of the latent space is the latent_key input instead of ext.latent_key;
 - only obs, var and the counts are read from the input;
 - the GPU is used when the task has an accelerator (-profile gpu), set explicitly as the
   accelerator of scvi-tools (the fork read ext.use_gpu, which the pipeline no longer sets);
@@ -71,6 +72,9 @@ unlabeled_category = "${unknown_label}"
 categorical_covariates = "${categorical_covariates}"  # comma-separated obs columns; '' for none
 continuous_covariates = "${continuous_covariates}"  # comma-separated obs columns; '' for none
 model_name = "${model_name}"
+# obsm key of the latent space in the fragment (qc_clustering and train_models: X_scanvi; annotate:
+# X_scanvi_<model>, so that a second model does not replace X_scanvi)
+latent_key = "${latent_key}".strip()
 n_hidden = int("${scvi.n_hidden}")
 n_layers = int("${scvi.n_layers}")
 n_latent = int("${scvi.n_latent}")
@@ -85,8 +89,6 @@ use_gpu = "${task.accelerator ? 'true' : 'false'}" == "true"
 reference_model_path = "reference_model"
 # Layer with the raw counts (X when the input does not have it)
 counts_layer = "counts"
-# obsm key of the latent space (structure of the output)
-latent_key = "X_scanvi"
 # Name of the obs column that keeps the query's own labels, which are hidden from the model
 label_input_col = "label_input"
 
@@ -126,6 +128,10 @@ conf_col = f"{pred_col}:conf"
 
 def warn(message):
     print(f"WARNING: SCVITOOLS_SCANVI: {message}", file=sys.stderr)
+
+
+if not latent_key:
+    raise ValueError("SCVITOOLS_SCANVI: no obsm key for the latent space given (latent_key is empty).")
 
 
 def train_batch_size(model):

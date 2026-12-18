@@ -1,0 +1,78 @@
+name: "report_annotate"
+description: |
+  Quarto HTML report of the annotate stage on the annotated object: the prediction columns of this
+  run (labels per column, confidence histogram, UMAP coloured by label and confidence), the agreement
+  between the methods, the majority label per leiden cluster, the label composition per sample (or
+  batch), and the citations of citation_tools with nf-core/scdownstream attributed. The UMAP is
+  umap_for_plots, or when unset the first of X_umap, X_umap_scvi and X_umap_pca the object has (a note
+  and no UMAP plots when it has none). The report template is a process input, rendered in the work
+  directory.
+keywords:
+  - report
+  - quarto
+  - cell-type-annotation
+  - single-cell
+tools:
+  - quarto:
+      description: An open-source scientific and technical publishing system
+      homepage: https://quarto.org
+      documentation: https://quarto.org/docs/guide/
+      tool_dev_url: https://github.com/quarto-dev/quarto-cli
+      licence: ["MIT"]
+  - scanpy:
+      description: Single-cell analysis in Python
+      homepage: https://scanpy.readthedocs.io
+      documentation: https://scanpy.readthedocs.io
+      tool_dev_url: https://github.com/scverse/scanpy
+      doi: 10.1186/s13059-017-1382-0
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:scanpy
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'annotate' ]`
+    - h5ad:
+        type: file
+        description: The annotated object ([<project_name>_]annotate.h5ad)
+        pattern: "*.h5ad"
+  - qmd:
+      type: file
+      description: The report template (templates/annotate.qmd of this module)
+      pattern: "*.qmd"
+  - prediction_cols:
+      type: string
+      description: |
+        The prediction columns added by this run, comma-separated (celltypist:<model>,
+        scanvi:<model>); '' for every celltypist:/scanvi: column of the object
+  - subset_description:
+      type: string
+      description: "Description of the cell subset ('<column>: <value>, <value>'), or '' for all cells"
+  - umap_for_plots:
+      type: string
+      description: obsm key of the UMAP the plots use (--umap_for_plots); '' for X_umap, then X_umap_scvi, X_umap_pca
+  - max_celltype_labels:
+      type: integer
+      description: Labels shown per prediction column (--report_max_celltype_labels); the others are grouped as 'other'
+  - citation_tools:
+      type: string
+      description: Tools cited, comma-separated keys (scanpy, celltypist, scvi-tools, scarches); unknown keys are ignored
+output:
+  html:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.html:
+          type: file
+          description: The HTML report
+          pattern: "*.html"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

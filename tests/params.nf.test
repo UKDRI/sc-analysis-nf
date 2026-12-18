@@ -8,10 +8,10 @@ nextflow_pipeline {
     // nf-test passes `params {}` as a -params-file and `options` on the command line, and runs
     // nextflow with -quiet: log.info and log.warn messages are only in the log file.
     // The test profile sets stage = 'qc_clustering' and its samplesheet input; the
-    // qc_clustering, downstream, differential_genes and train_models runs themselves are in
-    // tests/qc_clustering.nf.test, tests/downstream.nf.test, tests/differential_genes.nf.test and
-    // tests/train_models.nf.test. The stage that is not ported yet (annotate) fails before any
-    // task runs. The downstream, differential_genes and train_models checks here fail at the
+    // qc_clustering, downstream, differential_genes, train_models and annotate runs themselves
+    // are in tests/qc_clustering.nf.test, tests/downstream.nf.test,
+    // tests/differential_genes.nf.test, tests/train_models.nf.test and tests/annotate.nf.test.
+    // The downstream, differential_genes, train_models and annotate checks here fail at the
     // start, before any task runs, so an empty file serves as the h5ad.
 
     test("downstream: --markers_key naming the table of a method that does not run fails") {
@@ -358,9 +358,10 @@ nextflow_pipeline {
         }
     }
 
-    test("annotate is not yet ported") {
+    test("annotate: a number as --annotate_subset_values on the command line passes validation") {
 
-        options "-stub"
+        // the value reaches the stage's own check (no --annotate_subset_col), which stops the run
+        options "-stub --celltypist_model Immune_All_Low --annotate_subset_values 3"
 
         when {
             params {
@@ -373,8 +374,248 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                { assert workflow.exitStatus == 1 },
-                { assert workflow.stderr.any { line -> line.contains("Stage 'annotate' is not yet ported") } }
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--annotate_subset_values requires --annotate_subset_col, the obs column to select the cells by.") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
+            )
+        }
+    }
+
+    test("annotate: numbers as --annotate_subset_values on the command line pass validation: 3,7") {
+
+        options "-stub --celltypist_model Immune_All_Low --annotate_subset_values 3,7"
+
+        when {
+            params {
+                stage  = 'annotate'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--annotate_subset_values requires --annotate_subset_col") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
+            )
+        }
+    }
+
+    test("annotate: a number as --annotate_subset_values in the -params-file passes validation") {
+
+        // nf-test passes `params {}` as a -params-file, where 3 is a number
+        options "-stub --celltypist_model Immune_All_Low"
+
+        when {
+            params {
+                stage                  = 'annotate'
+                input                  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir                 = "$outputDir"
+                annotate_subset_values = 3
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--annotate_subset_values requires --annotate_subset_col, the obs column to select the cells by.") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert !workflow.stderr.any { line -> line.contains("cannot be assigned") } }
+            )
+        }
+    }
+
+    test("annotate: a list as --annotate_subset_values in the -params-file fails validation") {
+
+        options "-stub --celltypist_model Immune_All_Low --annotate_subset_col leiden"
+
+        when {
+            params {
+                stage                  = 'annotate'
+                input                  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir                 = "$outputDir"
+                annotate_subset_values = [3, 7]
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert workflow.stderr.any { line -> line.contains("--annotate_subset_values") } }
+            )
+        }
+    }
+
+    test("annotate: no model fails with --validate_params false") {
+
+        options "-stub --validate_params false"
+
+        when {
+            params {
+                stage            = 'annotate'
+                input            = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir           = "$outputDir"
+                celltypist_model = null
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--stage annotate needs at least one model: --celltypist_model and/or --scanvi_model.") } }
+            )
+        }
+    }
+
+    test("annotate: a samplesheet as --input fails with --validate_params false") {
+
+        options "-stub --validate_params false --celltypist_model Immune_All_Low"
+
+        when {
+            params {
+                stage  = 'annotate'
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--stage annotate needs an h5ad file (.h5ad) as --input, not ") && line.contains("samplesheet.csv") } }
+            )
+        }
+    }
+
+    test("annotate: a double quote or backslash in --annotate_subset_values fails validation") {
+
+        options "-stub --celltypist_model Immune_All_Low --annotate_subset_col cell_type"
+
+        when {
+            params {
+                stage                  = 'annotate'
+                input                  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir                 = "$outputDir"
+                annotate_subset_values = 'T "naive" cells'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert workflow.stderr.any { line -> line.contains("--annotate_subset_values") } }
+            )
+        }
+    }
+
+    test("annotate: the result of the run as --input fails") {
+
+        options "-stub --celltypist_model Immune_All_Low"
+
+        when {
+            params {
+                stage  = 'annotate'
+                input  = new File("$outputDir/annotate.h5ad").with { f -> f.parentFile.mkdirs(); f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--input is the file this run writes (") && line.contains("annotate.h5ad); use another --outdir or --project_name") } }
+            )
+        }
+    }
+
+    test("downstream: the result of the run as --input fails, with --project_name") {
+
+        options "-stub --project_name pbmc"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/pbmc_downstream.h5ad").with { f -> f.parentFile.mkdirs(); f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--input is the file this run writes (") && line.contains("pbmc_downstream.h5ad); use another --outdir or --project_name") } }
+            )
+        }
+    }
+
+    test("annotate: a CellTypist model file name with another character fails") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage            = 'annotate'
+                input            = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir           = "$outputDir"
+                celltypist_model = new File("$outputDir/../bad;model.pkl").with { f -> f.text = ''; f.canonicalPath }
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--celltypist_model: the model file name 'bad;model' (without the extension) may only contain letters, digits, '_', '.' and '-'") } }
+            )
+        }
+    }
+
+    test("qc_clustering: an scANVI model folder name with another character fails") {
+
+        options "-stub"
+
+        when {
+            params {
+                outdir       = "$outputDir"
+                scanvi_model = new File("$outputDir/../bad;folder/model.pt").with { f -> f.parentFile.mkdirs(); f.text = ''; f.canonicalPath }
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--scanvi_model: the folder name 'bad;folder' of the model file may only contain letters, digits, '_', '.' and '-'") } }
+            )
+        }
+    }
+
+    test("an annotate parameter fails in another stage, naming its stage: --stage downstream --annotate_subset_col") {
+
+        options "-stub --annotate_subset_col leiden"
+
+        when {
+            params {
+                stage  = 'downstream'
+                input  = new File("$outputDir/../input.h5ad").with { f -> f.text = ''; f.canonicalPath }
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("--annotate_subset_col (stage: annotate)") } }
             )
         }
     }
@@ -512,7 +753,8 @@ nextflow_pipeline {
 
     test("a parameter of two stages is accepted by the second: --stage annotate --celltypist_model") {
 
-        options "-stub --celltypist_model Immune_All_Low"
+        // --annotate_subset_col without its values stops the run at the stage's own check
+        options "-stub --celltypist_model Immune_All_Low --annotate_subset_col leiden"
 
         when {
             params {
@@ -525,9 +767,10 @@ nextflow_pipeline {
         then {
             assertAll(
                 { assert workflow.failed },
-                // past validation and the foreign-parameter check, to the stage dispatch
-                { assert workflow.stderr.any { line -> line.contains("Stage 'annotate' is not yet ported") } },
-                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } }
+                // past validation and the foreign-parameter check, to the stage's own check
+                { assert workflow.stderr.any { line -> line.contains("--annotate_subset_col requires --annotate_subset_values") } },
+                { assert !workflow.stderr.any { line -> line.contains("Validation of pipeline parameters failed") } },
+                { assert !workflow.stderr.any { line -> line.contains("Parameters of other stages are not accepted") } }
             )
         }
     }
@@ -1075,6 +1318,38 @@ nextflow_pipeline {
                 { assert help.contains("--scvi_query_max_epochs") },
                 { assert !help.contains("--min_genes") },
                 { assert !help.contains("--integration_hvgs") },
+                { assert !path("${launchDir}/null").exists() }
+            )
+        }
+    }
+
+    test("--stage annotate --help lists only the annotate parameters") {
+
+        options "--stage annotate --help"
+
+        when {
+            params {
+                outdir = null
+            }
+        }
+
+        then {
+            def help = path("${outputDir}/../meta/nextflow.log").text
+            assertAll(
+                { assert workflow.success },
+                // the annotate override of --input
+                { assert help.contains("Processed h5ad to annotate") },
+                // its parameters and those it shares with qc_clustering (models, query epochs,
+                // report), without those of qc_clustering alone and of the scVI architecture
+                { assert help.contains("--annotate_subset_col") },
+                { assert help.contains("--annotate_subset_values") },
+                { assert help.contains("--celltypist_model") },
+                { assert help.contains("--scanvi_model") },
+                { assert help.contains("--scvi_query_max_epochs") },
+                { assert help.contains("--umap_for_plots") },
+                { assert !help.contains("--min_genes") },
+                { assert !help.contains("--scvi_n_latent") },
+                { assert !help.contains("--train_label_col") },
                 { assert !path("${launchDir}/null").exists() }
             )
         }

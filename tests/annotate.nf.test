@@ -1,0 +1,321 @@
+nextflow_pipeline {
+
+    name "Test pipeline: --stage annotate"
+    script "../main.nf"
+    tag "pipeline"
+    tag "annotate"
+
+    // --stage annotate on tests/data/h5ad/qc_clustering_small.h5ad, a stand-in for a stage 1 result
+    // (tests/data/h5ad/make_qc_clustering_fixtures.py): 300 cells x 500 genes, raw counts in
+    // layers['counts'], obs 'batch', 'label' and 'leiden' (clusters '0' and '1' with 99 cells
+    // each, '2' with 77, '3' with 25), the UMAPs X_umap, X_umap_pca, X_umap_scvi, ..., and the
+    // predictions of an earlier annotation, 'celltypist:Immune_All_Low' and 'scanvi:small_reference'.
+    // The models are the committed tests/data/celltypist/small_model.pkl
+    // (tests/data/celltypist/make_model.py) and tests/data/models/scanvi_small/model.pt
+    // (tests/data/models/make_models.py), whose columns are named after the file and the folder.
+    // Each test gives the stage and its parameters itself, on top of the test profile (whose
+    // qc_clustering parameters the annotate schema ignores; they are not on the command line, so
+    // they are not foreign parameters). The test profile sets --celltypist_model
+    // Adult_COVID19_PBMC, which annotate accepts too, so every test sets --celltypist_model (null
+    // for none). The output tree is snapshotted without the names tests/.nftignore lists
+    // (Nextflow's timestamped reports, params.json).
+
+    test("--stage annotate") {
+
+        when {
+            params {
+                stage                 = 'annotate'
+                input                 = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir                = "$outputDir"
+                save_intermediates    = true
+                celltypist_model      = "${baseDir}/tests/data/celltypist/small_model.pkl"
+                scanvi_model          = "${baseDir}/tests/data/models/scanvi_small/model.pt"
+                // the query fit on the runners' 2 CPUs
+                scvi_query_max_epochs = 10
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            def input = anndata("${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad")
+            def result = anndata("$outputDir/annotate.h5ad")
+            def new_cols = ['celltypist:small_model', 'celltypist:small_model:conf', 'scanvi:scanvi_small', 'scanvi:scanvi_small:conf', 'label_input']
+            def tsv_header = path("$outputDir/annotate/annotate_predictions.tsv").text.readLines()[0].split('\t', -1) as List
+            def report_html = path("$outputDir/report/annotate_report.html").text
+            def versions = path("$outputDir/pipeline_info/annotate_software_mqc_versions.yml").yaml
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    // number of successful tasks (by task_id: Nextflow's trace race, tests/lib/TraceUtils.groovy)
+                    TraceUtils.succeededTaskCount(outputDir),
+                    // the versions file without the Nextflow version (tested on several versions)
+                    removeNextflowVersion("$outputDir/pipeline_info/annotate_software_mqc_versions.yml"),
+                    stable_name
+                ).match() },
+                // the new predictions of both models and the scANVI latent space named after its model
+                { assert new_cols.every { col -> col in result.obs.colnames } },
+                { assert 'X_scanvi_scanvi_small' in result.obsm },
+                { assert !('X_scanvi' in result.obsm) },
+                // the input object otherwise unchanged: its cells (every cell has counts on the
+                // scANVI model's genes), its genes, its earlier predictions, its UMAPs
+                { assert result.n_obs == input.n_obs },
+                { assert result.n_vars == input.n_vars },
+                { assert ['celltypist:Immune_All_Low', 'celltypist:Immune_All_Low:conf', 'scanvi:small_reference', 'scanvi:small_reference:conf', 'leiden', 'batch'].every { col -> col in result.obs.colnames } },
+                { assert input.obsm.every { key -> key in result.obsm } },
+                { assert 'counts' in result.layers },
+                // the predictions table: the cells x the added obs columns
+                { assert tsv_header[0] == 'barcode' },
+                { assert tsv_header.drop(1).toSorted() == new_cols.toSorted() },
+                { assert path("$outputDir/annotate/annotate_predictions.tsv").text.readLines().findAll { line -> line.trim() }.size() == result.n_obs + 1 },
+                // the report on the new predictions
+                { assert report_html.contains('celltypist:small_model') },
+                { assert report_html.contains('scanvi:scanvi_small') },
+                // the intermediates: the working copy and the fragments, never the query model
+                { assert ['annotate_input.h5ad', 'annotate_celltypist.h5ad', 'annotate_scanvi.h5ad'].every { name -> path("$outputDir/annotate/intermediates/${name}").exists() } },
+                { assert !stable_name.any { name -> name.toString().endsWith('model.pt') } },
+                // every process of the stage
+                { assert ['ADATA_PREPANNOTATE', 'CELLTYPES_CELLTYPIST', 'SCVITOOLS_SCANVI', 'ADATA_ADD_OBS_OBSM', 'ADATA_PUBLISH', 'REPORT_ANNOTATE'].every { process -> process in versions } }
+            )
+        }
+    }
+
+    test("--stage annotate --annotate_subset_col leiden --annotate_subset_values 1") {
+
+        // the value 1 is a number in the params file nf-test passes, matched as text against the
+        // categorical column
+
+        when {
+            params {
+                stage                  = 'annotate'
+                input                  = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir                 = "$outputDir"
+                celltypist_model       = "${baseDir}/tests/data/celltypist/small_model.pkl"
+                annotate_subset_col    = 'leiden'
+                annotate_subset_values = 1
+            }
+        }
+
+        then {
+            def result = anndata("$outputDir/annotate.h5ad")
+            def leiden_categories = new io.jhdf.HdfFile(new File("$outputDir/annotate.h5ad")).withCloseable { hdf ->
+                hdf.getDatasetByPath('obs/leiden/categories').getData() as List
+            }
+            def versions = path("$outputDir/pipeline_info/annotate_software_mqc_versions.yml").yaml
+            assertAll(
+                { assert workflow.success },
+                // only the cells of cluster 1, without the categories of the other clusters
+                { assert result.n_obs == 99 },
+                { assert leiden_categories == ['1'] },
+                { assert result.obs.get('leiden').unique() as List == ['1'] },
+                // CellTypist only
+                { assert ['celltypist:small_model', 'celltypist:small_model:conf'].every { col -> col in result.obs.colnames } },
+                { assert !('scanvi:scanvi_small' in result.obs.colnames) },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'SCVITOOLS_SCANVI') == 0 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPES_CELLTYPIST') == 1 },
+                { assert !('SCVITOOLS_SCANVI' in versions) },
+                // the predictions table has a row per kept cell
+                { assert path("$outputDir/annotate/annotate_predictions.tsv").text.readLines().findAll { line -> line.trim() }.size() == 100 },
+                { assert path("$outputDir/report/annotate_report.html").exists() },
+                // no intermediates without --save_intermediates
+                { assert !path("$outputDir/annotate/intermediates").exists() }
+            )
+        }
+    }
+
+    test("--stage annotate -stub") {
+
+        options "-stub"
+
+        when {
+            params {
+                stage              = 'annotate'
+                input              = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir             = "$outputDir"
+                save_intermediates = true
+                celltypist_model   = "${baseDir}/tests/data/celltypist/small_model.pkl"
+                scanvi_model       = "${baseDir}/tests/data/models/scanvi_small/model.pt"
+            }
+        }
+
+        then {
+            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignoreFile: 'tests/.nftignore')
+            def versions = path("$outputDir/pipeline_info/annotate_software_mqc_versions.yml").yaml
+            assertAll(
+                { assert workflow.success },
+                { assert snapshot(
+                    TraceUtils.succeededTaskCount(outputDir),
+                    removeNextflowVersion("$outputDir/pipeline_info/annotate_software_mqc_versions.yml"),
+                    stable_name
+                ).match() },
+                { assert path("$outputDir/annotate.h5ad").exists() },
+                { assert path("$outputDir/annotate/annotate_predictions.tsv").exists() },
+                { assert path("$outputDir/report/annotate_report.html").exists() },
+                { assert ['annotate_input.h5ad', 'annotate_celltypist.h5ad', 'annotate_scanvi.h5ad'].every { name -> path("$outputDir/annotate/intermediates/${name}").exists() } },
+                { assert !stable_name.any { name -> name.toString().endsWith('model.pt') } },
+                { assert path("$outputDir/pipeline_info/params.json").json.stage == 'annotate' },
+                // every process of the stage
+                { assert ['ADATA_PREPANNOTATE', 'CELLTYPES_CELLTYPIST', 'SCVITOOLS_SCANVI', 'ADATA_ADD_OBS_OBSM', 'ADATA_PUBLISH', 'REPORT_ANNOTATE'].every { process -> process in versions } }
+            )
+        }
+    }
+
+    test("--stage annotate --project_name --scanvi_model -stub") {
+
+        // scANVI alone, a numeric subset value from the params file, and the names with a project
+        options "-stub"
+
+        when {
+            params {
+                stage                  = 'annotate'
+                input                  = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir                 = "$outputDir"
+                project_name           = 'pbmc'
+                celltypist_model       = null
+                scanvi_model           = "${baseDir}/tests/data/models/scanvi_small/model.pt"
+                annotate_subset_col    = 'leiden'
+                annotate_subset_values = 1
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.success },
+                { assert path("$outputDir/pbmc_annotate.h5ad").exists() },
+                { assert path("$outputDir/annotate/pbmc_annotate_predictions.tsv").exists() },
+                { assert path("$outputDir/report/pbmc_annotate_report.html").exists() },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPES_CELLTYPIST') == 0 },
+                { assert TraceUtils.succeededTaskCount(outputDir, 'SCVITOOLS_SCANVI') == 1 },
+                { assert !path("$outputDir/annotate/intermediates").exists() }
+            )
+        }
+    }
+
+    test("no model fails") {
+
+        when {
+            params {
+                stage            = 'annotate'
+                input            = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir           = "$outputDir"
+                celltypist_model = null
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--stage annotate needs at least one model: --celltypist_model and/or --scanvi_model.") } }
+            )
+        }
+    }
+
+    test("an --scanvi_model not named model.pt fails") {
+
+        when {
+            params {
+                stage            = 'annotate'
+                input            = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir           = "$outputDir"
+                celltypist_model = null
+                scanvi_model     = new File("$outputDir/../reference.pt").with { f -> f.text = ''; f.canonicalPath }
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--scanvi_model must be a file named model.pt, e.g. models/scanvi/<name>/model.pt of --stage train_models") } }
+            )
+        }
+    }
+
+    test("--annotate_subset_col without --annotate_subset_values fails") {
+
+        when {
+            params {
+                stage               = 'annotate'
+                input               = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir              = "$outputDir"
+                celltypist_model    = "${baseDir}/tests/data/celltypist/small_model.pkl"
+                annotate_subset_col = 'leiden'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.trace.tasks().size() == 0 },
+                { assert workflow.stderr.any { line -> line.contains("--annotate_subset_col requires --annotate_subset_values, the comma-separated values of the column whose cells are annotated.") } }
+            )
+        }
+    }
+
+    test("an --annotate_subset_col the input lacks fails") {
+
+        when {
+            params {
+                stage                  = 'annotate'
+                input                  = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir                 = "$outputDir"
+                celltypist_model       = "${baseDir}/tests/data/celltypist/small_model.pkl"
+                annotate_subset_col    = 'not_a_column'
+                annotate_subset_values = '0'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("ADATA_PREPANNOTATE: the subset column 'not_a_column' is not in obs.") } },
+                // the first step stops the run: no tool ran
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPES_CELLTYPIST') == 0 }
+            )
+        }
+    }
+
+    test("an --annotate_symbol_col the input lacks fails") {
+
+        when {
+            params {
+                stage               = 'annotate'
+                input               = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir              = "$outputDir"
+                celltypist_model    = "${baseDir}/tests/data/celltypist/small_model.pkl"
+                annotate_symbol_col = 'not_a_column'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("ADATA_PREPANNOTATE: the symbol column 'not_a_column' is not in var.") } },
+                // the first step stops the run: no tool ran
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPES_CELLTYPIST') == 0 }
+            )
+        }
+    }
+
+    test("a --umap_for_plots the input lacks fails") {
+
+        when {
+            params {
+                stage            = 'annotate'
+                input            = "${baseDir}/tests/data/h5ad/qc_clustering_small.h5ad"
+                outdir           = "$outputDir"
+                celltypist_model = "${baseDir}/tests/data/celltypist/small_model.pkl"
+                umap_for_plots   = 'X_umap_missing'
+            }
+        }
+
+        then {
+            assertAll(
+                { assert workflow.failed },
+                { assert workflow.stderr.any { line -> line.contains("ADATA_PREPANNOTATE: the UMAP 'X_umap_missing' (--umap_for_plots) is not in obsm.") } },
+                // the first step stops the run: no tool ran
+                { assert TraceUtils.succeededTaskCount(outputDir, 'CELLTYPES_CELLTYPIST') == 0 }
+            )
+        }
+    }
+}

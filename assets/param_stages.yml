@@ -1,8 +1,7 @@
 # Which stages accept which parameters. Hand-edited; read by scripts/sync_params.py.
 # After a change, run `scripts/sync_params.py --write` and commit the generated files.
 
-# Every stage `--stage` accepts, in order. A stage that is not ported yet is listed too:
-# it gets a schema (common parameters only) and stops in main.nf.
+# Every stage `--stage` accepts, in order.
 stages:
   - qc_clustering
   - downstream
@@ -33,6 +32,7 @@ groups:
   marker_export_options: [downstream, differential_genes]
   differential_genes_options: [differential_genes]
   train_models_options: [train_models]
+  annotate_options: [annotate]
   plot_options: common
   generic_options: common
 

@@ -291,14 +291,14 @@
                     "default": 50,
                     "minimum": 2,
                     "description": "Number of principal components computed (stored in `X_pca`)",
-                    "help_text": "The PCA neighbour graph uses the first `--neighbors_n_pcs` of these components. Only set this higher if the variance explained per component (the elbow plot of the QC report, once ported in step 5) suggests that more than 50 components are informative.",
+                    "help_text": "The PCA neighbour graph uses the first `--neighbors_n_pcs` of these components. Only set this higher if the variance explained per component (the elbow plot of the QC report) suggests that more than 50 components are informative.",
                     "fa_icon": "fas fa-chart-line"
                 },
                 "neighbors_n_pcs": {
                     "type": "integer",
                     "minimum": 2,
                     "description": "Number of principal components for the PCA neighbour graph; unset uses all computed components",
-                    "help_text": "Must not exceed `--pca_n_comps`. Also used by the PCA UMAP, which is computed on this graph. Look at the variance explained per component (the elbow plot of the QC report, once ported in step 5), then rerun `--stage qc_clustering` with this option and `-resume`.",
+                    "help_text": "Must not exceed `--pca_n_comps`. Also used by the PCA UMAP, which is computed on this graph. Look at the variance explained per component (the elbow plot of the QC report), then rerun `--stage qc_clustering` with this option and `-resume`.",
                     "fa_icon": "fas fa-project-diagram"
                 }
             }
@@ -505,7 +505,7 @@
                     "type": "string",
                     "pattern": "^(([a-zA-Z0-9_]+|[^,\\s]+\\.pkl|[^,\\s]*/[^,\\s]*)(,([a-zA-Z0-9_]+|[^,\\s]+\\.pkl|[^,\\s]*/[^,\\s]*))*)?$",
                     "description": "CellTypist models: built-in model names and/or local .pkl files",
-                    "help_text": "Separate multiple models with a comma, without spaces. An entry is either the name of a built-in model, which is downloaded (available models are listed [here](https://www.celltypist.org/models)), or a local model file: any entry that ends in `.pkl` or contains a `/`, e.g. a model written by `--stage train_models`. Names and files can be mixed, e.g. `Adult_Human_PrefrontalCortex,models/celltypist/my_ref.pkl`. The predictions are written to the obs columns `celltypist:<model>` and `celltypist:<model>:conf`, where `<model>` is the model name or the file name without `.pkl`. Unset, CellTypist does not run.",
+                    "help_text": "Separate multiple models with a comma, without spaces. An entry is either the name of a built-in model, which is downloaded (available models are listed [here](https://www.celltypist.org/models)), or a local model file: any entry that ends in `.pkl` or contains a `/`, e.g. a model written by `--stage train_models`. Names and files can be mixed, e.g. `Adult_Human_PrefrontalCortex,models/celltypist/my_ref.pkl`. The predictions are written to the obs columns `celltypist:<model>` and `celltypist:<model>:conf`, where `<model>` is the model name or the file name without `.pkl`; in `--stage annotate`, same-named columns of an earlier annotation are replaced. Unset, CellTypist does not run (`--stage annotate` needs this or `--scanvi_model`).",
                     "fa_icon": "fas fa-tag"
                 },
                 "scanvi_model": {
@@ -514,7 +514,7 @@
                     "exists": true,
                     "pattern": "^\\S+\\.pt$",
                     "description": "Pre-trained scANVI model (.pt) for label transfer",
-                    "help_text": "The cells (all genes, their raw counts) are mapped onto this model (scArches fine-tuning for at most `--scvi_query_max_epochs` epochs) and their labels are predicted, in the obs columns `scanvi:<model>` and `scanvi:<model>:conf`, where `<model>` is the name of the directory containing the model file; the scANVI latent space goes to obsm `X_scanvi`. If the data has the model's label column (`labels_key`), its values are kept in `label_input`. Cells without counts on the model's genes are left out, which removes them from the stage's output. Unset, scANVI does not run.",
+                    "help_text": "The cells (all genes, their raw counts) are mapped onto this model (scArches fine-tuning for at most `--scvi_query_max_epochs` epochs) and their labels are predicted, in the obs columns `scanvi:<model>` and `scanvi:<model>:conf`, where `<model>` is the name of the directory containing the model file; the scANVI latent space goes to obsm `X_scanvi` in `--stage qc_clustering` and to `X_scanvi_<model>` in `--stage annotate`, which needs a file named `model.pt` (e.g. `models/scanvi/<name>/model.pt` of `--stage train_models`). If the data has the model's label column (`labels_key`), its values are kept in `label_input`. Cells without counts on the model's genes are left out, which removes them from the stage's output. Unset, scANVI does not run (`--stage annotate` needs this or `--celltypist_model`).",
                     "fa_icon": "fas fa-file-import"
                 }
             }
@@ -1048,6 +1048,42 @@
                 }
             }
         },
+        "annotate_options": {
+            "title": "Annotate stage options",
+            "type": "object",
+            "fa_icon": "fas fa-tags",
+            "description": "Cell type annotation of a processed h5ad with pre-trained models (`--stage annotate`).",
+            "help_text": "The models are given with `--celltypist_model` and/or `--scanvi_model` (cell type annotation options); at least one is required. The predictions are added to the unchanged `--input` object, written as `[<project_name>_]annotate.h5ad`.",
+            "properties": {
+                "annotate_batch_col": {
+                    "type": "string",
+                    "default": "batch",
+                    "description": "Obs column whose values become the scANVI query batches",
+                    "help_text": "Each value of this column is mapped onto the scANVI model as its own new batch. The default `batch` is one value per sample in the output of `--stage qc_clustering`. If the column does not exist, all cells are mapped as a single batch, with a warning. The column is only set in a working copy for the tools; the `batch` column of the output is unchanged. Not used by CellTypist.",
+                    "fa_icon": "fas fa-layer-group"
+                },
+                "annotate_symbol_col": {
+                    "type": "string",
+                    "default": "index",
+                    "description": "Var column with the gene symbols, or `index` for the var index",
+                    "help_text": "The models are applied to these gene names, so they must match the gene names the models were trained on (`--train_symbol_col` of `--stage train_models`). A column the input does not have stops the run at its first step. The gene names of the output are unchanged.",
+                    "fa_icon": "fas fa-dna"
+                },
+                "annotate_subset_col": {
+                    "type": "string",
+                    "description": "Obs column to select the cells to annotate by, e.g. `leiden`; needs `--annotate_subset_values`",
+                    "help_text": "Only the cells whose value in this column is one of `--annotate_subset_values` are annotated, and `[<project_name>_]annotate.h5ad` holds only those cells; categories without cells are removed from its obs columns. The UMAPs and the Leiden clusterings are kept as they were computed on the full object; they are not recomputed for the subset. A column the input does not have stops the run at its first step. Unset (the default), all cells are annotated.",
+                    "fa_icon": "fas fa-filter"
+                },
+                "annotate_subset_values": {
+                    "type": ["string", "number"],
+                    "pattern": "^[^\"\\\\]*$",
+                    "description": "Comma-separated values of `--annotate_subset_col` whose cells are annotated, e.g. `3,7` or `Microglia`; needs `--annotate_subset_col`",
+                    "help_text": "The values are compared as text with the values of the column. Only the matching cells are annotated, and `[<project_name>_]annotate.h5ad` holds only those cells; a value that matches no cell gives a warning. Numbers can be given as they are, on the command line and in a params file (e.g. `3` or `3,7`). An unquoted number in a params file is read as a number, so a value with leading zeros or trailing decimal zeros must be quoted there (e.g. `'007'`, `'1.10'`). The values cannot contain `\"` or `\\`.",
+                    "fa_icon": "fas fa-filter"
+                }
+            }
+        },
         "plot_options": {
             "title": "Plot options",
             "type": "object",
@@ -1230,6 +1266,9 @@
         },
         {
             "$ref": "#/$defs/train_models_options"
+        },
+        {
+            "$ref": "#/$defs/annotate_options"
         },
         {
             "$ref": "#/$defs/plot_options"

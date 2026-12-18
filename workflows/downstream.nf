@@ -63,7 +63,7 @@ workflow DOWNSTREAM {
         .findAll { umap -> umap }
         .unique()
     checked = ADATA_CHECKINPUT(
-        channel.of([[id: result_id], file(input, checkIfExists: true)]),
+        channel.of([[id: result_id], file(input, checkIfExists: true, glob: false)]),
         selected_clustering,
         given_umaps.join(','),
     )
@@ -155,7 +155,7 @@ workflow DOWNSTREAM {
         checked.h5ad,
         selected_clustering,
         species,
-        species != 'human' && ortholog_hcop_directory ? file(ortholog_hcop_directory, checkIfExists: true) : [],
+        species != 'human' && ortholog_hcop_directory ? file(ortholog_hcop_directory, checkIfExists: true, glob: false) : [],
     )
     ch_versions = ch_versions.mix(liana.versions)
 

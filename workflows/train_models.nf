@@ -70,7 +70,7 @@ workflow TRAIN_MODELS {
     // derived meta keeps the model name (meta.name), which names the published files
     //
     trainsplit = ADATA_TRAINSPLIT(
-        channel.of([[id: model_name, name: model_name], file(input, checkIfExists: true)]),
+        channel.of([[id: model_name, name: model_name], file(input, checkIfExists: true, glob: false)]),
         orEmpty(label_col),
         unknown_label,
         batch_col,
@@ -199,6 +199,7 @@ workflow TRAIN_MODELS {
                 '',
                 eval_name,
                 scvi,
+                'X_scanvi',
             )
             ch_versions = ch_versions.mix(scanvi_eval.versions)
             ch_scanvi_h5ad = ch_scanvi_h5ad.mix(scanvi_eval.h5ad)
@@ -220,6 +221,7 @@ workflow TRAIN_MODELS {
                 '',
                 eval_name,
                 scvi,
+                'X_scanvi',
             )
             ch_versions = ch_versions.mix(scanvi_test.versions)
             ch_scanvi_h5ad = ch_scanvi_h5ad.mix(scanvi_test.h5ad)
@@ -270,6 +272,7 @@ workflow TRAIN_MODELS {
                 '',
                 model_name,
                 scvi,
+                'X_scanvi',
             )
             ch_versions = ch_versions.mix(scanvi_final.versions)
             ch_scanvi_h5ad = ch_scanvi_h5ad.mix(scanvi_final.h5ad)

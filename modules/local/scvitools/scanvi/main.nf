@@ -35,9 +35,12 @@ process SCVITOOLS_SCANVI {
     // Map: n_latent, n_hidden, n_layers, dispersion, gene_likelihood, max_epochs (null: the
     // scvi-tools heuristic), query_max_epochs
     val(scvi)
+    // obsm key of the latent space in the fragment (qc_clustering and train_models: 'X_scanvi';
+    // annotate: 'X_scanvi_<model_name>'); '' fails
+    val(latent_key)
 
     output:
-    // Fragment: obsm X_scanvi, obs scanvi:<model_name>, scanvi:<model_name>:conf and, in query
+    // Fragment: obsm latent_key, obs scanvi:<model_name>, scanvi:<model_name>:conf and, in query
     // mode, label_input, on the cells with counts; no genes and no X
     tuple val(meta), path("${prefix}.h5ad")          , emit: h5ad
     tuple val(meta), path("${prefix}_model/model.pt"), emit: model

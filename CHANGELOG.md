@@ -14,8 +14,7 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
 - Flowchart (Mermaid) of the steps and tools of `qc_clustering` (`docs/usage.md`, "Workflow
   overview").
 - Pipeline skeleton: one `main.nf` with stage selection (`--stage qc_clustering`, `downstream`,
-  `differential_genes`, `train_models`, `annotate`); stages that are not ported yet stop with an
-  error.
+  `differential_genes`, `train_models`, `annotate`).
 - Per-stage parameters: each stage validates only its own parameters (per-stage schemas generated
   from `nextflow_schema.json` and `assets/param_stages.yml` by `scripts/sync_params.py`), and a
   parameter of another stage stops the run. Typed parameters (Nextflow `params {}` block).
@@ -80,6 +79,11 @@ Initial development of ukdri/sc-analysis-nf, a port of the UK DRI fork of nf-cor
   `models/<name>_reference.h5ad`, the evaluation tables and
   `report/<name>_train_models_report.html` (`<name>` = `--train_model_name`). With its own
   flowchart in `docs/usage.md`.
+- `annotate` stage (`--stage annotate`, `--input` a processed h5ad): CellTypist predictions
+  (`--celltypist_model`) and/or scANVI label transfer (`--scanvi_model`), optionally for a subset
+  of the cells (`--annotate_subset_col`, `--annotate_subset_values`); publishes
+  `[<project_name>_]annotate.h5ad`, `annotate/[<project_name>_]annotate_predictions.tsv` and
+  `report/[<project_name>_]annotate_report.html`. With its own flowchart in `docs/usage.md`.
 - Collated software versions per stage (`pipeline_info/<stage>_software_mqc_versions.yml`).
 - Container recipes in `containers/` (`scanpy-ukdri-suite:1.11.4-2` adds scikit-image for
   scrublet) and a registry check for every container reference (`tests/containers/`). Every image
@@ -197,6 +201,17 @@ Compared with the fork (details in `DESIGN.md` §5.3):
   `train_models`. Training scANVI no longer crashes when the last mini-batch would hold a single
   cell (the batch size grows slightly, only in that case; the fork crashed).
   The evaluation tables are under `models/evaluation/<name>/`.
+- `annotate`: `--base_adata` → `--input`; the output is `[<project_name>_]annotate.h5ad`. A
+  `--umap_for_plots` that the input does not have stops the run at its first step (the fork's
+  report used another UMAP). With scANVI, the input's own labels are added as `label_input`, as in
+  `qc_clustering`.
+- `downstream` and `annotate` stop at start-up when `--input` is the h5ad the run would write
+  (the fork overwrote it). Local CellTypist `.pkl` names and the scANVI model folder name may hold
+  only letters, digits, `_`, `.` and `-` (they become column names); missing `.pkl` files stop
+  `qc_clustering` at start-up.
+- Paths given as parameters (`--input`, models, `--metadata`, the contrasts file, MultiQC files,
+  the HCOP directory, `--outdir`) are read literally, so names with `[`, `]`, `*` or `?` work (the
+  fork read them as glob patterns).
 
 - Requires Nextflow ≥ 26.10.3 (strict syntax) and nf-schema 3.1.0. 26.10.0 fails on a workflow
   variable named `published` (fixed in 26.10.1, nextflow-io/nextflow#7814); 26.10.3 is the

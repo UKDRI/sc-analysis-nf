@@ -1,0 +1,70 @@
+name: "adata_prepannotate"
+description: |
+  Prepares a processed object for the annotation tools of the annotate stage (CELLTYPES_CELLTYPIST,
+  SCVITOOLS_SCANVI in query mode). The cell names must be unique. Optionally keeps only the cells whose
+  subset_col value is one of subset_values (a warning for values that match no cell, an error when none
+  matches). The raw counts go to layers["counts"] as a sparse matrix (created from X with a warning
+  when the layer is missing); they must be finite and non-negative, and every cell must have counts.
+  obs["batch"] holds the batches of batch_col (one batch '1' for all cells, with a warning, when the
+  column is missing), and the gene symbols of symbol_col become the var_names (the input var_names kept
+  in var["var_names_input"], duplicates made unique). X is kept as in the input. A non-empty umap_key
+  (--umap_for_plots) that is not in obsm (as given or with the X_ prefix) stops the run here.
+keywords:
+  - anndata
+  - cell-type-annotation
+  - subset
+  - single-cell
+tools:
+  - anndata:
+      description: Annotated data matrices in memory and on disk
+      homepage: https://anndata.readthedocs.io
+      documentation: https://anndata.readthedocs.io
+      tool_dev_url: https://github.com/scverse/anndata
+      doi: 10.21105/joss.04371
+      licence: ["BSD-3-Clause"]
+      identifier: biotools:anndata
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'annotate' ]`
+    - h5ad:
+        type: file
+        description: The processed object to annotate (raw counts in layers["counts"], or in X)
+        pattern: "*.h5ad"
+  - batch_col:
+      type: string
+      description: obs column with the query batches (--annotate_batch_col); missing or '' gives one batch '1'
+  - symbol_col:
+      type: string
+      description: var column with the gene symbols (--annotate_symbol_col); 'index' or '' for the var_names
+  - subset_col:
+      type: string
+      description: obs column to select cells by (--annotate_subset_col); '' for all cells
+  - subset_values:
+      type: string
+      description: Comma-separated values of subset_col to keep (--annotate_subset_values); '' for all cells
+  - umap_key:
+      type: string
+      description: obsm key of the report's UMAP (--umap_for_plots), checked to be present; '' when unset
+output:
+  h5ad:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - ${prefix}.h5ad:
+          type: file
+          description: |
+            Working copy: the cells of the subset, raw counts in layers["counts"], obs batch, the gene
+            symbols as var_names; X as in the input
+          pattern: "*.h5ad"
+  versions:
+    - versions.yml:
+        type: file
+        description: File containing software versions
+        pattern: "versions.yml"
+authors:
+  - "@heckern"
+maintainers:
+  - "@heckern"

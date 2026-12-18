@@ -1,0 +1,148 @@
+{
+    "--stage annotate -stub": {
+        "content": [
+            8,
+            {
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub"
+                },
+                "ADATA_PREPANNOTATE": {
+                    "anndata": "stub",
+                    "numpy": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scipy": "stub"
+                },
+                "ADATA_PUBLISH": {
+                    "anndata": "stub",
+                    "h5py": "stub",
+                    "python": "stub",
+                    "scipy": "stub"
+                },
+                "CELLTYPES_CELLTYPIST": {
+                    "anndata": "stub",
+                    "celltypist": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scanpy": "stub"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "REPORT_ANNOTATE": {
+                    "anndata": "stub",
+                    "matplotlib": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "quarto": "stub",
+                    "scanpy": "stub"
+                },
+                "SCVITOOLS_SCANVI": {
+                    "anndata": "stub",
+                    "pandas": "stub",
+                    "python": "stub",
+                    "scvi-tools": "stub",
+                    "torch": "stub"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "annotate",
+                "annotate.h5ad",
+                "annotate/annotate_predictions.tsv",
+                "annotate/intermediates",
+                "annotate/intermediates/annotate_celltypist.h5ad",
+                "annotate/intermediates/annotate_input.h5ad",
+                "annotate/intermediates/annotate_scanvi.h5ad",
+                "pipeline_info",
+                "pipeline_info/annotate_software_mqc_versions.yml",
+                "report",
+                "report/annotate_report.html"
+            ]
+        ],
+        "timestamp": "2026-12-18T15:30:42.548035",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    },
+    "--stage annotate": {
+        "content": [
+            8,
+            {
+                "ADATA_ADD_OBS_OBSM": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11"
+                },
+                "ADATA_PREPANNOTATE": {
+                    "anndata": "0.12.2",
+                    "numpy": "2.2.6",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scipy": "1.16.1"
+                },
+                "ADATA_PUBLISH": {
+                    "anndata": "0.12.2",
+                    "h5py": "3.13.0",
+                    "python": "3.11.11",
+                    "scipy": "1.16.1"
+                },
+                "CELLTYPES_CELLTYPIST": {
+                    "anndata": "0.12.2",
+                    "celltypist": "1.6.3",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "scanpy": "1.11.4"
+                },
+                "CUSTOM_COLLATEVERSIONS": {
+                    "python": "3.11.11",
+                    "pyyaml": "6.0.2"
+                },
+                "REPORT_ANNOTATE": {
+                    "anndata": "0.12.2",
+                    "matplotlib": "3.10.5",
+                    "pandas": "2.3.2",
+                    "python": "3.11.11",
+                    "quarto": "1.9.38",
+                    "scanpy": "1.11.4"
+                },
+                "SCVITOOLS_SCANVI": {
+                    "anndata": "0.12.1",
+                    "pandas": "2.3.1",
+                    "python": "3.13.5",
+                    "scvi-tools": "1.3.3",
+                    "torch": "2.7.1"
+                },
+                "Workflow": {
+                    "ukdri/sc-analysis-nf": "v1.0.0dev"
+                }
+            },
+            [
+                "annotate",
+                "annotate.h5ad",
+                "annotate/annotate_predictions.tsv",
+                "annotate/intermediates",
+                "annotate/intermediates/annotate_celltypist.h5ad",
+                "annotate/intermediates/annotate_input.h5ad",
+                "annotate/intermediates/annotate_scanvi.h5ad",
+                "pipeline_info",
+                "pipeline_info/annotate_software_mqc_versions.yml",
+                "report",
+                "report/annotate_report.html"
+            ]
+        ],
+        "timestamp": "2026-12-18T15:29:24.367255",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.10.3"
+        }
+    }
+}
